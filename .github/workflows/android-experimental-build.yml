@@ -31,7 +31,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.5.0'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -66,7 +66,7 @@ jobs:
         run: |
           if [ ! -x android/gradlew ] || [ ! -f android/gradle/wrapper/gradle-wrapper.jar ]; then
             cd android
-            gradle wrapper --gradle-version 8.13
+            gradle wrapper --gradle-version 9.5.0
             chmod +x gradlew
           fi
 
