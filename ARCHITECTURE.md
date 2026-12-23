@@ -43,7 +43,7 @@ Planned feature modules as later milestones are implemented:
 
 ## 3. State Management Strategy
 
-- **Milestone 0**: Built-in `StatefulWidget` / `ValueNotifier` for the local theme preview toggle, avoiding premature dependencies before player/database features exist.
+- **Milestone 0**: Uses Flutter's core SDK plus the decoupled official `material_ui` package (`BSD-3-Clause`, `flutter.dev`) and built-in `StatefulWidget` state for the theme preview toggle, avoiding premature third-party dependencies before player/database features exist.
 - **Planned Core Strategy (Milestone 1+)**: **Riverpod (`flutter_riverpod`)**.
   - **Rationale**: Compile-safe dependency injection without `BuildContext` coupling, fine-grained rebuilds (`select`) essential for high-frequency playback position/buffering streams, explicit `AsyncValue` modeling for media scans and source queries, and trivial provider overrides in unit/widget tests.
   - Code-generation (`riverpod_generator`) is optional and deferred unless complexity clearly justifies build-runner overhead.

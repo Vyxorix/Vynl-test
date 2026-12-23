@@ -25,7 +25,7 @@ Use this skill whenever creating or modifying Dart files, Flutter widgets, appli
 ## Engineering Standards
 
 - **Dependency direction**: `presentation` -> `application` -> `domain` <- `data`. Never import another feature's `data/` or private UI widgets; never import `features/` from `core/`.
-- **Modern Flutter APIs**: Use `Color.withValues(alpha: ...)` instead of deprecated `withOpacity`, and `CardThemeData` / `DialogThemeData` inside `ThemeData`.
+- **Modern Flutter APIs**: Use `package:material_ui/material_ui.dart` (the decoupled Flutter Material library in Flutter 3.47+) rather than deprecated `package:flutter/material.dart`, use `Color.withValues(alpha: ...)` instead of deprecated `withOpacity`, and use `CardThemeData` / `DialogThemeData` inside `ThemeData`.
 - **Resource disposal**: Always dispose `AnimationController`, `ScrollController`, `TextEditingController`, `StreamSubscription`, and `FocusNode` instances cleanly.
 - **No fake production logic**: Never ship hardcoded mock track lists or placeholder playback state in `lib/`.
 - **Strict null-safety & typing**: Avoid `dynamic` and `as` casts unless validating external raw payloads at boundary layers.

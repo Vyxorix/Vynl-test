@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Supported visual theme variants for Vynl.
 enum VynlThemeVariant {
