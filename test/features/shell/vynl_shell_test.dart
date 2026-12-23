@@ -18,6 +18,11 @@ void main() {
   testWidgets(
     'renders exactly 3 tabs (Home, Search, Library) with no Discover UI',
     (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       final store = await SharedPreferencesKeyValueStore.create(
         allowList: StorageKeys.allowList,
       );
@@ -81,6 +86,11 @@ void main() {
   testWidgets('Android back navigates tab history back to Home before exit', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final store = await SharedPreferencesKeyValueStore.create(
       allowList: StorageKeys.allowList,
     );
@@ -121,6 +131,11 @@ void main() {
   testWidgets('Profile summary opens Settings and persists AMOLED theme', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final store = await SharedPreferencesKeyValueStore.create(
       allowList: StorageKeys.allowList,
     );

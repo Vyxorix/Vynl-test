@@ -21,11 +21,13 @@ class VynlSurfacePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.vynlColors;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: backgroundColor ?? colors.surface,
+    return Material(
+      color: backgroundColor ?? colors.surface,
+      surfaceTintColor: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: colors.border),
+        side: BorderSide(color: colors.border),
       ),
       child: Padding(
         padding: padding,
