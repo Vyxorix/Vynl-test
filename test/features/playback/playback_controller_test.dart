@@ -201,17 +201,17 @@ void main() {
       notifier.cycleRepeatMode();
       expect(
         container.read(playbackControllerProvider).repeatMode,
-        RepeatMode.all,
+        PlaybackRepeatMode.all,
       );
       notifier.cycleRepeatMode();
       expect(
         container.read(playbackControllerProvider).repeatMode,
-        RepeatMode.one,
+        PlaybackRepeatMode.one,
       );
       notifier.cycleRepeatMode();
       expect(
         container.read(playbackControllerProvider).repeatMode,
-        RepeatMode.off,
+        PlaybackRepeatMode.off,
       );
     });
   });

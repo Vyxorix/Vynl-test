@@ -22,9 +22,9 @@ final class PlaybackPersistenceRepository {
         return const PlaybackSessionState.idle();
       }
 
-      final repeatMode = RepeatMode.values.firstWhere(
+      final repeatMode = PlaybackRepeatMode.values.firstWhere(
         (mode) => mode.name == decoded['repeatMode'],
-        orElse: () => RepeatMode.off,
+        orElse: () => PlaybackRepeatMode.off,
       );
       final isShuffleEnabled = decoded['isShuffleEnabled'] == true;
       final track = TrackSummary.fromJson(decoded['track']);

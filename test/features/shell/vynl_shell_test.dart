@@ -98,9 +98,8 @@ void main() {
     await tester.tap(find.text('Search'));
     await tester.pumpAndSettle();
 
-    final appObserver = tester.state<WidgetsBindingObserver>(
-      find.byType(WidgetsApp),
-    );
+    final appObserver =
+        tester.state(find.byType(WidgetsApp)) as WidgetsBindingObserver;
 
     // Back from Search -> Library.
     await appObserver.didPopRoute();

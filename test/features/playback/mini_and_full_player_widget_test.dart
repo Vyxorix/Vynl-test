@@ -133,9 +133,9 @@ void main() {
       expect(find.text('3:45'), findsWidgets);
 
       // Android back collapses Full Player back to shell.
-      await tester
-          .state<WidgetsBindingObserver>(find.byType(WidgetsApp))
-          .didPopRoute();
+      final appObserver =
+          tester.state(find.byType(WidgetsApp)) as WidgetsBindingObserver;
+      await appObserver.didPopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(FullPlayerScreen), findsNothing);
 

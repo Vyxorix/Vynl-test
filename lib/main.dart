@@ -15,7 +15,7 @@ Future<void> main() async {
       overrides: [
         localKeyValueStoreProvider.overrideWithValue(store),
       ],
-      retry: (_, _) => null,
+      retry: (retryCount, error) => null,
       child: const VynlApp(),
     ),
   );

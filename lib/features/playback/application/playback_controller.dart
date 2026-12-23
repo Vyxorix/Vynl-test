@@ -103,9 +103,9 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
 
   void cycleRepeatMode() {
     final next = switch (state.repeatMode) {
-      RepeatMode.off => RepeatMode.all,
-      RepeatMode.all => RepeatMode.one,
-      RepeatMode.one => RepeatMode.off,
+      PlaybackRepeatMode.off => PlaybackRepeatMode.all,
+      PlaybackRepeatMode.all => PlaybackRepeatMode.one,
+      PlaybackRepeatMode.one => PlaybackRepeatMode.off,
     };
     state = state.copyWith(repeatMode: next);
     _persistCurrentState();

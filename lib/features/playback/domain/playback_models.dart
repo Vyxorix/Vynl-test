@@ -9,7 +9,7 @@ enum PlaybackStatus {
 }
 
 /// Queue repeat behavior for playback sessions.
-enum RepeatMode {
+enum PlaybackRepeatMode {
   off,
   all,
   one,
@@ -120,12 +120,12 @@ class PlaybackSessionState {
     this.status = PlaybackStatus.idle,
     this.track,
     this.position = Duration.zero,
-    this.repeatMode = RepeatMode.off,
+    this.repeatMode = PlaybackRepeatMode.off,
     this.isShuffleEnabled = false,
   });
 
   const PlaybackSessionState.idle({
-    RepeatMode repeatMode = RepeatMode.off,
+    PlaybackRepeatMode repeatMode = PlaybackRepeatMode.off,
     bool isShuffleEnabled = false,
   }) : this(
           status: PlaybackStatus.idle,
@@ -138,7 +138,7 @@ class PlaybackSessionState {
   final PlaybackStatus status;
   final TrackSummary? track;
   final Duration position;
-  final RepeatMode repeatMode;
+  final PlaybackRepeatMode repeatMode;
   final bool isShuffleEnabled;
 
   static const Object _unset = Object();
@@ -178,7 +178,7 @@ class PlaybackSessionState {
     PlaybackStatus? status,
     Object? track = _unset,
     Duration? position,
-    RepeatMode? repeatMode,
+    PlaybackRepeatMode? repeatMode,
     bool? isShuffleEnabled,
   }) {
     final resolvedTrack =

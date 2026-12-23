@@ -112,9 +112,9 @@ class SettingsScreen extends ConsumerWidget {
                 const SizedBox(height: VynlSpacing.lg),
                 const VynlSectionHeader(title: 'Privacy & Scope'),
                 const SizedBox(height: VynlSpacing.sm),
-                VynlSurfacePanel(
+                const VynlSurfacePanel(
                   child: Column(
-                    children: const <Widget>[
+                    children: <Widget>[
                       _InfoRow(
                         label: 'Accounts',
                         value: 'Not required · Local-first',

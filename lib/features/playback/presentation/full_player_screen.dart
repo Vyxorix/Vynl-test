@@ -205,9 +205,9 @@ class _ControlsColumn extends ConsumerWidget {
 
     final (IconData repeatIcon, String repeatLabel) =
         switch (state.repeatMode) {
-      RepeatMode.off => (Icons.repeat_rounded, 'Repeat off'),
-      RepeatMode.all => (Icons.repeat_rounded, 'Repeat all'),
-      RepeatMode.one => (Icons.repeat_one_rounded, 'Repeat one'),
+      PlaybackRepeatMode.off => (Icons.repeat_rounded, 'Repeat off'),
+      PlaybackRepeatMode.all => (Icons.repeat_rounded, 'Repeat all'),
+      PlaybackRepeatMode.one => (Icons.repeat_one_rounded, 'Repeat one'),
     };
 
     return Column(
@@ -335,13 +335,13 @@ class _ControlsColumn extends ConsumerWidget {
               icon: Icon(Icons.skip_next_rounded, size: 30),
             ),
             Semantics(
-              selected: state.repeatMode != RepeatMode.off,
+              selected: state.repeatMode != PlaybackRepeatMode.off,
               child: IconButton(
                 tooltip: repeatLabel,
                 onPressed: controller.cycleRepeatMode,
                 icon: Icon(
                   repeatIcon,
-                  color: state.repeatMode != RepeatMode.off
+                  color: state.repeatMode != PlaybackRepeatMode.off
                       ? colors.accent
                       : colors.inkSecondary,
                 ),

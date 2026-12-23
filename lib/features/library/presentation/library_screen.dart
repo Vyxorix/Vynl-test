@@ -101,7 +101,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: LibrarySection.values.length,
-                    separatorBuilder: (_, _) =>
+                    separatorBuilder: (context, index) =>
                         const SizedBox(width: VynlSpacing.xs),
                     itemBuilder: (context, index) {
                       final section = LibrarySection.values[index];
