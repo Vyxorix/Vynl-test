@@ -59,9 +59,8 @@ final class PlaybackPersistenceRepository {
 
       final rawPositionMs = decoded['positionMs'];
       final maxMs = track.duration.inMilliseconds;
-      final clampedMs = rawPositionMs is int
-          ? rawPositionMs.clamp(0, maxMs)
-          : 0;
+      final clampedMs =
+          rawPositionMs is int ? rawPositionMs.clamp(0, maxMs) : 0;
       final restoredPosition = restoredStatus == PlaybackStatus.completed
           ? track.duration
           : Duration(milliseconds: clampedMs);

@@ -7,14 +7,14 @@ import 'package:vynl/features/playback/domain/playback_models.dart';
 
 final playbackPersistenceRepositoryProvider =
     Provider<PlaybackPersistenceRepository>((ref) {
-      final store = ref.watch(localKeyValueStoreProvider);
-      return PlaybackPersistenceRepository(store);
-    });
+  final store = ref.watch(localKeyValueStoreProvider);
+  return PlaybackPersistenceRepository(store);
+});
 
 final playbackControllerProvider =
     NotifierProvider<PlaybackController, PlaybackSessionState>(
-      PlaybackController.new,
-    );
+  PlaybackController.new,
+);
 
 /// Coordinates active playback session state and local mini-player persistence.
 class PlaybackController extends Notifier<PlaybackSessionState> {

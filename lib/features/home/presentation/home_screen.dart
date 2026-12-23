@@ -75,8 +75,7 @@ class HomeScreen extends ConsumerWidget {
                 VynlEmptyState(
                   icon: Icons.album_outlined,
                   title: 'No local music indexed yet',
-                  message:
-                      'Recently played tracks, liked songs, playlists, '
+                  message: 'Recently played tracks, liked songs, playlists, '
                       'albums, artists, and recently added music appear here '
                       'once local media indexing is enabled.',
                   action: Wrap(
@@ -184,15 +183,15 @@ class _ContinueListeningPanel extends ConsumerWidget {
                 tooltip: playback.isPlaying
                     ? 'Pause playback'
                     : (playback.isCompleted
-                          ? 'Replay track'
-                          : 'Resume playback'),
+                        ? 'Replay track'
+                        : 'Resume playback'),
                 onPressed: controller.togglePlayPause,
                 icon: Icon(
                   playback.isPlaying
                       ? Icons.pause_rounded
                       : (playback.isCompleted
-                            ? Icons.replay_rounded
-                            : Icons.play_arrow_rounded),
+                          ? Icons.replay_rounded
+                          : Icons.play_arrow_rounded),
                 ),
               ),
             ],

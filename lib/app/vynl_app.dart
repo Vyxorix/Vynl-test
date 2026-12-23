@@ -21,7 +21,8 @@ class VynlApp extends ConsumerWidget {
         VynlTheme.amoled(),
       VynlThemePreference.system ||
       VynlThemePreference.light ||
-      VynlThemePreference.dark => VynlTheme.dark(),
+      VynlThemePreference.dark =>
+        VynlTheme.dark(),
     };
 
     return MaterialApp(

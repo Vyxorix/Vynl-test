@@ -32,14 +32,12 @@ class MiniPlayerBar extends ConsumerWidget {
       PlaybackStatus.idle => (Icons.play_arrow_rounded, 'Play'),
     };
 
-    final progressColor = state.isCompleted
-        ? colors.inkSecondary
-        : colors.accent;
+    final progressColor =
+        state.isCompleted ? colors.inkSecondary : colors.accent;
 
     return Semantics(
       container: true,
-      label:
-          'Mini player: ${track.title} by ${track.artist}, '
+      label: 'Mini player: ${track.title} by ${track.artist}, '
           '${state.statusLabel}',
       child: Material(
         color: colors.surface,

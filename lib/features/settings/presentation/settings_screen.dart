@@ -221,9 +221,8 @@ class _ThemeOptionTile extends StatelessWidget {
                       Text(
                         title,
                         style: textTheme.bodyMedium?.copyWith(
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
+                          fontWeight:
+                              isSelected ? FontWeight.w600 : FontWeight.w500,
                         ),
                       ),
                       const SizedBox(height: 2),

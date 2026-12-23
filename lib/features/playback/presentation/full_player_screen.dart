@@ -262,8 +262,7 @@ class _ControlsColumn extends ConsumerWidget {
         ),
         const SizedBox(height: VynlSpacing.lg),
         Semantics(
-          label:
-              'Playback position, ${formatPlaybackDuration(state.position)} '
+          label: 'Playback position, ${formatPlaybackDuration(state.position)} '
               'of ${formatPlaybackDuration(track.duration)}',
           child: Slider(
             value: sliderValue,

@@ -24,8 +24,8 @@ class ThemePreferences {
     return switch (preference) {
       VynlThemePreference.system => platformBrightness == Brightness.dark
           ? (useAmoledForSystemDark
-                ? VynlThemeVariant.amoled
-                : VynlThemeVariant.dark)
+              ? VynlThemeVariant.amoled
+              : VynlThemeVariant.dark)
           : VynlThemeVariant.light,
       VynlThemePreference.light => VynlThemeVariant.light,
       VynlThemePreference.dark => VynlThemeVariant.dark,

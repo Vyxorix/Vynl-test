@@ -49,9 +49,7 @@ void main() {
         );
         addTearDown(container1.dispose);
 
-        container1
-            .read(playbackControllerProvider.notifier)
-            .loadTrack(
+        container1.read(playbackControllerProvider.notifier).loadTrack(
               _sampleTrack,
               autoPlay: true,
               initialPosition: const Duration(minutes: 1, seconds: 15),
@@ -121,9 +119,8 @@ void main() {
       },
     );
 
-    test(
-      'hides mini-player when explicitly cleared and persists clear',
-      () async {
+    test('hides mini-player when explicitly cleared and persists clear',
+        () async {
       final store1 = await SharedPreferencesKeyValueStore.create(
         allowList: StorageKeys.allowList,
       );
@@ -160,9 +157,8 @@ void main() {
       expect(restored.shouldShowMiniPlayer, isFalse);
     });
 
-    test(
-      'handles play/pause, replay, seek, shuffle, and repeat transitions',
-      () async {
+    test('handles play/pause, replay, seek, shuffle, and repeat transitions',
+        () async {
       final store = await SharedPreferencesKeyValueStore.create(
         allowList: StorageKeys.allowList,
       );

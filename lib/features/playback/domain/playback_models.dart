@@ -76,9 +76,8 @@ class TrackSummary {
       artist: artist,
       duration: Duration(milliseconds: durationMs),
       album: album is String ? album : '',
-      artworkUri: artworkUri is String && artworkUri.isNotEmpty
-          ? artworkUri
-          : null,
+      artworkUri:
+          artworkUri is String && artworkUri.isNotEmpty ? artworkUri : null,
       sourceLabel: sourceLabel is String && sourceLabel.isNotEmpty
           ? sourceLabel
           : 'Local',
@@ -129,12 +128,12 @@ class PlaybackSessionState {
     RepeatMode repeatMode = RepeatMode.off,
     bool isShuffleEnabled = false,
   }) : this(
-         status: PlaybackStatus.idle,
-         track: null,
-         position: Duration.zero,
-         repeatMode: repeatMode,
-         isShuffleEnabled: isShuffleEnabled,
-       );
+          status: PlaybackStatus.idle,
+          track: null,
+          position: Duration.zero,
+          repeatMode: repeatMode,
+          isShuffleEnabled: isShuffleEnabled,
+        );
 
   final PlaybackStatus status;
   final TrackSummary? track;
@@ -182,9 +181,8 @@ class PlaybackSessionState {
     RepeatMode? repeatMode,
     bool? isShuffleEnabled,
   }) {
-    final resolvedTrack = identical(track, _unset)
-        ? this.track
-        : track as TrackSummary?;
+    final resolvedTrack =
+        identical(track, _unset) ? this.track : track as TrackSummary?;
 
     return PlaybackSessionState(
       status: status ?? this.status,

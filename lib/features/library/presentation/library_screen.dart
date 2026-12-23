@@ -129,16 +129,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             ),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: isSelected
-                                  ? colors.accent
-                                  : colors.surface,
+                              color:
+                                  isSelected ? colors.accent : colors.surface,
                               borderRadius: BorderRadius.circular(
                                 VynlSpacing.controlRadius,
                               ),
                               border: Border.all(
-                                color: isSelected
-                                    ? colors.accent
-                                    : colors.border,
+                                color:
+                                    isSelected ? colors.accent : colors.border,
                               ),
                             ),
                             child: Text(
