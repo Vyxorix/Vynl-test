@@ -108,8 +108,8 @@ class VynlColors extends ThemeExtension<VynlColors> {
     return VynlColors(
       canvas: Color.lerp(canvas, other.canvas, t) ?? canvas,
       surface: Color.lerp(surface, other.surface, t) ?? surface,
-      surfaceMuted: Color.lerp(surfaceMuted, other.surfaceMuted, t) ??
-          surfaceMuted,
+      surfaceMuted:
+          Color.lerp(surfaceMuted, other.surfaceMuted, t) ?? surfaceMuted,
       border: Color.lerp(border, other.border, t) ?? border,
       inkPrimary: Color.lerp(inkPrimary, other.inkPrimary, t) ?? inkPrimary,
       inkSecondary:
@@ -140,18 +140,20 @@ class VynlColors extends ThemeExtension<VynlColors> {
   }
 
   @override
-  int get hashCode => Object.hash(
-        canvas,
-        surface,
-        surfaceMuted,
-        border,
-        inkPrimary,
-        inkSecondary,
-        accent,
-        onAccent,
-        error,
-        isAmoled,
-      );
+  int get hashCode {
+    return Object.hash(
+      canvas,
+      surface,
+      surfaceMuted,
+      border,
+      inkPrimary,
+      inkSecondary,
+      accent,
+      onAccent,
+      error,
+      isAmoled,
+    );
+  }
 }
 
 /// Convenience helper for reading [VynlColors] from [BuildContext].

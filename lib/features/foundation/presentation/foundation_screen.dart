@@ -17,9 +17,8 @@ class FoundationScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
-    final horizontalPadding = MediaQuery.sizeOf(context).width >= 600
-        ? 24.0
-        : 16.0;
+    final horizontalPadding =
+        MediaQuery.sizeOf(context).width >= 600 ? 24.0 : 16.0;
 
     return Scaffold(
       body: SafeArea(
