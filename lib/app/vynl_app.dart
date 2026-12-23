@@ -1,47 +1,36 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/config/app_info.dart';
-import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_theme.dart';
-import 'package:vynl/features/foundation/presentation/foundation_screen.dart';
+import 'package:vynl/features/settings/application/theme_controller.dart';
+import 'package:vynl/features/settings/domain/theme_preferences.dart';
+import 'package:vynl/features/shell/presentation/vynl_shell.dart';
 
-/// Root widget configuring Vynl's theme and initial Milestone 0 foundation.
-class VynlApp extends StatefulWidget {
-  const VynlApp({
-    this.initialVariant = VynlThemeVariant.amoled,
-    super.key,
-  });
-
-  final VynlThemeVariant initialVariant;
+/// Root widget wiring persisted Vynl themes and the three-tab shell.
+class VynlApp extends ConsumerWidget {
+  const VynlApp({super.key});
 
   @override
-  State<VynlApp> createState() => _VynlAppState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(themeControllerProvider);
 
-class _VynlAppState extends State<VynlApp> {
-  late VynlThemeVariant _variant;
+    final ThemeData lightTheme = VynlTheme.light();
+    final ThemeData darkTheme = switch (prefs.preference) {
+      VynlThemePreference.amoled => VynlTheme.amoled(),
+      VynlThemePreference.system when prefs.useAmoledForSystemDark =>
+        VynlTheme.amoled(),
+      VynlThemePreference.system ||
+      VynlThemePreference.light ||
+      VynlThemePreference.dark => VynlTheme.dark(),
+    };
 
-  @override
-  void initState() {
-    super.initState();
-    _variant = widget.initialVariant;
-  }
-
-  @override
-  Widget build(BuildContext context) {
     return MaterialApp(
       title: AppInfo.appName,
       debugShowCheckedModeBanner: false,
-      theme: VynlTheme.forVariant(_variant),
-      home: FoundationScreen(
-        selectedVariant: _variant,
-        onVariantChanged: (nextVariant) {
-          if (nextVariant != _variant) {
-            setState(() {
-              _variant = nextVariant;
-            });
-          }
-        },
-      ),
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      themeMode: prefs.materialThemeMode,
+      home: const VynlShell(),
     );
   }
 }

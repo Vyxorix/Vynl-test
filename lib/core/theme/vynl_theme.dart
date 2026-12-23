@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
+import 'package:vynl/core/theme/vynl_spacing.dart';
+import 'package:vynl/core/theme/vynl_typography.dart';
 
 /// Builds Vynl [ThemeData] across Light, Dark, and AMOLED variants.
 abstract final class VynlTheme {
@@ -52,50 +54,9 @@ abstract final class VynlTheme {
       outlineVariant: colors.border,
     );
 
-    final baseText = brightness == Brightness.light
-        ? ThemeData.light(useMaterial3: true).textTheme
-        : ThemeData.dark(useMaterial3: true).textTheme;
-
-    final textTheme = baseText.copyWith(
-      displaySmall: TextStyle(
-        fontSize: 28,
-        height: 1.21,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.5,
-        color: colors.inkPrimary,
-      ),
-      headlineSmall: TextStyle(
-        fontSize: 20,
-        height: 1.3,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.2,
-        color: colors.inkPrimary,
-      ),
-      titleMedium: TextStyle(
-        fontSize: 16,
-        height: 1.38,
-        fontWeight: FontWeight.w600,
-        color: colors.inkPrimary,
-      ),
-      bodyMedium: TextStyle(
-        fontSize: 14,
-        height: 1.43,
-        fontWeight: FontWeight.w400,
-        color: colors.inkPrimary,
-      ),
-      bodySmall: TextStyle(
-        fontSize: 12,
-        height: 1.35,
-        fontWeight: FontWeight.w400,
-        color: colors.inkSecondary,
-      ),
-      labelMedium: TextStyle(
-        fontSize: 12,
-        height: 1.33,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.2,
-        color: colors.inkSecondary,
-      ),
+    final textTheme = VynlTypography.buildTextTheme(
+      brightness: brightness,
+      colors: colors,
     );
 
     return ThemeData(
@@ -119,7 +80,7 @@ abstract final class VynlTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(VynlSpacing.panelRadius),
           side: BorderSide(color: colors.border),
         ),
       ),
@@ -128,15 +89,91 @@ abstract final class VynlTheme {
         thickness: 1,
         space: 1,
       ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: const Size(
+            VynlSpacing.minTouchTarget,
+            VynlSpacing.minTouchTarget,
+          ),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          foregroundColor: colors.inkPrimary,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(
+            VynlSpacing.minTouchTarget,
+            VynlSpacing.minTouchTarget,
+          ),
+          backgroundColor: colors.accent,
+          foregroundColor: colors.onAccent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(
+            VynlSpacing.minTouchTarget,
+            VynlSpacing.minTouchTarget,
+          ),
+          foregroundColor: colors.inkPrimary,
+          side: BorderSide(color: colors.border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
+          ),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: colors.surface,
+        indicatorColor: colors.surfaceMuted,
+        elevation: 0,
+        height: 68,
+        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          return textTheme.labelMedium?.copyWith(
+            color: isSelected ? colors.inkPrimary : colors.inkSecondary,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith<IconThemeData?>((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: isSelected ? colors.accent : colors.inkSecondary,
+            size: 24,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: colors.surface,
+        indicatorColor: colors.surfaceMuted,
+        selectedIconTheme: IconThemeData(color: colors.accent, size: 24),
+        unselectedIconTheme: IconThemeData(
+          color: colors.inkSecondary,
+          size: 24,
+        ),
+        selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+          color: colors.inkPrimary,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+          color: colors.inkSecondary,
+        ),
+      ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll<Size>(Size(48, 48)),
+          minimumSize: const WidgetStatePropertyAll<Size>(
+            Size(VynlSpacing.minTouchTarget, VynlSpacing.minTouchTarget),
+          ),
           tapTargetSize: MaterialTapTargetSize.padded,
           side: WidgetStatePropertyAll<BorderSide>(
             BorderSide(color: colors.border),
           ),
           shape: WidgetStatePropertyAll<OutlinedBorder>(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
+            ),
           ),
           backgroundColor: WidgetStateProperty.resolveWith<Color?>((states) {
             if (states.contains(WidgetState.selected)) {
@@ -150,6 +187,55 @@ abstract final class VynlTheme {
             }
             return colors.inkPrimary;
           }),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith<Color?>((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colors.onAccent;
+          }
+          return colors.inkSecondary;
+        }),
+        trackColor: WidgetStateProperty.resolveWith<Color?>((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colors.accent;
+          }
+          return colors.surfaceMuted;
+        }),
+        trackOutlineColor: WidgetStatePropertyAll<Color>(colors.border),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: colors.surface,
+        hintStyle: textTheme.bodyMedium?.copyWith(color: colors.inkSecondary),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: VynlSpacing.md,
+          vertical: VynlSpacing.sm,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
+          borderSide: BorderSide(color: colors.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
+          borderSide: BorderSide(color: colors.accent, width: 1.5),
+        ),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: colors.accent,
+        inactiveTrackColor: colors.surfaceMuted,
+        thumbColor: colors.accent,
+        overlayColor: colors.accent.withValues(alpha: 0.16),
+        trackHeight: 3,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(VynlSpacing.panelRadius),
+          ),
+          side: BorderSide(color: colors.border),
         ),
       ),
       extensions: <ThemeExtension<dynamic>>[colors],

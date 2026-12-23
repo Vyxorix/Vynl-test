@@ -15,36 +15,53 @@ This document defines Vynl's software architecture, module boundaries, technolog
 
 ## 2. Directory Structure
 
-Initial Milestone 0 foundation:
+Phase 1 replaces Milestone 0's temporary `foundation_screen.dart` with the three-tab application shell, persisted theme preferences, profile/settings entry point, and persisted mini-player / full-player foundations:
 ```text
 lib/
-  main.dart                     # Application entry point
+  main.dart                                  # App bootstrap + SharedPreferencesWithCache init
   app/
-    vynl_app.dart               # Root MaterialApp, theme mode wiring
+    vynl_app.dart                            # Root MaterialApp wired to Riverpod theme state
   core/
-    config/
-      app_info.dart             # App identity, package ID, license identifier
+    config/app_info.dart                     # App identity, package ID, license identifier
+    storage/
+      local_key_value_store.dart             # Key-value persistence contract & SharedPreferences impl
+      storage_keys.dart                      # Centralized preference & session allowList keys
     theme/
-      vynl_colors.dart          # Light, Dark, and AMOLED color tokens
-      vynl_theme.dart           # ThemeData builders and typography rules
+      vynl_colors.dart                       # Light, Dark, and AMOLED color tokens
+      vynl_spacing.dart                      # Spacing, radii, breakpoints, and 48dp touch targets
+      vynl_theme.dart                        # ThemeData builders and component themes
+      vynl_typography.dart                   # Typography hierarchy and tabular numerals
+    widgets/                                 # Reusable Analog Precision surface/empty/emblem UI
   features/
-    foundation/
-      presentation/
-        foundation_screen.dart  # Milestone 0 theme & architecture showcase
+    home/presentation/home_screen.dart       # Home screen (real session/library data only)
+    library/presentation/library_screen.dart # Library categories and honest empty states
+    playback/
+      domain/playback_models.dart            # Idle, playing, paused, completed session models
+      data/playback_persistence_repository.dart # Restores last track paused (never auto-resumes)
+      application/playback_controller.dart   # Riverpod Notifier managing mini/full-player state
+      presentation/mini_player.dart          # Persistent mini-player bar (hidden when idle/cleared)
+      presentation/full_player_screen.dart   # Full-screen Now Playing layout
+    search/presentation/search_screen.dart   # Search interface without fake results
+    settings/
+      domain/theme_preferences.dart          # System / Light / Dark / AMOLED preference model
+      data/theme_preferences_repository.dart # Local theme persistence repository
+      application/theme_controller.dart      # Riverpod Notifier managing persisted themes
+      presentation/profile_summary_sheet.dart # Top-bar local listener summary & Settings link
+      presentation/settings_screen.dart      # Appearance, privacy, and about screens
+    shell/
+      domain/vynl_tab.dart                   # Exactly 3 primary tabs (Home, Search, Library)
+      presentation/vynl_shell.dart           # Adaptive NavigationBar/Rail + Android back history
 ```
 
 Planned feature modules as later milestones are implemented:
-- `lib/features/shell/` — Adaptive bottom bar / navigation rail shell + mini-player slot
-- `lib/features/library/` — Local track indexing, albums, artists, folders, playlists
-- `lib/features/playback/` — Audio engine bridge, queue manager, Now Playing UI
-- `lib/features/search/` — Local + explicitly user-enabled source search
-- `lib/features/sources/` — `MusicSourceProvider` registry and source settings
-- `lib/features/settings/` — Theme mode, audio preferences, privacy diagnostics
+- `lib/features/library/` (Phase 2) — Local track indexing, Drift DAOs, folders, playlists
+- `lib/features/playback/` (Phase 3) — `AudioEngine` bridge (`just_audio`/`audio_service`), queue management
+- `lib/features/sources/` (Phase 5) — `MusicSourceProvider` registry and explicit opt-in external source settings
 
 ## 3. State Management Strategy
 
-- **Milestone 0**: Uses Flutter's core SDK plus the decoupled official `material_ui` package (`BSD-3-Clause`, `flutter.dev`) and built-in `StatefulWidget` state for the theme preview toggle, avoiding premature third-party dependencies before player/database features exist.
-- **Planned Core Strategy (Milestone 1+)**: **Riverpod (`flutter_riverpod`)**.
+- **Phase 0**: Used built-in `StatefulWidget` state for the initial theme preview toggle.
+- **Phase 1+ Active Core Strategy**: **Riverpod 3 (`flutter_riverpod`)** using modern `Notifier` / `NotifierProvider` state containers with value-equality state objects.
   - **Rationale**: Compile-safe dependency injection without `BuildContext` coupling, fine-grained rebuilds (`select`) essential for high-frequency playback position/buffering streams, explicit `AsyncValue` modeling for media scans and source queries, and trivial provider overrides in unit/widget tests.
   - Code-generation (`riverpod_generator`) is optional and deferred unless complexity clearly justifies build-runner overhead.
 
@@ -53,8 +70,8 @@ Planned feature modules as later milestones are implemented:
 - **Relational Local Library & Playback State**: **Drift (SQLite)** (planned in Milestone 2).
   - Stores scanned local tracks, albums, artists, playlists, playlist entries, saved playback queue snapshots, local listening counts/history (strictly on-device for Home), and user-enabled source configurations.
   - Requires explicit versioned schema migrations and indexed queries (`artist`, `album`, `title`, `addedAt`) for smooth scrolling on multi-thousand-track libraries.
-- **Lightweight User Preferences**: **`shared_preferences`** (planned in Milestone 1/2).
-  - Stores non-sensitive preferences such as selected theme (`light` / `dark` / `amoled`), repeat/shuffle preference, and audio focus options.
+- **Lightweight User Preferences & Mini-Player Snapshot**: **`shared_preferences` (`SharedPreferencesWithCache`)** (active in Phase 1).
+  - Stores non-sensitive appearance preferences (`system` / `light` / `dark` / `amoled` plus `useAmoledForSystemDark`) and the last loaded track/mini-player session metadata (`PlaybackPersistenceRepository`, always restoring `playing` state as `paused` on restart so audio never auto-resumes).
 - **Sensitive Credentials (if an optional user-enabled source needs auth later)**: Android Keystore-backed encrypted storage (`flutter_secure_storage`), never plaintext preferences.
 
 ## 5. Audio Engine Integration Strategy

@@ -1,6 +1,22 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/app/vynl_app.dart';
+import 'package:vynl/core/storage/local_key_value_store.dart';
+import 'package:vynl/core/storage/storage_keys.dart';
 
-void main() {
-  runApp(const VynlApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = await SharedPreferencesKeyValueStore.create(
+    allowList: StorageKeys.allowList,
+  );
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        localKeyValueStoreProvider.overrideWithValue(store),
+      ],
+      retry: (_, _) => null,
+      child: const VynlApp(),
+    ),
+  );
 }

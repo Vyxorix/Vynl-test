@@ -10,9 +10,9 @@ Use this skill whenever designing screens, components, theme tokens, typography,
 ## Responsibilities
 
 - Preserve Vynl's **Analog Precision** visual identity defined in `DESIGN.md`—warm editorial clarity with zero template clutter.
-- Support all three first-class themes equally: **Light (Warm Paper)**, **Dark (Slate Charcoal)**, and **AMOLED Dark (True Black `#000000`)**.
+- Support all four appearance modes equally: **System**, **Light (Warm Paper)**, **Dark (Slate Charcoal)**, and **AMOLED Dark (True Black `#000000`)**, plus the System-dark AMOLED toggle.
 - Design responsive layouts spanning compact Android phones (`< 600dp`), foldables, and tablets (`>= 600dp`).
-- Ensure navigation stays strictly aligned with Vynl's four destinations: **Home**, **Search**, **Library**, **Settings**.
+- Ensure primary navigation stays strictly aligned with Vynl's three primary destinations (**Home**, **Search**, **Library**) plus top-bar **Profile & Settings** access.
 
 ## Required Workflow
 

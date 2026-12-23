@@ -17,20 +17,24 @@ Every feature uses strictly one of four statuses:
 | Item | Status | Notes |
 | --- | --- | --- |
 | Repository inspection & GPL-3.0-only license preservation | Verified | Preserved existing `LICENSE` on `main` |
-| Core governance & product-scope docs (`AGENTS.md`, `ARCHITECTURE.md`, `DESIGN.md`, `PRIVACY.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `TRADEMARK.md`, `README.md`) | Implemented | Pending final CI verification on push |
-| Modular Agent Skills system (`SKILLS.md` + 9 `.agents/skills/*/SKILL.md` modules) | Implemented | Explicitly documented manual skill access |
-| Minimal Flutter + Android Kotlin DSL foundation (`com.vyxorix.vynl`) | Implemented | Theme tokens (Light/Dark/AMOLED) & foundation screen; no player stubs |
-| Unit & widget tests for foundation and themes | Implemented | Verified via CI `flutter test` on push |
-| Temporary experimental CI/CD with ephemeral per-build keystore signing & APK artifact upload | Implemented | Verified via live GitHub Actions workflow execution |
+| Core governance & product-scope docs (`AGENTS.md`, `ARCHITECTURE.md`, `DESIGN.md`, `PRIVACY.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `TRADEMARK.md`, `README.md`) | Verified | Synced and validated via CI |
+| Modular Agent Skills system (`SKILLS.md` + 9 `.agents/skills/*/SKILL.md` modules) | Verified | Explicitly documented manual skill access |
+| Minimal Flutter + Android Kotlin DSL foundation (`com.vyxorix.vynl`) | Verified | Replaced by Phase 1 shell; Milestone 0 APK confirmed working on device |
+| Unit & widget tests for foundation and themes | Verified | Verified via CI Run #5 (`flutter test`) |
+| Temporary experimental CI/CD with ephemeral per-build keystore signing & APK artifact upload | Verified | Run #5 produced signed release APK installed & confirmed on device |
 
-## Phase 1 — Design System, App Shell & Navigation
+## Phase 1 — Application Foundation & UI Shell
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Design system typography, spacing & component primitives | Not started | — |
-| Adaptive navigation shell (Home / Search / Library / Settings; no Discover tab) | Not started | — |
-| Persistent theme selection (`shared_preferences`) across Light / Dark / AMOLED | Not started | — |
-| Mini-player container & Now Playing modal surface geometry | Not started | — |
+| Design system typography, spacing, colors & reusable component foundations | Implemented | `VynlColors`, `VynlSpacing`, `VynlTypography`, `VynlSurfacePanel`, `VynlEmptyState`, `VynlEmblem` |
+| Adaptive three-tab shell (Home / Search / Library; strictly no Discover tab) | Implemented | `NavigationBar` (`< 600dp`) & `NavigationRail` (`>= 600dp`) with Android back history (`PopScope`) |
+| Home, Search, and Library interfaces without fake tracks or recommendations | Implemented | Honest empty states and real restored session shortcut only |
+| Persistent mini-player state & layout (idle/playing/paused/completed) | Implemented | Hidden on first launch / clear; restores last track paused (never auto-resumes); retains completed metadata |
+| Full-player screen & controls layout | Implemented | Supports idle, playing, paused, completed states, scrubber, shuffle/repeat, clear, and Android back |
+| Local Profile summary & Settings entry point | Implemented | Top-bar profile trigger -> local offline summary sheet -> Settings screen |
+| System / Light / Dark / AMOLED + System-dark AMOLED persistence (`shared_preferences`) | Implemented | Persisted via `SharedPreferencesWithCache` and tested across cold restarts |
+| Accessibility semantics, 48dp touch targets & responsive layout tests | Implemented | Covered in unit & widget tests; pending on-device verification of Phase 1 APK |
 
 ## Phase 2 — Local Media Indexing & Persistence
 

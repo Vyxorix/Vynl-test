@@ -12,10 +12,11 @@ Vynl's interface follows **Analog Precision**: warm tactile restraint paired wit
 
 ## 2. Color System & Themes
 
-Vynl supports three first-class themes:
-1. **Light (Warm Paper)** — Clean daylight legibility without harsh sterile white glare.
-2. **Dark (Slate Charcoal)** — Low-glare evening listening surface.
-3. **AMOLED Dark (True Black)** — True `#000000` canvas for OLED battery savings and zero edge bloom.
+Vynl supports four appearance modes backed by three curated palettes:
+1. **System** — Follows device brightness, with an optional toggle to use AMOLED true-black when the system is in dark mode.
+2. **Light (Warm Paper)** — Clean daylight legibility without harsh sterile white glare.
+3. **Dark (Slate Charcoal)** — Low-glare evening listening surface.
+4. **AMOLED Dark (True Black)** — True `#000000` canvas for OLED battery savings and zero edge bloom.
 
 ### Core Palette Tokens
 
@@ -62,11 +63,13 @@ Vynl supports three first-class themes:
 
 ## 5. Navigation Architecture (Strict Scope)
 
-Primary top-level destinations:
-1. **Home** — Personal library hub: recent listening activity, pinned/local playlists, recently added local albums.
+Primary top-level navigation has **exactly three destinations**:
+1. **Home** — Personal library hub: recent listening activity, continue listening, liked songs, user playlists, albums/artists, and recently added local music (shown only when actual user data exists).
 2. **Search** — Unified search bar querying local library and explicitly user-enabled sources only.
-3. **Library** — Structured personal collection (Tracks, Albums, Artists, Playlists, Folders).
-4. **Settings** — Appearance (Light / Dark / AMOLED), audio engine options, enabled sources, privacy status, about/license.
+3. **Library** — Structured personal collection (All, Albums, Artists, Playlists, Liked, Folders).
+
+Secondary utility access:
+- **Profile & Settings** — Accessed via the top-bar listener/profile trigger opening a lightweight local profile summary sheet and full Settings view (Appearance, Privacy & Scope, About/License). There are no user accounts.
 
 Explicit exclusions (see [AGENTS.md](AGENTS.md)): **No Discover tab**, **no recommendation rails**, **no trending charts**, **no radio/autoplay discovery screens**.
 
