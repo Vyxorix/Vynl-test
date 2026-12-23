@@ -1,0 +1,159 @@
+name: Android Experimental APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-experimental-apk:
+    name: Build & Ephemerally Sign Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show toolchain versions
+        run: |
+          flutter --version
+          dart --version
+          java -version
+
+      - name: Fetch Dart dependencies
+        run: flutter pub get
+
+      - name: Verify formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Run static analysis
+        run: flutter analyze --fatal-infos
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Ensure Gradle wrapper is initialized
+        run: |
+          if [ ! -x android/gradlew ] || [ ! -f android/gradle/wrapper/gradle-wrapper.jar ]; then
+            cd android
+            gradle wrapper --gradle-version 8.13
+            chmod +x gradlew
+          fi
+
+      - name: Generate ephemeral per-build signing keystore
+        run: |
+          SIGNING_DIR="${{ runner.temp }}/vynl-ephemeral-signing"
+          mkdir -p "$SIGNING_DIR"
+          chmod 700 "$SIGNING_DIR"
+
+          STORE_PASS="$(openssl rand -base64 36 | tr -dc 'A-Za-z0-9' | head -c 32)"
+          KEY_PASS="$(openssl rand -base64 36 | tr -dc 'A-Za-z0-9' | head -c 32)"
+          KEY_ALIAS="vynl-exp-$(openssl rand -hex 6)"
+          STORE_FILE="$SIGNING_DIR/ephemeral-upload.jks"
+
+          echo "::add-mask::$STORE_PASS"
+          echo "::add-mask::$KEY_PASS"
+          echo "::add-mask::$KEY_ALIAS"
+
+          keytool -genkeypair \
+            -noprompt \
+            -keystore "$STORE_FILE" \
+            -storetype JKS \
+            -storepass "$STORE_PASS" \
+            -keypass "$KEY_PASS" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -sigalg SHA256withRSA \
+            -validity 1 \
+            -dname "CN=Vynl Experimental CI, OU=Experimental, O=Vyxorix, C=US"
+
+          {
+            echo "VYNL_SIGNING_STORE_FILE=$STORE_FILE"
+            echo "VYNL_SIGNING_STORE_PASSWORD=$STORE_PASS"
+            echo "VYNL_SIGNING_KEY_ALIAS=$KEY_ALIAS"
+            echo "VYNL_SIGNING_KEY_PASSWORD=$KEY_PASS"
+            echo "SHORT_SHA=${GITHUB_SHA::7}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build signed Android release APK
+        run: |
+          flutter build apk --release \
+            --build-number="${{ github.run_number }}"
+
+      - name: Verify release APK and ephemeral signature
+        run: |
+          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
+          test -f "$APK_PATH"
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS_DIR="$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
+          echo "Using Android build-tools: $BUILD_TOOLS_DIR"
+
+          CERT_INFO="$("$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK_PATH")"
+          echo "$CERT_INFO"
+
+          if ! echo "$CERT_INFO" | grep -q "CN=Vynl Experimental CI"; then
+            echo "ERROR: APK was not signed with the ephemeral CI certificate."
+            exit 1
+          fi
+          if echo "$CERT_INFO" | grep -q "CN=Android Debug"; then
+            echo "ERROR: APK is unexpectedly signed with an Android Debug certificate."
+            exit 1
+          fi
+
+          BADGING_INFO="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_PATH")"
+          if ! echo "$BADGING_INFO" | grep -q "package: name='com.vyxorix.vynl'"; then
+            echo "ERROR: Unexpected Android package name in APK."
+            exit 1
+          fi
+          if echo "$BADGING_INFO" | grep -q "application-debuggable"; then
+            echo "ERROR: APK is marked debuggable instead of release."
+            exit 1
+          fi
+
+          ARTIFACT_DIR="${{ runner.temp }}/vynl-apk-artifact"
+          mkdir -p "$ARTIFACT_DIR"
+          cp "$APK_PATH" "$ARTIFACT_DIR/vynl-experimental-b${{ github.run_number }}-${{ env.SHORT_SHA }}.apk"
+
+      - name: Delete temporary signing material
+        if: always()
+        run: |
+          rm -rf "${{ runner.temp }}/vynl-ephemeral-signing"
+          if find "${{ github.workspace }}" -maxdepth 4 \( -name '*.jks' -o -name '*.keystore' -o -name '*.p12' -o -name 'key.properties' \) | grep -q .; then
+            echo "ERROR: Signing files found inside workspace!"
+            exit 1
+          fi
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vynl-android-experimental-b${{ github.run_number }}-${{ env.SHORT_SHA }}
+          path: ${{ runner.temp }}/vynl-apk-artifact/*.apk
+          retention-days: 14
+          if-no-files-found: error
