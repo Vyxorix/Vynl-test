@@ -105,7 +105,18 @@ Every feature uses strictly one of four statuses:
 | Genuine optional translations (dual-timestamp or attached translation `.lrc`) | Implemented | Toggle shown only when real translation lines exist |
 | Full-screen lyrics view & consent-based metadata editor | Implemented | `user_edited_fields` protects user edits during rescans & lookups |
 
-## Phase 8 — Polish, Accessibility, Privacy Audit & Production Migration
+## Phase 8 — Equalizer & Audio Effects
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Native 10-band EQ (`DynamicsProcessing` API 28+) + legacy `Equalizer` fallback | Implemented | Reports exact real hardware `bandCount` & frequencies; zero fake DSP |
+| Built-in presets & persistent custom preset CRUD | Implemented | 8 built-in curves + user save/delete stored locally |
+| Preamp (`DynamicsProcessing` input gain), Bass Boost & Virtualizer | Implemented | Disabled honestly when hardware/API lacks support |
+| Per-device output detection & profiles (`speaker`, `wired`, `bluetooth`, `usb`) | Implemented | Uses `AudioManager.getDevices` with optional per-device overrides |
+| Foreground-only live FFT Visualizer (`Visualizer` API) | Implemented | Lazy `RECORD_AUDIO` request; paused on background/screen exit for battery |
+| Clear hardware/Android limitation notices | Implemented | Linked from Full Player and Settings |
+
+## Phase 9 — Polish, Accessibility, Privacy Audit & Production Migration
 
 | Item | Status | Notes |
 | --- | --- | --- |

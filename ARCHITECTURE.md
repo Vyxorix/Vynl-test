@@ -70,6 +70,11 @@ lib/
       presentation/
         lyrics_screen.dart                   # Full-screen synced/plain lyrics view
         metadata_editor_sheet.dart           # Protected metadata editor & LRCLIB consent review sheet
+    effects/
+      domain/audio_effects_models.dart       # 10-band presets, capabilities, per-device config & bridge contract
+      data/android_audio_effects_bridge.dart # MethodChannel/EventChannel bridge to AudioEffectsBridge.kt
+      application/audio_effects_controller.dart # Session attachment, preset CRUD & foreground-only visualizer
+      presentation/equalizer_screen.dart     # Equalizer, preamp, bass boost, virtualizer & real FFT visualizer
 ```
 
 Planned feature modules as later milestones are implemented:
@@ -137,6 +142,7 @@ MusicSourceProvider
   - Local audio read permissions: `READ_MEDIA_AUDIO` (API 33+) and `READ_EXTERNAL_STORAGE` (`android:maxSdkVersion="32"`), handled natively in `LocalAudioBridge.kt`.
   - Connectivity & opt-in network permissions: `ACCESS_NETWORK_STATE` (offline & Wi-Fi-only gating) and `INTERNET` (Phase 7, strictly for opt-in user-triggered LRCLIB HTTPS lookups; off by default with zero background traffic).
   - Managed storage, integrity & file picker methods in `LocalAudioBridge.kt`: `getNetworkStatus`, `getStorageInfo`, `clearArtworkCache`, `clearPartialDownloads`, `computeFileSha256`, `deleteManagedFile` (canonical-path confinement to Vynl-managed directories), and `pickLrcFile` (`ACTION_OPEN_DOCUMENT` reading UTF-8 text up to 512 KB).
+  - Native audio processing (Phase 8) in `AudioEffectsBridge.kt`: attaches to `just_audio`'s real `audioSessionId` using `DynamicsProcessing` (API 28+ 10-band post-EQ + preamp) with honest `Equalizer` fallback (API 24–27 or OEM fallback), `BassBoost`, `Virtualizer`, `AudioManager.getDevices` active output detection, and foreground-only `Visualizer` FFT capture (paused in `MainActivity.onPause()`, released in `onDestroy()`, requiring lazily requested `RECORD_AUDIO` + normal `MODIFY_AUDIO_SETTINGS`).
   - Background playback permissions & components (Phase 3): `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS` (requested lazily once on API 33+ when playback starts; non-blocking if denied), plus `com.ryanheise.audioservice.AudioService` (`foregroundServiceType="mediaPlayback"`), `MediaButtonReceiver`, monochrome notification icon `drawable/ic_stat_vynl`, and `MainActivity : AudioServiceActivity()`.
   - R8 keep rules in `android/app/proguard-rules.pro` preserve `com.ryanheise.audioservice.**`, `com.ryanheise.just_audio.**`, and `androidx.media3.**` under release minification.
 - **Signing Boundary**:

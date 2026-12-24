@@ -15,14 +15,20 @@ final class JustAudioEngine implements AudioEngine {
 
   final StreamController<AudioEngineEvent> _eventsController =
       StreamController<AudioEngineEvent>.broadcast();
+  final StreamController<int?> _sessionIdController =
+      StreamController<int?>.broadcast();
 
   VynlAudioHandler? _handler;
   StreamSubscription<AudioEngineEvent>? _handlerSub;
+  StreamSubscription<int?>? _sessionIdSub;
   Future<VynlAudioHandler>? _initFuture;
   VoidCallback? _onBeforeTaskRemoved;
 
   @override
   Stream<AudioEngineEvent> get events => _eventsController.stream;
+
+  @override
+  Stream<int?> get audioSessionIdStream => _sessionIdController.stream;
 
   @override
   void setOnBeforeTaskRemoved(VoidCallback? callback) {
@@ -58,6 +64,15 @@ final class JustAudioEngine implements AudioEngine {
         _eventsController.add(event);
       }
     });
+    _sessionIdSub = handler.audioSessionIdStream.listen((sessionId) {
+      if (!_sessionIdController.isClosed) {
+        _sessionIdController.add(sessionId);
+      }
+    });
+    final existingSessionId = handler.currentAudioSessionId;
+    if (existingSessionId != null && !_sessionIdController.isClosed) {
+      _sessionIdController.add(existingSessionId);
+    }
     return handler;
   }
 
@@ -176,7 +191,10 @@ final class JustAudioEngine implements AudioEngine {
   Future<void> dispose() async {
     await _handlerSub?.cancel();
     _handlerSub = null;
+    await _sessionIdSub?.cancel();
+    _sessionIdSub = null;
     await _eventsController.close();
+    await _sessionIdController.close();
     final handler = _handler;
     _handler = null;
     if (handler != null) {

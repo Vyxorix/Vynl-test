@@ -26,11 +26,13 @@ Vynl is built on a simple principle: **a music player should play your music wit
 ## 3. Android Permissions Transparency
 
 Vynl follows least-privilege Android permissions:
-- **Current permissions (Phase 7)**:
+- **Current permissions (Phase 8)**:
   - `READ_MEDIA_AUDIO` (Android 13 / API 33+) — read local audio library files and metadata on-device.
   - `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`, Android 12L and older) — read local audio library files on older Android releases.
   - `ACCESS_NETWORK_STATE` — read local Wi-Fi / mobile / offline status for no-network states and Wi-Fi-only download gating.
   - `INTERNET` — used strictly for opt-in, user-initiated HTTPS lookups to LRCLIB (`https://lrclib.net`) when enabled in Settings. Zero background traffic or telemetry.
+  - `MODIFY_AUDIO_SETTINGS` — normal install-time permission for routing Vynl's equalizer, bass boost, and virtualizer effects.
+  - `RECORD_AUDIO` — requested **lazily only if the user explicitly toggles the live playback Visualizer ON** inside **Equalizer & effects**. Used strictly to read real-time FFT magnitudes from Vynl's own playback session while the Visualizer screen is visible in the foreground. Zero microphone recording, audio saving, or network upload ever occurs.
   - `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` — keep local audio playback alive in the background with system media controls.
   - `POST_NOTIFICATIONS` (Android 13 / API 33+) — display media playback notification controls (requested lazily on playback; audio still plays if declined).
 

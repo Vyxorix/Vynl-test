@@ -3,22 +3,41 @@ package com.vyxorix.vynl
 import android.content.Intent
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
     private var localAudioBridge: LocalAudioBridge? = null
+    private var audioEffectsBridge: AudioEffectsBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val bridge = LocalAudioBridge(this)
         localAudioBridge = bridge
-
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             LocalAudioBridge.CHANNEL_NAME,
         ).setMethodCallHandler { call, result ->
             bridge.onMethodCall(call, result)
         }
+
+        val effectsBridge = AudioEffectsBridge(this)
+        audioEffectsBridge = effectsBridge
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            AudioEffectsBridge.CHANNEL_NAME,
+        ).setMethodCallHandler { call, result ->
+            effectsBridge.onMethodCall(call, result)
+        }
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            AudioEffectsBridge.VISUALIZER_CHANNEL_NAME,
+        ).setStreamHandler(effectsBridge)
+    }
+
+    override fun onPause() {
+        audioEffectsBridge?.pauseVisualizer()
+        super.onPause()
     }
 
     override fun onRequestPermissionsResult(
@@ -26,6 +45,14 @@ class MainActivity : AudioServiceActivity() {
         permissions: Array<out String>,
         grantResults: IntArray,
     ) {
+        val effectsHandled =
+            audioEffectsBridge?.handlePermissionResult(
+                requestCode = requestCode,
+                grantResults = grantResults,
+            ) == true
+        if (effectsHandled) {
+            return
+        }
         val handled =
             localAudioBridge?.handlePermissionResult(
                 requestCode = requestCode,
@@ -55,6 +82,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        audioEffectsBridge?.dispose()
+        audioEffectsBridge = null
         localAudioBridge?.dispose()
         localAudioBridge = null
         super.onDestroy()

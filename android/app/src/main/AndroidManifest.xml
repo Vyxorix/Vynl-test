@@ -15,6 +15,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Strictly for opt-in user-initiated lyrics and metadata lookup (LRCLIB, off by default) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Audio effects routing for built-in equalizer, bass boost, and virtualizer -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Requested lazily ONLY when user enables live playback Visualizer inside Equalizer -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:label="Vynl"

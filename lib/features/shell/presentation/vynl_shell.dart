@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
+import 'package:vynl/features/effects/application/audio_effects_controller.dart';
 import 'package:vynl/features/home/presentation/home_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/library_screen.dart';
@@ -37,6 +38,8 @@ class _VynlShellState extends ConsumerState<VynlShell>
         unawaited(
           ref.read(downloadsControllerProvider.notifier).refreshEnvironment(),
         );
+        // Listen for Android audio session IDs so saved DSP settings attach automatically.
+        ref.read(audioEffectsControllerProvider);
         // Warm AudioService lazily after first frame for instant startup.
         unawaited(ref.read(audioEngineProvider).initialize());
       }

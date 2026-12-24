@@ -17,6 +17,8 @@ final class VynlAudioHandler extends BaseAudioHandler
   final AudioPlayer _player;
   final StreamController<AudioEngineEvent> _eventsController =
       StreamController<AudioEngineEvent>.broadcast();
+  final StreamController<int?> _sessionIdController =
+      StreamController<int?>.broadcast();
 
   final List<StreamSubscription<Object?>> _subscriptions =
       <StreamSubscription<Object?>>[];
@@ -40,6 +42,10 @@ final class VynlAudioHandler extends BaseAudioHandler
   VoidCallback? onBeforeTaskRemoved;
 
   Stream<AudioEngineEvent> get engineEvents => _eventsController.stream;
+
+  Stream<int?> get audioSessionIdStream => _sessionIdController.stream;
+
+  int? get currentAudioSessionId => _player.androidAudioSessionId;
 
   Future<void> initialize() async {
     if (_initialized || _isDisposed) {
@@ -123,6 +129,14 @@ final class VynlAudioHandler extends BaseAudioHandler
     _subscriptions.add(
       _player.errorStream.listen((error) {
         _recordError(_friendlyPlaybackError(error));
+      }),
+    );
+
+    _subscriptions.add(
+      _player.androidAudioSessionIdStream.listen((sessionId) {
+        if (!_sessionIdController.isClosed) {
+          _sessionIdController.add(sessionId);
+        }
       }),
     );
   }
@@ -780,6 +794,7 @@ final class VynlAudioHandler extends BaseAudioHandler
     }
     _subscriptions.clear();
     await _eventsController.close();
+    await _sessionIdController.close();
     await _player.dispose();
   }
 }

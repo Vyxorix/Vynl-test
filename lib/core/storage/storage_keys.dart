@@ -10,6 +10,7 @@ abstract final class StorageKeys {
   static const String selectedSearchSourceIds =
       'vynl.selected_search_source_ids';
   static const String onlineLyricsEnabled = 'vynl.online_lyrics_enabled';
+  static const String audioEffectsConfig = 'vynl.audio_effects_config';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -21,5 +22,6 @@ abstract final class StorageKeys {
     disabledSourceIds,
     selectedSearchSourceIds,
     onlineLyricsEnabled,
+    audioEffectsConfig,
   };
 }

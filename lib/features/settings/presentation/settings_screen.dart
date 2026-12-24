@@ -10,6 +10,8 @@ import 'package:vynl/core/widgets/vynl_surface_panel.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/downloads/presentation/downloads_screen.dart';
+import 'package:vynl/features/effects/application/audio_effects_controller.dart';
+import 'package:vynl/features/effects/presentation/equalizer_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
 import 'package:vynl/features/lyrics/application/lyrics_controller.dart';
@@ -36,6 +38,9 @@ class SettingsScreen extends ConsumerWidget {
     );
     final onlineLyricsEnabled = ref.watch(
       lyricsControllerProvider.select((s) => s.onlineLyricsEnabled),
+    );
+    final effectsEnabled = ref.watch(
+      audioEffectsControllerProvider.select((s) => s.activeProfile.enabled),
     );
     final downloadsSubtitle = downloads.offlineMode
         ? 'Offline mode on'
@@ -317,6 +322,36 @@ class SettingsScreen extends ConsumerWidget {
                           horizontal: VynlSpacing.md,
                           vertical: VynlSpacing.xxs,
                         ),
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: Icon(
+                          Icons.tune_rounded,
+                          color: colors.inkPrimary,
+                        ),
+                        title: Text(
+                          'Equalizer & effects',
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: Text(
+                          effectsEnabled
+                              ? 'Audio processing active'
+                              : 'Equalizer, bass boost, and visualizer',
+                          style: textTheme.bodySmall,
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: colors.inkSecondary,
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const EqualizerScreen(),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),

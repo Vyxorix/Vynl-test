@@ -8,6 +8,7 @@ import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/features/effects/presentation/equalizer_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/lyrics/presentation/lyrics_screen.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
@@ -490,6 +491,24 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                 ),
                 icon: const Icon(Icons.lyrics_outlined, size: 20),
                 label: Text('Lyrics', style: textTheme.labelMedium),
+              ),
+              TextButton.icon(
+                onPressed: () {
+                  unawaited(
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const EqualizerScreen(),
+                      ),
+                    ),
+                  );
+                },
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: VynlSpacing.xs,
+                  ),
+                ),
+                icon: const Icon(Icons.tune_rounded, size: 20),
+                label: Text('Effects', style: textTheme.labelMedium),
               ),
               TextButton.icon(
                 onPressed: () {

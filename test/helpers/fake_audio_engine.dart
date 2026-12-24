@@ -9,6 +9,8 @@ import 'package:vynl/features/playback/domain/playback_queue.dart';
 final class FakeAudioEngine implements AudioEngine {
   final StreamController<AudioEngineEvent> _controller =
       StreamController<AudioEngineEvent>.broadcast();
+  final StreamController<int?> _sessionIdController =
+      StreamController<int?>.broadcast();
 
   List<PlayableMediaItem> loadedItems = const <PlayableMediaItem>[];
   int currentIndex = -1;
@@ -27,6 +29,9 @@ final class FakeAudioEngine implements AudioEngine {
 
   @override
   Stream<AudioEngineEvent> get events => _controller.stream;
+
+  @override
+  Stream<int?> get audioSessionIdStream => _sessionIdController.stream;
 
   @override
   void setOnBeforeTaskRemoved(VoidCallback? callback) {
@@ -275,5 +280,6 @@ final class FakeAudioEngine implements AudioEngine {
   @override
   Future<void> dispose() async {
     await _controller.close();
+    await _sessionIdController.close();
   }
 }

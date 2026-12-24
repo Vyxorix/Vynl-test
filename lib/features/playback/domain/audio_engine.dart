@@ -45,6 +45,9 @@ class AudioEngineEvent {
 abstract interface class AudioEngine {
   Stream<AudioEngineEvent> get events;
 
+  /// Emits the active platform audio session ID (e.g. Android) when available.
+  Stream<int?> get audioSessionIdStream;
+
   /// Registers a callback flushed right before playback stops on task removal.
   void setOnBeforeTaskRemoved(VoidCallback? callback);
 
