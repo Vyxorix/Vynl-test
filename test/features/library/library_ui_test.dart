@@ -10,6 +10,7 @@ import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/data/library_database.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
+import 'package:vynl/features/library/presentation/library_screen.dart';
 import 'package:vynl/features/playback/presentation/mini_player.dart';
 import 'package:vynl/features/settings/presentation/settings_screen.dart';
 
@@ -176,7 +177,14 @@ void main() {
       // Browse Artists.
       await tester.tap(find.text('Artists'));
       await tester.pumpAndSettle();
-      expect(find.text('Analog Trio'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(LibraryScreen),
+          matching: find.text('Analog Trio'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('1 album · 1 track'), findsOneWidget);
 
       // Exclude /storage/Recordings via ExcludedFoldersScreen from Settings.
       await tester.tap(find.byTooltip('Profile & Settings').hitTestable());
