@@ -436,40 +436,59 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
           ],
         ),
         const SizedBox(height: VynlSpacing.lg),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: <Widget>[
-            TextButton.icon(
-              onPressed: () => _showSpeedSheet(context, state.speed),
-              icon: const Icon(Icons.speed_rounded, size: 18),
-              label: Text(
-                formatPlaybackSpeed(state.speed),
-                style: VynlTypography.tabular(textTheme.labelMedium),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () {
-                unawaited(
-                  showAddToPlaylistSheet(
-                    context,
-                    trackSourceKeys: <String>[track.id],
+        Center(
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: VynlSpacing.xs,
+            runSpacing: VynlSpacing.xs,
+            children: <Widget>[
+              TextButton.icon(
+                onPressed: () => _showSpeedSheet(context, state.speed),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: VynlSpacing.xs,
                   ),
-                );
-              },
-              icon: const Icon(Icons.playlist_add_rounded, size: 20),
-              label: const Text('Playlist'),
-            ),
-            TextButton.icon(
-              onPressed: () {
-                unawaited(showPlaybackQueueSheet(context));
-              },
-              icon: const Icon(Icons.queue_music_rounded, size: 20),
-              label: Text(
-                'Queue',
-                style: textTheme.labelMedium,
+                ),
+                icon: const Icon(Icons.speed_rounded, size: 18),
+                label: Text(
+                  formatPlaybackSpeed(state.speed),
+                  style: VynlTypography.tabular(textTheme.labelMedium),
+                ),
               ),
-            ),
-          ],
+              TextButton.icon(
+                onPressed: () {
+                  unawaited(
+                    showAddToPlaylistSheet(
+                      context,
+                      trackSourceKeys: <String>[track.id],
+                    ),
+                  );
+                },
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: VynlSpacing.xs,
+                  ),
+                ),
+                icon: const Icon(Icons.playlist_add_rounded, size: 20),
+                label: const Text('Playlist'),
+              ),
+              TextButton.icon(
+                onPressed: () {
+                  unawaited(showPlaybackQueueSheet(context));
+                },
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: VynlSpacing.xs,
+                  ),
+                ),
+                icon: const Icon(Icons.queue_music_rounded, size: 20),
+                label: Text(
+                  'Queue',
+                  style: textTheme.labelMedium,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );

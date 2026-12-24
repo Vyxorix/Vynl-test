@@ -482,12 +482,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               sliver: SliverToBoxAdapter(
                 child: Row(
                   children: <Widget>[
-                    Text(
-                      '${visibleTracks.length} '
-                      '${visibleTracks.length == 1 ? 'song' : 'songs'}',
-                      style: VynlTypography.tabular(textTheme.labelSmall),
+                    Expanded(
+                      child: Text(
+                        '${visibleTracks.length} '
+                        '${visibleTracks.length == 1 ? 'song' : 'songs'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: VynlTypography.tabular(textTheme.labelSmall),
+                      ),
                     ),
-                    const Spacer(),
                     TextButton.icon(
                       onPressed: () {
                         unawaited(
@@ -501,8 +504,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               ),
                         );
                       },
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: VynlSpacing.xs,
+                        ),
+                      ),
                       icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                      label: const Text('Play all'),
+                      label: const Text('Play'),
                     ),
                     TextButton.icon(
                       onPressed: () async {
@@ -517,6 +525,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               initialIndex: 0,
                             );
                       },
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: VynlSpacing.xs,
+                        ),
+                      ),
                       icon: const Icon(Icons.shuffle_rounded, size: 18),
                       label: const Text('Shuffle'),
                     ),

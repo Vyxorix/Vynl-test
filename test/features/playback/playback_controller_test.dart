@@ -354,6 +354,7 @@ void main() {
       );
 
       await notifier.removeFromQueue(1);
+      await Future<void>.delayed(Duration.zero);
       expect(
         container
             .read(playbackControllerProvider)
