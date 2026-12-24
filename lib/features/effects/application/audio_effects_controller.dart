@@ -281,9 +281,8 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
     state = state.copyWith(
       capabilities: caps,
       visualizerActive: active,
-      visualizerStatusMessage: active
-          ? null
-          : 'Start playback to enable live audio levels.',
+      visualizerStatusMessage:
+          active ? null : 'Start playback to enable live audio levels.',
     );
   }
 

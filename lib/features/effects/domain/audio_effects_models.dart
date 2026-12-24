@@ -275,8 +275,7 @@ class AudioEffectsProfile {
       final lower = pos.floor();
       final upper = pos.ceil();
       final frac = pos - lower;
-      final val =
-          bandGainsDb[lower] * (1.0 - frac) + bandGainsDb[upper] * frac;
+      final val = bandGainsDb[lower] * (1.0 - frac) + bandGainsDb[upper] * frac;
       result.add(double.parse(val.toStringAsFixed(2)));
     }
     return result;
@@ -334,8 +333,7 @@ class AudioEffectsProfile {
       enabled: (raw['enabled'] as bool?) ?? false,
       activePresetId: raw['activePresetId'] as String?,
       bandGainsDb: normalizedBands,
-      preampDb:
-          (raw['preampDb'] as num?)?.toDouble().clamp(-12.0, 12.0) ?? 0.0,
+      preampDb: (raw['preampDb'] as num?)?.toDouble().clamp(-12.0, 12.0) ?? 0.0,
       bassBoost: (raw['bassBoost'] as num?)?.toDouble().clamp(0.0, 1.0) ?? 0.0,
       virtualizer:
           (raw['virtualizer'] as num?)?.toDouble().clamp(0.0, 1.0) ?? 0.0,

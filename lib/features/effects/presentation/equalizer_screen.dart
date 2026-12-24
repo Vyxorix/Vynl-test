@@ -102,10 +102,10 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen>
     final profile = state.activeProfile;
     final displayBandCount =
         caps.eqSupported && caps.bandCount > 0 ? caps.bandCount : 10;
-    final displayFreqs = caps.eqSupported &&
-            caps.centerFrequenciesHz.length == displayBandCount
-        ? caps.centerFrequenciesHz
-        : kIso10BandFrequenciesHz;
+    final displayFreqs =
+        caps.eqSupported && caps.centerFrequenciesHz.length == displayBandCount
+            ? caps.centerFrequenciesHz
+            : kIso10BandFrequenciesHz;
     final displayGains = profile.resampleForBandCount(displayBandCount);
     final minGain = caps.eqSupported ? caps.minGainDb : -12.0;
     final maxGain = caps.eqSupported ? caps.maxGainDb : 12.0;
