@@ -20,6 +20,7 @@ class LibraryTrackTile extends StatelessWidget {
     this.isSelected = false,
     this.isSelectionMode = false,
     this.isChecked = false,
+    this.showOfflineBadge = false,
     super.key,
   });
 
@@ -34,6 +35,7 @@ class LibraryTrackTile extends StatelessWidget {
   final bool isSelected;
   final bool isSelectionMode;
   final bool isChecked;
+  final bool showOfflineBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +118,17 @@ class LibraryTrackTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: VynlSpacing.xs),
+                if (showOfflineBadge) ...<Widget>[
+                  Semantics(
+                    label: 'Available offline',
+                    child: Icon(
+                      Icons.offline_pin_outlined,
+                      size: 16,
+                      color: colors.inkSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: VynlSpacing.xxs),
+                ],
                 Text(
                   formatPlaybackDuration(track.duration),
                   style: VynlTypography.tabular(textTheme.labelSmall),

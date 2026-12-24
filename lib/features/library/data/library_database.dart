@@ -132,7 +132,7 @@ final class DbTrackRecord {
 final class LibraryDatabase {
   LibraryDatabase._(this._dbPath, {this.singleInstance = true});
 
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
   static const String defaultFileName = 'vynl_library.db';
   static const String _keyLastScanMs = 'last_scan_ms';
 
@@ -181,6 +181,7 @@ final class LibraryDatabase {
         await _createSchemaV1(db);
         await _createQueueTableV2(db);
         await _createPhase4TablesV3(db);
+        await _createDownloadsTableV4(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -188,6 +189,9 @@ final class LibraryDatabase {
         }
         if (oldVersion < 3) {
           await _createPhase4TablesV3(db);
+        }
+        if (oldVersion < 4) {
+          await _createDownloadsTableV4(db);
         }
       },
     );
@@ -343,6 +347,37 @@ final class LibraryDatabase {
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_listening_history_track '
       'ON listening_history(track_source_key)',
+    );
+  }
+
+  Future<void> _createDownloadsTableV4(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS downloads (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        album TEXT NOT NULL DEFAULT '',
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        destination_path TEXT NOT NULL,
+        temp_path TEXT NOT NULL,
+        bytes_downloaded INTEGER NOT NULL DEFAULT 0,
+        total_bytes INTEGER,
+        expected_sha256 TEXT,
+        actual_sha256 TEXT,
+        status TEXT NOT NULL,
+        error_message TEXT,
+        supports_pause_resume INTEGER NOT NULL DEFAULT 0,
+        requires_network INTEGER NOT NULL DEFAULT 1,
+        created_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL,
+        UNIQUE(source_id, track_id)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_downloads_status '
+      'ON downloads(status, updated_at_ms DESC)',
     );
   }
 
@@ -572,6 +607,13 @@ final class LibraryDatabase {
       <String, Object?>{'is_liked': isLiked ? 1 : 0},
       where: 'source_key = ?',
       whereArgs: <Object?>[sourceKey],
+    );
+  }
+
+  Future<void> clearArtworkPaths() async {
+    final db = await database;
+    await db.rawUpdate(
+      'UPDATE tracks SET artwork_path = NULL WHERE artwork_path IS NOT NULL',
     );
   }
 

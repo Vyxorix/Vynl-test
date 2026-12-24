@@ -7,6 +7,24 @@ enum MusicSourceKind {
   userExternal,
 }
 
+/// Explicit capabilities declared by a [MusicSourceProvider].
+@immutable
+class MusicSourceCapabilities {
+  const MusicSourceCapabilities({
+    this.supportsOfflinePlayback = true,
+    this.supportsDownloads = false,
+    this.supportsPauseResume = false,
+    this.requiresNetwork = false,
+    this.supportsSearch = true,
+  });
+
+  final bool supportsOfflinePlayback;
+  final bool supportsDownloads;
+  final bool supportsPauseResume;
+  final bool requiresNetwork;
+  final bool supportsSearch;
+}
+
 /// Metadata describing an available music source provider.
 @immutable
 class MusicSourceDescriptor {
@@ -15,12 +33,14 @@ class MusicSourceDescriptor {
     required this.displayName,
     required this.kind,
     required this.isEnabled,
+    this.capabilities = const MusicSourceCapabilities(),
   });
 
   final String id;
   final String displayName;
   final MusicSourceKind kind;
   final bool isEnabled;
+  final MusicSourceCapabilities capabilities;
 }
 
 /// Source-agnostic track representation exposed to Library, Search, and Player.

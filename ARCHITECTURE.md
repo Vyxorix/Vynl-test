@@ -44,6 +44,13 @@ lib/
       presentation/                          # Library tabs, details, track tile & excluded folders
     playback/                                # Mini/full-player state, artwork & persistence
     search/presentation/search_screen.dart   # LocalMusicSourceProvider search interface
+    downloads/
+      domain/download_models.dart            # Queue states, StorageUsageSnapshot, DeviceStorageBridge & DownloadAdapter
+      data/android_storage_bridge.dart       # MethodChannel storage, SHA-256 & connectivity bridge
+      data/download_integrity_service.dart   # Safe root checks, size/SHA-256 verification & atomic promotion
+      data/download_repository.dart          # SQLite v4 downloads queue repository
+      application/downloads_controller.dart  # Offline mode, Wi-Fi-only gating, queue & cleanup controller
+      presentation/downloads_screen.dart     # Consumer offline, storage & download queue screen
     settings/                                # Theme persistence, excluded folders, privacy & about
     shell/                                   # Adaptive 3-tab shell & Android back history
     sources/
@@ -66,7 +73,7 @@ Planned feature modules as later milestones are implemented:
 ## 4. Data Persistence Strategy
 
 - **Relational Local Library & Playback State**: **`sqflite` (SQLite)** (`BSD-2-Clause`, tested via `sqflite_common_ffi` in-memory SQLite; chosen for zero codegen overhead, AGP 9.3.1 compatibility, and Android built-in SQLite without native C++/NDK bloat).
-  - Active tables (`schemaVersion = 3`): `tracks`, `excluded_folders`, `scan_state`, `queue_snapshots` (v2), plus `playlist_folders`, `playlists`, `playlist_entries` (`PRIMARY KEY (playlist_id, track_source_key)` with `ON DELETE CASCADE`), and `listening_history` (v3, added via lossless `onUpgrade` migrations).
+  - Active tables (`schemaVersion = 4`): `tracks`, `excluded_folders`, `scan_state`, `queue_snapshots` (v2), `playlist_folders`, `playlists`, `playlist_entries` (`PRIMARY KEY (playlist_id, track_source_key)` with `ON DELETE CASCADE`), `listening_history` (v3), and `downloads` (v4, `UNIQUE(source_id, track_id)` duplicate prevention, added via lossless `onUpgrade` migrations).
   - Startup opens `SharedPreferences` and `LibraryDatabase` in parallel (`Future.wait`), initializes `AudioService` lazily after the first frame, and runs repository reload queries concurrently. List views use `SliverList.separated` / `SliverGrid` virtualization with DPR-aware `VynlArtwork` decode caching (`cacheWidth`/`cacheHeight`) and `RepaintBoundary` isolation.
 - **Lightweight User Preferences & Mini-Player Snapshot**: **`shared_preferences` (`SharedPreferencesWithCache`)** (active in Phase 1).
   - Stores non-sensitive appearance preferences (`system` / `light` / `dark` / `amoled` plus `useAmoledForSystemDark`) and the last loaded track/mini-player session metadata (`PlaybackPersistenceRepository`, always restoring `playing` state as `paused` on restart so audio never auto-resumes).
@@ -86,9 +93,10 @@ All music retrieval goes through a uniform `MusicSourceProvider` domain contract
 ```text
 MusicSourceProvider
  ├── id, displayName, kind (local | userExternal)
- ├── isEnabledByUser (explicit opt-in; local enabled only after user grants permission)
- ├── search(query, limit) -> List<TrackItem>
- └── resolveStream(trackId) -> PlayableAudioSource
+ ├── capabilities (supportsOfflinePlayback, supportsDownloads, supportsPauseResume, requiresNetwork, supportsSearch)
+ ├── isEnabled (explicit opt-in; local enabled only after user grants permission; network sources hidden when Offline mode is on)
+ ├── loadTracks() -> List<MusicSourceTrack>
+ └── search(query) -> List<MusicSourceTrack>
 ```
 - **Local storage provider** is first-class and works completely offline.
 - **External providers** (added only in Milestone 5+) are **disabled by default**, require explicit user activation, perform zero background discovery/trending queries, and must be documented in [PRIVACY.md](PRIVACY.md).
@@ -113,7 +121,9 @@ MusicSourceProvider
 - **Release Optimization**: R8 code shrinking (`isMinifyEnabled = true`) and resource shrinking (`isShrinkResources = true`) enabled on `release` builds with explicit keep rules in `android/app/proguard-rules.pro`.
 - **Permissions & Service Boundary**:
   - Local audio read permissions: `READ_MEDIA_AUDIO` (API 33+) and `READ_EXTERNAL_STORAGE` (`android:maxSdkVersion="32"`), handled natively in `LocalAudioBridge.kt`.
-  - Background playback permissions & components (Phase 3): `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS` (requested lazily once on API 33+ when playback starts; non-blocking if denied), plus `com.ryanheise.audioservice.AudioService` (`foregroundServiceType="mediaPlayback"`), `MediaButtonReceiver`, monochrome notification icon `drawable/ic_stat_vynl`, and `MainActivity : AudioServiceActivity()`. No `INTERNET` permission is declared in Vynl's manifest.
+  - Connectivity check permission (Phase 5): `ACCESS_NETWORK_STATE` (no runtime prompt; used strictly via `ConnectivityManager.getNetworkCapabilities` for offline & Wi-Fi-only download gating). No `INTERNET` permission is declared in Vynl's manifest.
+  - Managed storage & integrity methods in `LocalAudioBridge.kt`: `getNetworkStatus`, `getStorageInfo`, `clearArtworkCache`, `clearPartialDownloads`, `computeFileSha256`, and `deleteManagedFile` (enforcing canonical-path confinement to Vynl-managed download directories so user-owned music files can never be deleted).
+  - Background playback permissions & components (Phase 3): `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS` (requested lazily once on API 33+ when playback starts; non-blocking if denied), plus `com.ryanheise.audioservice.AudioService` (`foregroundServiceType="mediaPlayback"`), `MediaButtonReceiver`, monochrome notification icon `drawable/ic_stat_vynl`, and `MainActivity : AudioServiceActivity()`.
   - R8 keep rules in `android/app/proguard-rules.pro` preserve `com.ryanheise.audioservice.**`, `com.ryanheise.just_audio.**`, and `androidx.media3.**` under release minification.
 - **Signing Boundary**:
   - Experimental mode generates an ephemeral keystore inside CI runner temp storage on every build and destroys it immediately afterward.

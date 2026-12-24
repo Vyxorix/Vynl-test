@@ -7,6 +7,9 @@ import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/features/downloads/application/downloads_controller.dart';
+import 'package:vynl/features/downloads/domain/download_models.dart';
+import 'package:vynl/features/downloads/presentation/downloads_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
 import 'package:vynl/features/settings/application/theme_controller.dart';
@@ -24,6 +27,15 @@ class SettingsScreen extends ConsumerWidget {
     final controller = ref.read(themeControllerProvider.notifier);
     final library = ref.watch(libraryControllerProvider);
     final libraryController = ref.read(libraryControllerProvider.notifier);
+    final downloads = ref.watch(downloadsControllerProvider);
+    final downloadsSubtitle = downloads.offlineMode
+        ? 'Offline mode on'
+        : downloads.storageUsage.totalAppManagedBytes > 0
+            ? '${downloads.wifiOnlyDownloads ? 'Wi-Fi only' : 'Any network'} · '
+                '${formatStorageBytes(downloads.storageUsage.totalAppManagedBytes)}'
+            : downloads.wifiOnlyDownloads
+                ? 'Wi-Fi only downloads'
+                : 'Manage storage and offline mode';
     final horizontalPadding = VynlSpacing.pageHorizontalPadding(
       MediaQuery.sizeOf(context).width,
     );
@@ -206,6 +218,39 @@ class SettingsScreen extends ConsumerWidget {
                               },
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(height: VynlSpacing.lg),
+                const VynlSectionHeader(title: 'Downloads & storage'),
+                const SizedBox(height: VynlSpacing.sm),
+                VynlSurfacePanel(
+                  padding: EdgeInsets.zero,
+                  child: ListTile(
+                    leading: Icon(
+                      Icons.download_for_offline_outlined,
+                      color: colors.inkPrimary,
+                    ),
+                    title: Text(
+                      'Downloads & offline',
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    subtitle: Text(
+                      downloadsSubtitle,
+                      style: textTheme.bodySmall,
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      color: colors.inkSecondary,
+                    ),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const DownloadsScreen(),
+                        ),
+                      );
+                    },
                   ),
                 ),
                 const SizedBox(height: VynlSpacing.lg),

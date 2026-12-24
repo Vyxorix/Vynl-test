@@ -8,6 +8,8 @@ import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
+import 'package:vynl/features/downloads/application/downloads_controller.dart';
+import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
@@ -89,6 +91,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
     final sources = ref.watch(enabledMusicSourcesProvider);
+    final downloadsState = ref.watch(downloadsControllerProvider);
     final activeTrackId = ref.watch(playbackControllerProvider).track?.id;
     final horizontalPadding = VynlSpacing.pageHorizontalPadding(
       MediaQuery.sizeOf(context).width,
@@ -143,6 +146,23 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 : null,
                           ),
                         ),
+                        if (downloadsState.offlineMode) ...<Widget>[
+                          const SizedBox(height: VynlSpacing.xs),
+                          Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.cloud_off_rounded,
+                                size: 15,
+                                color: colors.inkSecondary,
+                              ),
+                              const SizedBox(width: VynlSpacing.xxs),
+                              Text(
+                                'Offline mode · local and saved music',
+                                style: textTheme.labelSmall,
+                              ),
+                            ],
+                          ),
+                        ],
                         if (sources.length > 1) ...<Widget>[
                           const SizedBox(height: VynlSpacing.sm),
                           Wrap(
@@ -289,6 +309,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 ),
                               ),
                               const SizedBox(width: VynlSpacing.xs),
+                              if (downloadsState.completedTrackKeys.contains(
+                                DownloadRecord.composeTrackKey(
+                                  item.sourceId,
+                                  item.trackId,
+                                ),
+                              )) ...<Widget>[
+                                Semantics(
+                                  label: 'Available offline',
+                                  child: Icon(
+                                    Icons.offline_pin_outlined,
+                                    size: 16,
+                                    color: colors.inkSecondary,
+                                  ),
+                                ),
+                                const SizedBox(width: VynlSpacing.xxs),
+                              ],
                               Text(
                                 formatPlaybackDuration(item.duration),
                                 style: VynlTypography.tabular(

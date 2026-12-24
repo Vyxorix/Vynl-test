@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
+import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/home/presentation/home_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/library_screen.dart';
@@ -33,6 +34,9 @@ class _VynlShellState extends ConsumerState<VynlShell>
       if (mounted) {
         unawaited(ref.read(libraryControllerProvider.notifier).initialize());
         unawaited(ref.read(playlistsControllerProvider.notifier).refresh());
+        unawaited(
+          ref.read(downloadsControllerProvider.notifier).refreshEnvironment(),
+        );
         // Warm AudioService lazily after first frame for instant startup.
         unawaited(ref.read(audioEngineProvider).initialize());
       }
@@ -52,6 +56,9 @@ class _VynlShellState extends ConsumerState<VynlShell>
         ref
             .read(libraryControllerProvider.notifier)
             .recheckPermissionAfterSettings(),
+      );
+      unawaited(
+        ref.read(downloadsControllerProvider.notifier).refreshEnvironment(),
       );
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||

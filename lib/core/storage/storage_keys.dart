@@ -3,10 +3,16 @@ abstract final class StorageKeys {
   static const String themePreference = 'vynl.theme_preference';
   static const String amoledForSystemDark = 'vynl.amoled_for_system_dark';
   static const String playbackSession = 'vynl.playback_session';
+  static const String offlineMode = 'vynl.offline_mode';
+  static const String wifiOnlyDownloads = 'vynl.wifi_only_downloads';
+  static const String downloadLocationPath = 'vynl.download_location_path';
 
   static const Set<String> allowList = <String>{
     themePreference,
     amoledForSystemDark,
     playbackSession,
+    offlineMode,
+    wifiOnlyDownloads,
+    downloadLocationPath,
   };
 }

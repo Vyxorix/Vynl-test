@@ -70,7 +70,18 @@ Every feature uses strictly one of four statuses:
 | Flagship product UI redesign & cold-start/scroll optimization | Implemented | Sliver virtualization, DPR artwork cache, lazy `AudioService` init |
 | Mini-player first-tap fix & stop-on-task-removal fix | Implemented | `_isLoadingQueue` idle guard + `onTaskRemoved` halt preserving state |
 
-## Phase 5 — User-Enabled Search & External Source Providers
+## Phase 5 — Downloads, Cache & Offline Management
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Explicit provider capability declarations (`MusicSourceCapabilities`) | Implemented | `LocalMusicSourceProvider` declares `supportsDownloads: false`, `requiresNetwork: false` |
+| Persistent download queue (`downloads` table v4) & duplicate prevention | Implemented | `UNIQUE(source_id, track_id)` + lossless `v1 → v4` SQLite migration |
+| Pause/resume (capability-gated), cancel, retry & progress reporting | Implemented | Verified via isolated `DownloadAdapter` automated tests; zero fake production jobs |
+| File integrity checks (byte count & SHA-256) & atomic `.part` promotion | Implemented | Corrupt temporary files deleted on mismatch; safe root confinement |
+| Storage usage breakdown, cache cleanup & Android-permitted locations | Implemented | `LocalAudioBridge` inspects app-managed directories & `StatFs` free space |
+| Offline mode, no-network banners, Wi-Fi-only gating & offline indicators | Implemented | `ACCESS_NETWORK_STATE` only (zero `INTERNET` permission); user music never deleted |
+
+## Phase 6 — User-Enabled Search & External Source Providers
 
 | Item | Status | Notes |
 | --- | --- | --- |
@@ -78,7 +89,7 @@ Every feature uses strictly one of four statuses:
 | `MusicSourceProvider` plugin registry (opt-in only, disabled by default) | Not started | — |
 | First explicitly user-enabled external source provider(s) | Not started | Must document endpoints in `PRIVACY.md` |
 
-## Phase 6 — Polish, Accessibility, Privacy Audit & Production Migration
+## Phase 7 — Polish, Accessibility, Privacy Audit & Production Migration
 
 | Item | Status | Notes |
 | --- | --- | --- |

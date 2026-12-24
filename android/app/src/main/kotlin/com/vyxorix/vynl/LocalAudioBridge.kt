@@ -8,10 +8,14 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.StatFs
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
@@ -45,6 +49,24 @@ internal class LocalAudioBridge(
             }
             "openAppSettings" -> result.success(openApplicationSettings())
             "pickPlaylistArtwork" -> handlePickPlaylistArtwork(result)
+            "getNetworkStatus" -> result.success(evaluateNetworkStatus())
+            "getStorageInfo" -> {
+                val downloadDir = call.argument<String>("downloadDir")
+                runInBackground(result) { collectStorageInfo(downloadDir) }
+            }
+            "clearArtworkCache" -> runInBackground(result) { clearArtworkCacheDir() }
+            "clearPartialDownloads" -> {
+                runInBackground(result) { clearPartialDownloadFiles() }
+            }
+            "computeFileSha256" -> {
+                val filePath = call.argument<String>("filePath")
+                runInBackground(result) { computeFileSha256Hex(filePath) }
+            }
+            "deleteManagedFile" -> {
+                val filePath = call.argument<String>("filePath")
+                val allowedRoots = call.argument<List<String>>("allowedRoots").orEmpty()
+                runInBackground(result) { deleteFileIfWithinRoots(filePath, allowedRoots) }
+            }
             "scanMediaInventory" -> {
                 val minDurationMs = (call.argument<Number>("minDurationMs")?.toLong()) ?: 5000L
                 runInBackground(result) {
@@ -535,6 +557,231 @@ internal class LocalAudioBridge(
         return cacheArtworkBytes(targetDir, bytes)
     }
 
+    private fun evaluateNetworkStatus(): String {
+        return try {
+            val cm =
+                activity.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE)
+                    as? ConnectivityManager ?: return "none"
+            val network = cm.activeNetwork ?: return "none"
+            val caps = cm.getNetworkCapabilities(network) ?: return "none"
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                return "none"
+            }
+            when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "wifi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+                else -> "other"
+            }
+        } catch (_: Exception) {
+            "none"
+        }
+    }
+
+    private fun collectStorageInfo(activeDownloadDir: String?): Map<String, Any?> {
+        val context = activity.applicationContext
+        val artworkDir = File(context.cacheDir, ARTWORK_CACHE_DIR)
+        val playlistArtDir = File(context.filesDir, PLAYLIST_ART_DIR)
+        val locations = listDownloadLocations(context)
+
+        val scannedDirs = LinkedHashSet<String>()
+        for (loc in locations) {
+            val p = loc["path"] as? String
+            if (!p.isNullOrBlank()) scannedDirs.add(p)
+        }
+        if (!activeDownloadDir.isNullOrBlank()) {
+            scannedDirs.add(activeDownloadDir)
+        }
+
+        var completedDownloadBytes = 0L
+        var partialDownloadBytes = 0L
+        for (dirPath in scannedDirs) {
+            val dir = File(dirPath)
+            if (!dir.exists() || !dir.isDirectory) continue
+            dir.walkTopDown().forEach { file ->
+                if (file.isFile) {
+                    if (file.name.endsWith(".part")) {
+                        partialDownloadBytes += file.length()
+                    } else {
+                        completedDownloadBytes += file.length()
+                    }
+                }
+            }
+        }
+
+        val dbFile = context.getDatabasePath("vynl_library.db")
+        val dbBytes =
+            listOf(
+                dbFile,
+                File("${dbFile.path}-wal"),
+                File("${dbFile.path}-shm"),
+            ).sumOf { if (it.exists()) it.length() else 0L }
+
+        val targetForStat =
+            if (!activeDownloadDir.isNullOrBlank() && File(activeDownloadDir).exists()) {
+                File(activeDownloadDir)
+            } else {
+                context.filesDir
+            }
+        val (freeBytes, totalBytes) = readStatFs(targetForStat)
+
+        return mapOf(
+            "artworkCacheBytes" to folderSizeBytes(artworkDir),
+            "playlistArtBytes" to folderSizeBytes(playlistArtDir),
+            "downloadsBytes" to completedDownloadBytes,
+            "partialDownloadBytes" to partialDownloadBytes,
+            "databaseBytes" to dbBytes,
+            "freeBytes" to freeBytes,
+            "totalBytes" to totalBytes,
+            "downloadLocations" to locations,
+        )
+    }
+
+    private fun listDownloadLocations(context: Context): List<Map<String, Any?>> {
+        val result = ArrayList<Map<String, Any?>>()
+        val internalDir = File(context.filesDir, DOWNLOADS_DIR_NAME).apply {
+            if (!exists()) mkdirs()
+        }
+        val (internalFree, _) = readStatFs(internalDir)
+        result.add(
+            mapOf(
+                "id" to "app_internal",
+                "label" to "App internal storage",
+                "path" to internalDir.absolutePath,
+                "freeBytes" to internalFree,
+                "isRemovable" to false,
+            ),
+        )
+
+        val externalDirs = context.getExternalFilesDirs(Environment.DIRECTORY_MUSIC)
+        externalDirs.forEachIndexed { index, dir ->
+            if (dir != null) {
+                val managedDir = File(dir, DOWNLOADS_DIR_NAME).apply {
+                    if (!exists()) mkdirs()
+                }
+                val (free, _) = readStatFs(managedDir)
+                val isRemovable =
+                    try {
+                        Environment.isExternalStorageRemovable(dir)
+                    } catch (_: Exception) {
+                        index > 0
+                    }
+                result.add(
+                    mapOf(
+                        "id" to if (index == 0) "app_external" else "app_external_$index",
+                        "label" to if (isRemovable) "SD card (app folder)" else "Device storage (app folder)",
+                        "path" to managedDir.absolutePath,
+                        "freeBytes" to free,
+                        "isRemovable" to isRemovable,
+                    ),
+                )
+            }
+        }
+        return result
+    }
+
+    private fun clearArtworkCacheDir(): Long {
+        val artworkDir = File(activity.applicationContext.cacheDir, ARTWORK_CACHE_DIR)
+        if (!artworkDir.exists()) return 0L
+        var freed = 0L
+        artworkDir.listFiles()?.forEach { file ->
+            if (file.isFile) {
+                val size = file.length()
+                if (file.delete()) {
+                    freed += size
+                }
+            }
+        }
+        return freed
+    }
+
+    private fun clearPartialDownloadFiles(): Long {
+        val context = activity.applicationContext
+        val roots = LinkedHashSet<String>()
+        listDownloadLocations(context).forEach { loc ->
+            val p = loc["path"] as? String
+            if (!p.isNullOrBlank()) roots.add(p)
+        }
+
+        var freed = 0L
+        for (root in roots) {
+            val dir = File(root)
+            if (!dir.exists() || !dir.isDirectory) continue
+            dir.walkTopDown().forEach { file ->
+                if (file.isFile && file.name.endsWith(".part")) {
+                    val size = file.length()
+                    if (file.delete()) {
+                        freed += size
+                    }
+                }
+            }
+        }
+        return freed
+    }
+
+    private fun computeFileSha256Hex(filePath: String?): String? {
+        if (filePath.isNullOrBlank()) return null
+        val file = File(filePath)
+        if (!file.exists() || !file.isFile) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun deleteFileIfWithinRoots(
+        filePath: String?,
+        allowedRoots: List<String>,
+    ): Boolean {
+        if (filePath.isNullOrBlank() || allowedRoots.isEmpty()) return false
+        return try {
+            val target = File(filePath).canonicalFile
+            val isAllowed = allowedRoots.any { rawRoot ->
+                if (rawRoot.isBlank()) return@any false
+                val root = File(rawRoot).canonicalFile
+                val rootPrefix = if (root.path.endsWith(File.separator)) {
+                    root.path
+                } else {
+                    root.path + File.separator
+                }
+                target.path.startsWith(rootPrefix)
+            }
+            if (!isAllowed) {
+                false
+            } else if (target.exists() && target.isFile) {
+                target.delete()
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun folderSizeBytes(dir: File): Long {
+        if (!dir.exists()) return 0L
+        var total = 0L
+        dir.walkTopDown().forEach { file ->
+            if (file.isFile) total += file.length()
+        }
+        return total
+    }
+
+    private fun readStatFs(dir: File): Pair<Long, Long> {
+        return try {
+            val stat = StatFs(dir.absolutePath)
+            Pair(stat.availableBytes, stat.totalBytes)
+        } catch (_: Exception) {
+            Pair(0L, 0L)
+        }
+    }
+
     fun dispose() {
         pendingPermissionResult = null
         pendingArtworkResult = null
@@ -551,6 +798,7 @@ internal class LocalAudioBridge(
         private const val KEY_ASKED_NOTIFICATIONS = "asked_notification_permission"
         private const val ARTWORK_CACHE_DIR = "vynl_artwork"
         private const val PLAYLIST_ART_DIR = "vynl_playlist_art"
+        private const val DOWNLOADS_DIR_NAME = "vynl_downloads"
         private const val MAX_ARTWORK_PX = 512
 
         private const val STATUS_GRANTED = "granted"

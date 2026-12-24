@@ -355,6 +355,8 @@ class LibraryController extends Notifier<LibraryState> {
     }
   }
 
+  Future<void> refreshFromDatabase() => _reloadFromDatabase();
+
   Future<void> _reloadFromDatabase({
     MediaPermissionStatus? permissionStatus,
     LibrarySyncSummary? lastSyncSummary,

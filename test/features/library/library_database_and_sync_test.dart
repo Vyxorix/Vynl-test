@@ -305,7 +305,7 @@ void main() {
     expect(matches.single.title, 'Zeta');
   });
 
-  test('upgrades schema v1 database to v2 preserving tracks and queue state',
+  test('upgrades schema v1 database to v4 preserving tracks and queue state',
       () async {
     const dbPath = 'vynl_migration_test.db';
     await databaseFactory.deleteDatabase(dbPath);
@@ -394,5 +394,12 @@ void main() {
       excluded: false,
     );
     expect(await repo.getExcludedFolders(), isEmpty);
+
+    // Verify v4 downloads table exists after upgrade.
+    final rawUpgraded = await upgraded.database;
+    final downloadTables = await rawUpgraded.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'downloads'",
+    );
+    expect(downloadTables, hasLength(1));
   });
 }

@@ -14,6 +14,13 @@ final class LocalMusicSourceProvider implements MusicSourceProvider {
         displayName: 'Local library',
         kind: MusicSourceKind.local,
         isEnabled: true,
+        capabilities: MusicSourceCapabilities(
+          supportsOfflinePlayback: true,
+          supportsDownloads: false,
+          supportsPauseResume: false,
+          requiresNetwork: false,
+          supportsSearch: true,
+        ),
       );
 
   @override
