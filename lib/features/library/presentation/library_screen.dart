@@ -525,7 +525,6 @@ class _SectionPillsRow extends StatelessWidget {
             label: '${section.label} library category',
             child: Material(
               color: isSelected ? colors.accent : colors.surface,
-              borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
               clipBehavior: Clip.antiAlias,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
