@@ -143,9 +143,8 @@ final class VynlAudioHandler extends BaseAudioHandler
     _lastBufferedPosition = Duration.zero;
     _lastKnownDuration = _items[safeIndex].track.duration;
 
-    final mediaItems = _items
-        .map((item) => _toMediaItem(item.track))
-        .toList(growable: false);
+    final mediaItems =
+        _items.map((item) => _toMediaItem(item.track)).toList(growable: false);
     queue.add(mediaItems);
     mediaItem.add(mediaItems[safeIndex]);
     _emitEngineEvent(overrideStatus: PlaybackStatus.loading);
@@ -217,7 +216,8 @@ final class VynlAudioHandler extends BaseAudioHandler
         }
       }
       if (_player.processingState == ProcessingState.completed) {
-        await _player.seek(Duration.zero, index: _activeIndex >= 0 ? _activeIndex : 0);
+        await _player.seek(Duration.zero,
+            index: _activeIndex >= 0 ? _activeIndex : 0);
       }
       await _player.play();
       _syncFromPlayer(publishNotification: true);
@@ -502,8 +502,9 @@ final class VynlAudioHandler extends BaseAudioHandler
   }) {
     final processing = overrideProcessingState ??
         switch (_player.processingState) {
-          ProcessingState.idle =>
-            _errorMessage != null ? AudioProcessingState.error : AudioProcessingState.idle,
+          ProcessingState.idle => _errorMessage != null
+              ? AudioProcessingState.error
+              : AudioProcessingState.idle,
           ProcessingState.loading => AudioProcessingState.loading,
           ProcessingState.buffering => AudioProcessingState.buffering,
           ProcessingState.ready => AudioProcessingState.ready,

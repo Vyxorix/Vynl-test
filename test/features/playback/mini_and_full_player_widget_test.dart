@@ -127,9 +127,9 @@ void main() {
       addTearDown(container.dispose);
 
       await container.read(playbackControllerProvider.notifier).playQueue(
-            const <TrackSummary>[_testTrack1, _testTrack2],
-            initialIndex: 0,
-          );
+        const <TrackSummary>[_testTrack1, _testTrack2],
+        initialIndex: 0,
+      );
 
       await tester.pumpWidget(
         UncontrolledProviderScope(

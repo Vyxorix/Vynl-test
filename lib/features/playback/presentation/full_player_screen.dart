@@ -222,9 +222,10 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
     final (IconData playIcon, String playLabel) = switch (state.status) {
       PlaybackStatus.playing => (Icons.pause_rounded, 'Pause playback'),
       PlaybackStatus.loading => (Icons.hourglass_top_rounded, 'Loading'),
-      PlaybackStatus.ready ||
-      PlaybackStatus.paused =>
-        (Icons.play_arrow_rounded, 'Resume playback'),
+      PlaybackStatus.ready || PlaybackStatus.paused => (
+          Icons.play_arrow_rounded,
+          'Resume playback'
+        ),
       PlaybackStatus.completed => (Icons.replay_rounded, 'Replay track'),
       PlaybackStatus.error => (Icons.refresh_rounded, 'Retry playback'),
       PlaybackStatus.idle => (Icons.play_arrow_rounded, 'Play'),
@@ -281,7 +282,8 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
         ],
         const SizedBox(height: VynlSpacing.lg),
         Semantics(
-          label: 'Playback position, ${formatPlaybackDuration(displayPosition)} '
+          label:
+              'Playback position, ${formatPlaybackDuration(displayPosition)} '
               'of ${formatPlaybackDuration(track.duration)}',
           child: Slider(
             value: displayMs,
@@ -453,9 +455,8 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                       formatPlaybackSpeed(preset),
                       style: VynlTypography.tabular(
                         textTheme.labelMedium?.copyWith(
-                          color: isSelected
-                              ? colors.onAccent
-                              : colors.inkPrimary,
+                          color:
+                              isSelected ? colors.onAccent : colors.inkPrimary,
                         ),
                       ),
                     ),

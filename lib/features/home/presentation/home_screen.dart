@@ -136,8 +136,7 @@ class HomeScreen extends ConsumerWidget {
                   VynlEmptyState(
                     icon: Icons.album_outlined,
                     title: 'Your library is empty',
-                    message:
-                        'Scan your device audio files in Library to start '
+                    message: 'Scan your device audio files in Library to start '
                         'listening.',
                     action: FilledButton.icon(
                       onPressed: () => onSelectTab(VynlTab.library),

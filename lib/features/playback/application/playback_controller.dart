@@ -68,10 +68,10 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       return;
     }
 
-    final safeIndex = initial.currentIndex >= 0 &&
-            initial.currentIndex < savedQueue.length
-        ? initial.currentIndex
-        : savedQueue.indexWhere((item) => item.id == initial.track?.id);
+    final safeIndex =
+        initial.currentIndex >= 0 && initial.currentIndex < savedQueue.length
+            ? initial.currentIndex
+            : savedQueue.indexWhere((item) => item.id == initial.track?.id);
     if (safeIndex < 0) {
       return;
     }
@@ -166,11 +166,9 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     }
 
     if (!_engineHasLoadedQueue) {
-      final queue = state.queue.isNotEmpty
-          ? state.queue
-          : <TrackSummary>[currentTrack];
-      final resumePosition =
-          state.isCompleted ? Duration.zero : state.position;
+      final queue =
+          state.queue.isNotEmpty ? state.queue : <TrackSummary>[currentTrack];
+      final resumePosition = state.isCompleted ? Duration.zero : state.position;
       await playQueue(
         queue,
         initialIndex: state.currentIndex >= 0 ? state.currentIndex : 0,
@@ -389,9 +387,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     }
     _requestedNotificationPermission = true;
     try {
-      await ref
-          .read(localAudioScannerProvider)
-          .requestNotificationPermission();
+      await ref.read(localAudioScannerProvider).requestNotificationPermission();
     } on Object {
       // Optional permission request must never block audio playback.
     }

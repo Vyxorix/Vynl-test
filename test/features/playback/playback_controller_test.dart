@@ -266,7 +266,8 @@ void main() {
         duration: Duration(minutes: 2),
       );
       final notifier = container.read(playbackControllerProvider.notifier);
-      await notifier.playQueue(const <TrackSummary>[unplayable], initialIndex: 0);
+      await notifier
+          .playQueue(const <TrackSummary>[unplayable], initialIndex: 0);
 
       expect(
         container.read(playbackControllerProvider).status,
