@@ -174,6 +174,7 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
       preset,
     ];
     final nextConfig = state.config.copyWith(customPresets: updatedPresets);
+    state = state.copyWith(config: nextConfig);
     await _saveConfig(nextConfig);
     await _updateActiveProfile(
       (profile) => profile.copyWith(activePresetId: id),

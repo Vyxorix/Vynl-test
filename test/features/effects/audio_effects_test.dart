@@ -5,12 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vynl/core/storage/local_key_value_store.dart';
 import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/core/theme/vynl_theme.dart';
 import 'package:vynl/features/effects/application/audio_effects_controller.dart';
 import 'package:vynl/features/effects/domain/audio_effects_models.dart';
 import 'package:vynl/features/effects/presentation/equalizer_screen.dart';
+import 'package:vynl/features/library/application/library_controller.dart';
+import 'package:vynl/features/library/data/library_database.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 
 import '../../helpers/fake_audio_engine.dart';
@@ -100,6 +103,11 @@ final class _FakeAudioEffectsBridge implements AudioEffectsBridge {
 }
 
 void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
+  });
+
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
@@ -253,6 +261,7 @@ void main() {
     final store = await SharedPreferencesKeyValueStore.create(
       allowList: StorageKeys.allowList,
     );
+    final db = await LibraryDatabase.openInMemory();
     final engine = FakeAudioEngine();
     final bridge = _FakeAudioEffectsBridge(
       capabilities: const AudioEffectsCapabilities(
@@ -268,11 +277,13 @@ void main() {
       engine.dispose();
       bridge.dispose();
     });
+    addTearDown(db.close);
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           localKeyValueStoreProvider.overrideWithValue(store),
+          libraryDatabaseProvider.overrideWithValue(db),
           audioEngineProvider.overrideWithValue(engine),
           audioEffectsBridgeProvider.overrideWithValue(bridge),
         ],
