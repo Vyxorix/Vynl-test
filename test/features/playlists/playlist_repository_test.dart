@@ -38,13 +38,14 @@ void main() {
     playlistRepo = PlaylistRepository(db);
 
     await libraryRepo.applySyncDelta(
-      upserts: <LibraryTrack>[
+      inserts: <LibraryTrack>[
         _track('t1', 'Track One', 180000),
         _track('t2', 'Track Two', 200000),
         _track('t3', 'Track Three', 150000),
       ],
-      removedPaths: const <String>[],
-      scanTimestampMs: 1000,
+      updates: const <LibraryTrack>[],
+      removals: const <String>[],
+      scanTimeMs: 1000,
     );
   });
 

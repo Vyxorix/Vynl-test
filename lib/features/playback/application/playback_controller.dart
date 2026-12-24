@@ -237,32 +237,29 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     }
   }
 
-  /// Reorders the active queue using `ReorderableListView` semantics.
+  /// Reorders the active queue using already-adjusted `onReorderItem` indexes.
   Future<void> reorderQueue(int oldIndex, int newIndex) async {
     final length = state.queue.length;
-    if (oldIndex < 0 || oldIndex >= length) {
-      return;
-    }
-    var adjustedNew = newIndex;
-    if (adjustedNew > oldIndex) {
-      adjustedNew -= 1;
-    }
-    if (adjustedNew < 0 || adjustedNew >= length || oldIndex == adjustedNew) {
+    if (oldIndex < 0 ||
+        oldIndex >= length ||
+        newIndex < 0 ||
+        newIndex >= length ||
+        oldIndex == newIndex) {
       return;
     }
 
     final updated = List<TrackSummary>.of(state.queue);
     final item = updated.removeAt(oldIndex);
-    updated.insert(adjustedNew, item);
+    updated.insert(newIndex, item);
 
     var nextActive = state.currentIndex;
     if (state.currentIndex == oldIndex) {
-      nextActive = adjustedNew;
+      nextActive = newIndex;
     } else if (oldIndex < state.currentIndex &&
-        adjustedNew >= state.currentIndex) {
+        newIndex >= state.currentIndex) {
       nextActive -= 1;
     } else if (oldIndex > state.currentIndex &&
-        adjustedNew <= state.currentIndex) {
+        newIndex <= state.currentIndex) {
       nextActive += 1;
     }
 
@@ -275,7 +272,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     _persistState(saveQueue: true);
 
     if (_engineHasLoadedQueue) {
-      await ref.read(audioEngineProvider).moveItem(oldIndex, adjustedNew);
+      await ref.read(audioEngineProvider).moveItem(oldIndex, newIndex);
     }
   }
 

@@ -418,14 +418,10 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                 ),
               ),
               itemCount: _tracks.length,
-              onReorder: (oldIndex, newIndex) async {
+              onReorderItem: (oldIndex, newIndex) async {
                 final updated = List<LibraryTrack>.of(_tracks);
-                var adjusted = newIndex;
-                if (adjusted > oldIndex) {
-                  adjusted -= 1;
-                }
                 final moved = updated.removeAt(oldIndex);
-                updated.insert(adjusted, moved);
+                updated.insert(newIndex, moved);
                 setState(() => _tracks = updated);
                 await ref
                     .read(playlistsControllerProvider.notifier)

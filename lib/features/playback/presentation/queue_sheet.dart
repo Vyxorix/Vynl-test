@@ -89,7 +89,7 @@ class _PlaybackQueueSheet extends ConsumerWidget {
                 : ReorderableListView.builder(
                     scrollController: scrollController,
                     itemCount: queue.length,
-                    onReorder: (oldIndex, newIndex) {
+                    onReorderItem: (oldIndex, newIndex) {
                       unawaited(controller.reorderQueue(oldIndex, newIndex));
                     },
                     itemBuilder: (context, index) {
