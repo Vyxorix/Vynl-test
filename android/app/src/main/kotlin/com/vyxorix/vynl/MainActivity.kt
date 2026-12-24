@@ -1,5 +1,44 @@
 package com.vyxorix.vynl
 
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private var localAudioBridge: LocalAudioBridge? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val bridge = LocalAudioBridge(this)
+        localAudioBridge = bridge
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            LocalAudioBridge.CHANNEL_NAME,
+        ).setMethodCallHandler { call, result ->
+            bridge.onMethodCall(call, result)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        val handled =
+            localAudioBridge?.handlePermissionResult(
+                requestCode = requestCode,
+                permissions = permissions,
+                grantResults = grantResults,
+            ) == true
+        if (!handled) {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        }
+    }
+
+    override fun onDestroy() {
+        localAudioBridge?.dispose()
+        localAudioBridge = null
+        super.onDestroy()
+    }
+}

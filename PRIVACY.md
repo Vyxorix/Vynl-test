@@ -13,21 +13,23 @@ Vynl is built on a simple principle: **a music player should play your music wit
 
 ## 2. Network & External Service Policy
 
-- **Milestone 0 status**: Vynl makes **zero runtime network requests** and declares no internet or storage permissions yet.
+- **Phase 2 status**: Vynl makes **zero runtime network requests** and declares no internet permission. All MediaStore scanning, tag extraction, artwork caching, and SQLite indexing run strictly on-device.
 - **Explicit user opt-in rule**: Any future external music source or metadata lookup must be disabled by default and triggered solely by explicit user configuration or action.
 - **Service disclosure**: Every external endpoint or service integrated into Vynl must be documented below before shipping:
 
 | Service / Endpoint | Purpose | Opt-in Required | Data Sent | Status |
 | --- | --- | --- | --- | --- |
-| *None* | No runtime network services integrated | N/A | None | Active (Milestone 0) |
+| *None* | No runtime network services integrated | N/A | None | Active (Phase 2) |
 
 *(Note: GitHub Actions runs purely at build time on source code to compile and ephemerally sign experimental APKs; it has no runtime presence inside the application.)*
 
 ## 3. Android Permissions Transparency
 
 Vynl follows least-privilege Android permissions:
-- **Current permissions (Milestone 0)**: None.
-- **Future planned permissions**: Audio library read access (`READ_MEDIA_AUDIO` on Android 13+ / `READ_EXTERNAL_STORAGE` on older versions) and media foreground service permissions solely to index local audio files and maintain background playback controls.
+- **Current permissions (Phase 2)**:
+  - `READ_MEDIA_AUDIO` (Android 13 / API 33+) — read local audio library files and metadata on-device.
+  - `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`, Android 12L and older) — read local audio library files on older Android releases.
+- **Future planned permissions (Phase 3)**: Media foreground service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`) and optional playback notification (`POST_NOTIFICATIONS`) solely for background audio controls.
 
 ## 4. Verifying Privacy Compliance
 

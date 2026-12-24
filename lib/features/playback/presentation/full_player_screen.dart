@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
-import 'package:vynl/core/widgets/vynl_emblem.dart';
+import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
@@ -149,27 +149,48 @@ class _ArtworkFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
+    final hasArtwork =
+        track.artworkPath != null && track.artworkPath!.isNotEmpty;
 
     return AspectRatio(
       aspectRatio: 1,
       child: VynlSurfacePanel(
         backgroundColor: colors.surfaceMuted,
         borderRadius: VynlSpacing.panelRadius,
-        padding: const EdgeInsets.all(VynlSpacing.lg),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const VynlEmblem(size: 88, semanticLabel: 'Track artwork fallback'),
-            const SizedBox(height: VynlSpacing.md),
-            Text(
-              track.sourceLabel.toUpperCase(),
-              style: textTheme.labelSmall?.copyWith(
-                color: state.isPlaying ? colors.accent : colors.inkSecondary,
-                letterSpacing: 1.0,
+        padding: hasArtwork
+            ? EdgeInsets.zero
+            : const EdgeInsets.all(VynlSpacing.lg),
+        child: hasArtwork
+            ? Semantics(
+                label: 'Track artwork for ${track.album.isNotEmpty ? track.album : track.title}',
+                child: LayoutBuilder(
+                  builder: (context, constraints) => VynlArtwork(
+                    artworkPath: track.artworkPath,
+                    size: constraints.maxWidth,
+                    borderRadius: VynlSpacing.panelRadius,
+                    useEmblemFallback: true,
+                    isActive: state.isPlaying,
+                  ),
+                ),
+              )
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  const VynlArtwork(
+                    size: 108,
+                    useEmblemFallback: true,
+                  ),
+                  const SizedBox(height: VynlSpacing.md),
+                  Text(
+                    track.sourceLabel.toUpperCase(),
+                    style: textTheme.labelSmall?.copyWith(
+                      color:
+                          state.isPlaying ? colors.accent : colors.inkSecondary,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }

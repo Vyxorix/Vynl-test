@@ -1,22 +1,55 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/features/home/presentation/home_screen.dart';
+import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/library_screen.dart';
 import 'package:vynl/features/playback/presentation/mini_player.dart';
 import 'package:vynl/features/search/presentation/search_screen.dart';
 import 'package:vynl/features/shell/domain/vynl_tab.dart';
 
 /// Adaptive three-destination application shell with persistent mini-player.
-class VynlShell extends StatefulWidget {
+class VynlShell extends ConsumerStatefulWidget {
   const VynlShell({super.key});
 
   @override
-  State<VynlShell> createState() => _VynlShellState();
+  ConsumerState<VynlShell> createState() => _VynlShellState();
 }
 
-class _VynlShellState extends State<VynlShell> {
+class _VynlShellState extends ConsumerState<VynlShell>
+    with WidgetsBindingObserver {
   VynlTab _selectedTab = VynlTab.home;
   final List<VynlTab> _tabHistory = <VynlTab>[];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(ref.read(libraryControllerProvider.notifier).initialize());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(
+        ref
+            .read(libraryControllerProvider.notifier)
+            .recheckPermissionAfterSettings(),
+      );
+    }
+  }
 
   void _selectTab(VynlTab nextTab) {
     if (nextTab == _selectedTab) {

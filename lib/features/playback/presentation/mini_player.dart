@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
+import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/presentation/full_player_screen.dart';
@@ -84,25 +85,13 @@ class MiniPlayerBar extends ConsumerWidget {
                   ),
                   child: Row(
                     children: <Widget>[
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: colors.surfaceMuted,
-                          borderRadius: BorderRadius.circular(
-                            VynlSpacing.artworkRadius,
-                          ),
-                          border: Border.all(color: colors.border),
-                        ),
-                        child: Icon(
-                          state.isPlaying
-                              ? Icons.graphic_eq_rounded
-                              : Icons.music_note_rounded,
-                          color: state.isPlaying
-                              ? colors.accent
-                              : colors.inkPrimary,
-                          size: 20,
-                        ),
+                      VynlArtwork(
+                        artworkPath: track.artworkPath,
+                        size: 44,
+                        fallbackIcon: state.isPlaying
+                            ? Icons.graphic_eq_rounded
+                            : Icons.music_note_rounded,
+                        isActive: state.isPlaying,
                       ),
                       const SizedBox(width: VynlSpacing.sm),
                       Expanded(

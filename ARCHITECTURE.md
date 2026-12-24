@@ -15,10 +15,10 @@ This document defines Vynl's software architecture, module boundaries, technolog
 
 ## 2. Directory Structure
 
-Phase 1 replaces Milestone 0's temporary `foundation_screen.dart` with the three-tab application shell, persisted theme preferences, profile/settings entry point, and persisted mini-player / full-player foundations:
+Phase 2 adds local Android audio scanning, SQLite library indexing, folder exclusions, and the `MusicSourceProvider` abstraction:
 ```text
 lib/
-  main.dart                                  # App bootstrap + SharedPreferencesWithCache init
+  main.dart                                  # App bootstrap (SharedPreferences + LibraryDatabase)
   app/
     vynl_app.dart                            # Root MaterialApp wired to Riverpod theme state
   core/
@@ -26,37 +26,35 @@ lib/
     storage/
       local_key_value_store.dart             # Key-value persistence contract & SharedPreferences impl
       storage_keys.dart                      # Centralized preference & session allowList keys
-    theme/
-      vynl_colors.dart                       # Light, Dark, and AMOLED color tokens
-      vynl_spacing.dart                      # Spacing, radii, breakpoints, and 48dp touch targets
-      vynl_theme.dart                        # ThemeData builders and component themes
-      vynl_typography.dart                   # Typography hierarchy and tabular numerals
-    widgets/                                 # Reusable Analog Precision surface/empty/emblem UI
+    theme/                                   # Light, Dark, AMOLED colors, spacing, typography
+    widgets/                                 # Reusable surface, empty, emblem, and artwork widgets
   features/
-    home/presentation/home_screen.dart       # Home screen (real session/library data only)
-    library/presentation/library_screen.dart # Library categories and honest empty states
-    playback/
-      domain/playback_models.dart            # Idle, playing, paused, completed session models
-      data/playback_persistence_repository.dart # Restores last track paused (never auto-resumes)
-      application/playback_controller.dart   # Riverpod Notifier managing mini/full-player state
-      presentation/mini_player.dart          # Persistent mini-player bar (hidden when idle/cleared)
-      presentation/full_player_screen.dart   # Full-screen Now Playing layout
-    search/presentation/search_screen.dart   # Search interface without fake results
-    settings/
-      domain/theme_preferences.dart          # System / Light / Dark / AMOLED preference model
-      data/theme_preferences_repository.dart # Local theme persistence repository
-      application/theme_controller.dart      # Riverpod Notifier managing persisted themes
-      presentation/profile_summary_sheet.dart # Top-bar local listener summary & Settings link
-      presentation/settings_screen.dart      # Appearance, privacy, and about screens
-    shell/
-      domain/vynl_tab.dart                   # Exactly 3 primary tabs (Home, Search, Library)
-      presentation/vynl_shell.dart           # Adaptive NavigationBar/Rail + Android back history
+    home/presentation/home_screen.dart       # Home screen (real session & indexed library data)
+    library/
+      domain/
+        library_models.dart                  # Track/Album/Artist/Folder models & LocalAudioScanner
+        metadata_sanitizer.dart              # Missing/malformed metadata & exclusion path guards
+      data/
+        android_local_audio_scanner.dart     # MethodChannel bridge to Android MediaStore/Retriever
+        library_database.dart                # sqflite schema, indexes, transactions & migrations
+        local_library_repository.dart        # Maps DB records cleanly to domain models
+      application/
+        library_sync_service.dart            # Incremental diffing, deduplication & artwork sync
+        library_controller.dart              # Riverpod state for permissions, browse, sort/filter
+      presentation/                          # Library tabs, details, track tile & excluded folders
+    playback/                                # Mini/full-player state, artwork & persistence
+    search/presentation/search_screen.dart   # LocalMusicSourceProvider search interface
+    settings/                                # Theme persistence, excluded folders, privacy & about
+    shell/                                   # Adaptive 3-tab shell & Android back history
+    sources/
+      domain/music_source.dart               # Uniform MusicSourceProvider abstraction
+      data/local_music_source_provider.dart  # Local library source provider
+      application/sources_providers.dart     # Enabled MusicSourceProvider registry
 ```
 
 Planned feature modules as later milestones are implemented:
-- `lib/features/library/` (Phase 2) — Local track indexing, Drift DAOs, folders, playlists
 - `lib/features/playback/` (Phase 3) — `AudioEngine` bridge (`just_audio`/`audio_service`), queue management
-- `lib/features/sources/` (Phase 5) — `MusicSourceProvider` registry and explicit opt-in external source settings
+- `lib/features/sources/` (Phase 5) — Explicit opt-in external source providers & settings
 
 ## 3. State Management Strategy
 
@@ -67,9 +65,9 @@ Planned feature modules as later milestones are implemented:
 
 ## 4. Data Persistence Strategy
 
-- **Relational Local Library & Playback State**: **Drift (SQLite)** (planned in Milestone 2).
-  - Stores scanned local tracks, albums, artists, playlists, playlist entries, saved playback queue snapshots, local listening counts/history (strictly on-device for Home), and user-enabled source configurations.
-  - Requires explicit versioned schema migrations and indexed queries (`artist`, `album`, `title`, `addedAt`) for smooth scrolling on multi-thousand-track libraries.
+- **Relational Local Library & Playback State**: **`sqflite` (SQLite)** (`BSD-2-Clause`, tested via `sqflite_common_ffi` in-memory SQLite; chosen for zero codegen overhead, AGP 9.3.1 compatibility, and Android built-in SQLite without native C++/NDK bloat).
+  - Active Phase 2 tables: `tracks`, `excluded_folders`, and `scan_state` with indexed lookups on `title`, `artist`, `album`, `album_key`, `folder_path`, and `is_liked`.
+  - Future Phase 3–4 tables (`playlists`, `playlist_entries`, `queue_snapshots`, `listening_history`, `source_configs`) will be added via non-destructive versioned `onUpgrade` migrations preserving user playlists and liked tracks.
 - **Lightweight User Preferences & Mini-Player Snapshot**: **`shared_preferences` (`SharedPreferencesWithCache`)** (active in Phase 1).
   - Stores non-sensitive appearance preferences (`system` / `light` / `dark` / `amoled` plus `useAmoledForSystemDark`) and the last loaded track/mini-player session metadata (`PlaybackPersistenceRepository`, always restoring `playing` state as `paused` on restart so audio never auto-resumes).
 - **Sensitive Credentials (if an optional user-enabled source needs auth later)**: Android Keystore-backed encrypted storage (`flutter_secure_storage`), never plaintext preferences.
@@ -103,7 +101,7 @@ MusicSourceProvider
 
 ## 8. Testing Strategy
 
-- **Unit tests**: Domain models, queue operations, source-provider filtering, theme token invariants, and repository/DAO behavior (with in-memory SQLite for Drift later).
+- **Unit tests**: Domain models, metadata sanitization, queue operations, source-provider filtering, theme token invariants, and SQLite repository/sync delta behavior (using `sqflite_common_ffi` in-memory SQLite).
 - **Widget tests**: Screen rendering, theme switching, accessibility semantics, empty/error states, and strict verification that no discovery/recommendation surfaces appear.
 - **No fake production behavior**: Test fakes belong strictly inside `test/`.
 - **CI Gates**: `dart format --output=none --set-exit-if-changed .`, `flutter analyze --fatal-infos`, `flutter test`, and signed `flutter build apk --release`.
@@ -114,8 +112,8 @@ MusicSourceProvider
 - **Build System**: Gradle Kotlin DSL (`android/settings.gradle.kts`, `android/build.gradle.kts`, `android/app/build.gradle.kts`) targeting Java 17 and `minSdk >= 24`.
 - **Release Optimization**: R8 code shrinking (`isMinifyEnabled = true`) and resource shrinking (`isShrinkResources = true`) enabled on `release` builds with explicit keep rules in `android/app/proguard-rules.pro`.
 - **Permissions Boundary**:
-  - Milestone 0 declares **no dangerous or storage permissions** yet.
-  - Future audio playback & local indexing milestones will request only the minimum scoped permissions: `READ_MEDIA_AUDIO` (API 33+), `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`), `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS` (optional/gracefully degraded on API 33+).
+  - Phase 2 declares strictly scoped local audio read permissions: `READ_MEDIA_AUDIO` (API 33+) and `READ_EXTERNAL_STORAGE` (`android:maxSdkVersion="32"`), handled natively in `LocalAudioBridge.kt` without `INTERNET` permission.
+  - Future audio playback milestones (Phase 3) will add `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and optional `POST_NOTIFICATIONS`.
 - **Signing Boundary**:
   - Experimental mode generates an ephemeral keystore inside CI runner temp storage on every build and destroys it immediately afterward.
   - Production migration will switch to a persistent release keystore injected via protected CI secrets without altering application source architecture.

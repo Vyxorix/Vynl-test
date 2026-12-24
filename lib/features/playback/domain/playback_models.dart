@@ -25,6 +25,7 @@ class TrackSummary {
     required this.duration,
     this.album = '',
     this.artworkUri,
+    this.artworkPath,
     this.sourceLabel = 'Local',
   });
 
@@ -34,6 +35,7 @@ class TrackSummary {
   final Duration duration;
   final String album;
   final String? artworkUri;
+  final String? artworkPath;
   final String sourceLabel;
 
   Map<String, Object?> toJson() {
@@ -44,6 +46,7 @@ class TrackSummary {
       'durationMs': duration.inMilliseconds,
       'album': album,
       'artworkUri': artworkUri,
+      'artworkPath': artworkPath,
       'sourceLabel': sourceLabel,
     };
   }
@@ -68,6 +71,7 @@ class TrackSummary {
 
     final album = raw['album'];
     final artworkUri = raw['artworkUri'];
+    final artworkPath = raw['artworkPath'];
     final sourceLabel = raw['sourceLabel'];
 
     return TrackSummary(
@@ -78,6 +82,8 @@ class TrackSummary {
       album: album is String ? album : '',
       artworkUri:
           artworkUri is String && artworkUri.isNotEmpty ? artworkUri : null,
+      artworkPath:
+          artworkPath is String && artworkPath.isNotEmpty ? artworkPath : null,
       sourceLabel: sourceLabel is String && sourceLabel.isNotEmpty
           ? sourceLabel
           : 'Local',
@@ -96,6 +102,7 @@ class TrackSummary {
         other.duration == duration &&
         other.album == album &&
         other.artworkUri == artworkUri &&
+        other.artworkPath == artworkPath &&
         other.sourceLabel == sourceLabel;
   }
 
@@ -108,6 +115,7 @@ class TrackSummary {
       duration,
       album,
       artworkUri,
+      artworkPath,
       sourceLabel,
     );
   }

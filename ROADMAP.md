@@ -27,23 +27,25 @@ Every feature uses strictly one of four statuses:
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Design system typography, spacing, colors & reusable component foundations | Implemented | `VynlColors`, `VynlSpacing`, `VynlTypography`, `VynlSurfacePanel`, `VynlEmptyState`, `VynlEmblem` |
-| Adaptive three-tab shell (Home / Search / Library; strictly no Discover tab) | Implemented | `NavigationBar` (`< 600dp`) & `NavigationRail` (`>= 600dp`) with Android back history (`PopScope`) |
-| Home, Search, and Library interfaces without fake tracks or recommendations | Implemented | Honest empty states and real restored session shortcut only |
-| Persistent mini-player state & layout (idle/playing/paused/completed) | Implemented | Hidden on first launch / clear; restores last track paused (never auto-resumes); retains completed metadata |
-| Full-player screen & controls layout | Implemented | Supports idle, playing, paused, completed states, scrubber, shuffle/repeat, clear, and Android back |
-| Local Profile summary & Settings entry point | Implemented | Top-bar profile trigger -> local offline summary sheet -> Settings screen |
-| System / Light / Dark / AMOLED + System-dark AMOLED persistence (`shared_preferences`) | Implemented | Persisted via `SharedPreferencesWithCache` and tested across cold restarts |
-| Accessibility semantics, 48dp touch targets & responsive layout tests | Implemented | Covered in unit & widget tests; pending on-device verification of Phase 1 APK |
+| Design system typography, spacing, colors & reusable component foundations | Verified | Confirmed working in Phase 1 APK (`Run #9`) |
+| Adaptive three-tab shell (Home / Search / Library; strictly no Discover tab) | Verified | Confirmed working on device |
+| Home, Search, and Library interfaces without fake tracks or recommendations | Verified | Confirmed working on device |
+| Persistent mini-player state & layout (idle/playing/paused/completed) | Verified | Confirmed working on device |
+| Full-player screen & controls layout | Verified | Confirmed working on device |
+| Local Profile summary & Settings entry point | Verified | Confirmed working on device |
+| System / Light / Dark / AMOLED + System-dark AMOLED persistence (`shared_preferences`) | Verified | Confirmed working on device |
+| Accessibility semantics, 48dp touch targets & responsive layout tests | Verified | Covered in unit & widget tests (`18 tests passed`) |
 
 ## Phase 2 — Local Media Indexing & Persistence
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Drift (SQLite) database schema, DAOs & migrations | Not started | — |
-| Android scoped audio permissions (`READ_MEDIA_AUDIO` / legacy `READ_EXTERNAL_STORAGE`) | Not started | — |
-| Local audio metadata & album artwork indexer | Not started | — |
-| Incremental rescan & folder inclusion/exclusion controls | Not started | — |
+| Android scoped audio permissions (`READ_MEDIA_AUDIO` / `READ_EXTERNAL_STORAGE`) | Implemented | Native `LocalAudioBridge.kt` + App Settings redirect for permanent denial |
+| SQLite library database schema, indexes & non-destructive upsert (`sqflite`) | Implemented | `tracks`, `excluded_folders`, `scan_state`; tested with `sqflite_common_ffi` |
+| Incremental MediaStore & `MediaMetadataRetriever` scanner + artwork cache | Implemented | Skips unchanged files; deduplicates paths and embedded cover art |
+| Missing/malformed metadata sanitization (`MetadataSanitizer`) | Implemented | Safe fallbacks for `<unknown>`, malformed track numbers, and missing titles |
+| Excluded folders configuration (Library + Settings) | Implemented | Discovered & custom folder exclusions trigger clean re-sync |
+| Real Library browsing (Songs, Albums, Artists, Folders, Liked), sort & filter | Implemented | Connects to Search (`LocalMusicSourceProvider`) and Mini-Player |
 
 ## Phase 3 — Core Audio Engine & Background Playback
 
@@ -67,7 +69,7 @@ Every feature uses strictly one of four statuses:
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Instant local library search | Not started | — |
+| Instant local library search | Implemented | Wired in Phase 2 via `LocalMusicSourceProvider` |
 | `MusicSourceProvider` plugin registry (opt-in only, disabled by default) | Not started | — |
 | First explicitly user-enabled external source provider(s) | Not started | Must document endpoints in `PRIVACY.md` |
 

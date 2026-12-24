@@ -7,10 +7,12 @@ import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/features/library/application/library_controller.dart';
+import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
 import 'package:vynl/features/settings/application/theme_controller.dart';
 import 'package:vynl/features/settings/domain/theme_preferences.dart';
 
-/// Application settings screen for theme persistence, privacy, and app info.
+/// Application settings screen for theme persistence, library storage, and privacy.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -20,6 +22,8 @@ class SettingsScreen extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final prefs = ref.watch(themeControllerProvider);
     final controller = ref.read(themeControllerProvider.notifier);
+    final library = ref.watch(libraryControllerProvider);
+    final libraryController = ref.read(libraryControllerProvider.notifier);
     final horizontalPadding = VynlSpacing.pageHorizontalPadding(
       MediaQuery.sizeOf(context).width,
     );
@@ -105,6 +109,100 @@ class SettingsScreen extends ConsumerWidget {
                           horizontal: VynlSpacing.md,
                           vertical: VynlSpacing.xxs,
                         ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: VynlSpacing.lg),
+                const VynlSectionHeader(title: 'Library & Storage'),
+                const SizedBox(height: VynlSpacing.sm),
+                VynlSurfacePanel(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: <Widget>[
+                      ListTile(
+                        leading: Icon(
+                          Icons.folder_off_outlined,
+                          color: colors.inkPrimary,
+                        ),
+                        title: Text(
+                          'Excluded folders',
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: Text(
+                          library.excludedFolders.isEmpty
+                              ? 'No folders excluded'
+                              : '${library.excludedFolders.length} '
+                                    '${library.excludedFolders.length == 1 ? 'folder' : 'folders'} excluded',
+                          style: textTheme.bodySmall,
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: colors.inkSecondary,
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const ExcludedFoldersScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: Icon(
+                          Icons.sync_rounded,
+                          color: colors.inkPrimary,
+                        ),
+                        title: Text(
+                          'Refresh local library',
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: Text(
+                          library.scanProgress.isScanning
+                              ? library.scanProgress.phaseLabel
+                              : 'Incremental scan (${library.totalTrackCount} indexed)',
+                          style: textTheme.bodySmall,
+                        ),
+                        onTap: library.scanProgress.isScanning
+                            ? null
+                            : () {
+                                unawaited(
+                                  libraryController.refresh(
+                                    forceFullRescan: false,
+                                  ),
+                                );
+                              },
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: Icon(
+                          Icons.manage_search_rounded,
+                          color: colors.inkPrimary,
+                        ),
+                        title: Text(
+                          'Full metadata rescan',
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Re-read tags and embedded artwork from audio files',
+                          style: textTheme.bodySmall,
+                        ),
+                        onTap: library.scanProgress.isScanning
+                            ? null
+                            : () {
+                                unawaited(
+                                  libraryController.refresh(
+                                    forceFullRescan: true,
+                                  ),
+                                );
+                              },
                       ),
                     ],
                   ),

@@ -3,9 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vynl/app/vynl_app.dart';
 import 'package:vynl/core/storage/local_key_value_store.dart';
 import 'package:vynl/core/storage/storage_keys.dart';
+import 'package:vynl/features/library/application/library_controller.dart';
+import 'package:vynl/features/library/data/library_database.dart';
+import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/presentation/full_player_screen.dart';
@@ -19,7 +23,41 @@ const TrackSummary _testTrack = TrackSummary(
   duration: Duration(minutes: 3, seconds: 45),
 );
 
+final class _IdleStubScanner implements LocalAudioScanner {
+  @override
+  Future<MediaPermissionStatus> checkPermission() async {
+    return MediaPermissionStatus.denied;
+  }
+
+  @override
+  Future<List<ExtractedAudioMetadata>> extractMetadataBatch(
+    List<RawAudioInventoryItem> items,
+  ) async {
+    return const <ExtractedAudioMetadata>[];
+  }
+
+  @override
+  Future<bool> openAppSettings() async => false;
+
+  @override
+  Future<MediaPermissionStatus> requestPermission() async {
+    return MediaPermissionStatus.denied;
+  }
+
+  @override
+  Future<List<RawAudioInventoryItem>> scanInventory({
+    int minDurationMs = 5000,
+  }) async {
+    return const <RawAudioInventoryItem>[];
+  }
+}
+
 void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
@@ -29,10 +67,16 @@ void main() {
     final store = await SharedPreferencesKeyValueStore.create(
       allowList: StorageKeys.allowList,
     );
+    final db = await LibraryDatabase.openInMemory();
+    addTearDown(db.close);
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [localKeyValueStoreProvider.overrideWithValue(store)],
+        overrides: [
+          localKeyValueStoreProvider.overrideWithValue(store),
+          libraryDatabaseProvider.overrideWithValue(db),
+          localAudioScannerProvider.overrideWithValue(_IdleStubScanner()),
+        ],
         child: const VynlApp(),
       ),
     );
@@ -49,8 +93,15 @@ void main() {
       final store = await SharedPreferencesKeyValueStore.create(
         allowList: StorageKeys.allowList,
       );
+      final db = await LibraryDatabase.openInMemory();
+      addTearDown(db.close);
+
       final container = ProviderContainer(
-        overrides: [localKeyValueStoreProvider.overrideWithValue(store)],
+        overrides: [
+          localKeyValueStoreProvider.overrideWithValue(store),
+          libraryDatabaseProvider.overrideWithValue(db),
+          localAudioScannerProvider.overrideWithValue(_IdleStubScanner()),
+        ],
       );
       addTearDown(container.dispose);
 

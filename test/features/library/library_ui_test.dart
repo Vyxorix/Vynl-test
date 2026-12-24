@@ -1,0 +1,251 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:vynl/app/vynl_app.dart';
+import 'package:vynl/core/storage/local_key_value_store.dart';
+import 'package:vynl/core/storage/storage_keys.dart';
+import 'package:vynl/features/library/application/library_controller.dart';
+import 'package:vynl/features/library/data/library_database.dart';
+import 'package:vynl/features/library/domain/library_models.dart';
+import 'package:vynl/features/playback/presentation/mini_player.dart';
+import 'package:vynl/features/settings/presentation/settings_screen.dart';
+
+final class _InteractiveStubScanner implements LocalAudioScanner {
+  _InteractiveStubScanner({
+    this.permission = MediaPermissionStatus.denied,
+    this.grantOnRequest = MediaPermissionStatus.granted,
+  });
+
+  MediaPermissionStatus permission;
+  MediaPermissionStatus grantOnRequest;
+  bool openedAppSettings = false;
+  List<RawAudioInventoryItem> inventory = <RawAudioInventoryItem>[];
+
+  @override
+  Future<MediaPermissionStatus> checkPermission() async => permission;
+
+  @override
+  Future<MediaPermissionStatus> requestPermission() async {
+    permission = grantOnRequest;
+    return permission;
+  }
+
+  @override
+  Future<bool> openAppSettings() async {
+    openedAppSettings = true;
+    return true;
+  }
+
+  @override
+  Future<List<RawAudioInventoryItem>> scanInventory({
+    int minDurationMs = 5000,
+  }) async {
+    return inventory;
+  }
+
+  @override
+  Future<List<ExtractedAudioMetadata>> extractMetadataBatch(
+    List<RawAudioInventoryItem> items,
+  ) async {
+    return items
+        .map(
+          (item) => ExtractedAudioMetadata(
+            filePath: item.filePath,
+            title: item.title,
+            artist: item.artist,
+            album: item.album,
+            durationMs: item.durationMs,
+            trackNumber: item.trackNumber,
+            genre: item.genre,
+          ),
+        )
+        .toList(growable: false);
+  }
+}
+
+void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+  });
+
+  testWidgets(
+    'handles permission request, library browsing, player loading, and search',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final store = await SharedPreferencesKeyValueStore.create(
+        allowList: StorageKeys.allowList,
+      );
+      final db = await LibraryDatabase.openInMemory();
+      addTearDown(db.close);
+
+      final scanner = _InteractiveStubScanner(
+        permission: MediaPermissionStatus.denied,
+        grantOnRequest: MediaPermissionStatus.granted,
+      )..inventory = const <RawAudioInventoryItem>[
+          RawAudioInventoryItem(
+            mediaStoreId: 1,
+            contentUri: 'content://media/external/audio/media/1',
+            filePath: '/storage/Music/SideA/horizon.flac',
+            folderPath: '/storage/Music/SideA',
+            title: 'Horizon Drift',
+            artist: 'Analog Trio',
+            album: 'Paper Pressing',
+            durationMs: 205000,
+            trackNumber: 1,
+            genre: 'Ambient',
+            dateAddedMs: 5000,
+            dateModifiedMs: 5000,
+            fileSizeBytes: 9000,
+          ),
+          RawAudioInventoryItem(
+            mediaStoreId: 2,
+            contentUri: 'content://media/external/audio/media/2',
+            filePath: '/storage/Recordings/memo.m4a',
+            folderPath: '/storage/Recordings',
+            title: 'Studio Memo',
+            artist: 'Voice',
+            album: 'Notes',
+            durationMs: 65000,
+            trackNumber: 1,
+            genre: 'Speech',
+            dateAddedMs: 4000,
+            dateModifiedMs: 4000,
+            fileSizeBytes: 2000,
+          ),
+        ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localKeyValueStoreProvider.overrideWithValue(store),
+            libraryDatabaseProvider.overrideWithValue(db),
+            localAudioScannerProvider.overrideWithValue(scanner),
+          ],
+          child: const VynlApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open Library when permission is denied.
+      await tester.tap(find.text('Library'));
+      await tester.pumpAndSettle();
+      expect(find.text('Allow local audio access'), findsOneWidget);
+
+      // Grant permission -> scans and displays tracks.
+      await tester.tap(find.text('Grant Audio Access'));
+      await tester.pumpAndSettle();
+      expect(find.text('Horizon Drift'), findsOneWidget);
+      expect(find.text('Studio Memo'), findsOneWidget);
+
+      // Tap track to load real metadata into persistent mini-player.
+      await tester.tap(find.text('Horizon Drift'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(MiniPlayerBar),
+          matching: find.text('Horizon Drift'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(MiniPlayerBar),
+          matching: find.textContaining('Paused'),
+        ),
+        findsOneWidget,
+      );
+
+      // Browse Albums -> open AlbumDetailScreen.
+      await tester.tap(find.text('Albums'));
+      await tester.pumpAndSettle();
+      expect(find.text('Paper Pressing'), findsOneWidget);
+
+      // Browse Artists.
+      await tester.tap(find.text('Artists'));
+      await tester.pumpAndSettle();
+      expect(find.text('Analog Trio'), findsOneWidget);
+
+      // Exclude /storage/Recordings via ExcludedFoldersScreen from Settings.
+      await tester.tap(find.byTooltip('Profile & Settings').hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Settings'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+
+      await tester.tap(find.text('Excluded folders'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recordings'), findsOneWidget);
+      await tester.tap(find.widgetWithText(SwitchListTile, 'Recordings'));
+      await tester.pumpAndSettle();
+
+      // Return to Search and verify Studio Memo is excluded while Horizon Drift matches.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Horizon');
+      await tester.pumpAndSettle();
+      expect(find.text('Horizon Drift'), findsWidgets);
+
+      await tester.enterText(find.byType(TextField), 'Studio Memo');
+      await tester.pumpAndSettle();
+      expect(find.text('No matches for "Studio Memo"'), findsOneWidget);
+    },
+  );
+
+  testWidgets('offers Open App Settings when permission is permanently denied', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final store = await SharedPreferencesKeyValueStore.create(
+      allowList: StorageKeys.allowList,
+    );
+    final db = await LibraryDatabase.openInMemory();
+    addTearDown(db.close);
+
+    final scanner = _InteractiveStubScanner(
+      permission: MediaPermissionStatus.permanentlyDenied,
+      grantOnRequest: MediaPermissionStatus.permanentlyDenied,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localKeyValueStoreProvider.overrideWithValue(store),
+          libraryDatabaseProvider.overrideWithValue(db),
+          localAudioScannerProvider.overrideWithValue(scanner),
+        ],
+        child: const VynlApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Library'));
+    await tester.pumpAndSettle();
+    expect(find.text('Audio permission disabled in settings'), findsOneWidget);
+
+    await tester.tap(find.text('Open App Settings'));
+    await tester.pumpAndSettle();
+    expect(scanner.openedAppSettings, isTrue);
+  });
+}

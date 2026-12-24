@@ -1,0 +1,248 @@
+import 'package:vynl/features/library/data/library_database.dart';
+import 'package:vynl/features/library/domain/library_models.dart';
+import 'package:vynl/features/library/domain/metadata_sanitizer.dart';
+
+/// Bridges SQLite persistence ([LibraryDatabase]) and domain models.
+final class LocalLibraryRepository {
+  const LocalLibraryRepository(this._database);
+
+  final LibraryDatabase _database;
+
+  Future<Map<String, DbTrackFingerprint>> fetchFingerprints() {
+    return _database.fetchTrackFingerprints();
+  }
+
+  Future<void> applySyncDelta({
+    required List<LibraryTrack> inserts,
+    required List<LibraryTrack> updates,
+    required List<String> removals,
+    required int scanTimeMs,
+  }) {
+    return _database.applySyncDelta(
+      inserts: inserts.map(_toDbRecord).toList(growable: false),
+      updates: updates.map(_toDbRecord).toList(growable: false),
+      removals: removals,
+      scanTimeMs: scanTimeMs,
+    );
+  }
+
+  Future<List<LibraryTrack>> queryTracks(LibraryQueryFilter filter) async {
+    final rows = await _database.queryTracks(
+      searchQuery: filter.searchQuery,
+      genre: filter.genre,
+      likedOnly: filter.likedOnly,
+      orderBy: _buildOrderBy(filter.sortBy, filter.direction),
+    );
+    return rows.map(_toDomainTrack).toList(growable: false);
+  }
+
+  Future<List<LibraryTrack>> queryRecentlyAdded({int limit = 8}) async {
+    final rows = await _database.queryTracks(
+      orderBy: 'date_added_ms DESC, title COLLATE NOCASE ASC',
+      limit: limit,
+    );
+    return rows.map(_toDomainTrack).toList(growable: false);
+  }
+
+  Future<List<LibraryTrack>> queryLikedTracks({int limit = 20}) async {
+    final rows = await _database.queryTracks(
+      likedOnly: true,
+      orderBy: 'title COLLATE NOCASE ASC',
+      limit: limit,
+    );
+    return rows.map(_toDomainTrack).toList(growable: false);
+  }
+
+  Future<List<LibraryAlbum>> queryAlbums({
+    String searchQuery = '',
+    SortDirection direction = SortDirection.ascending,
+  }) async {
+    final rows = await _database.queryAlbumAggregates(
+      searchQuery: searchQuery,
+      ascending: direction == SortDirection.ascending,
+    );
+    return rows
+        .map(
+          (row) => LibraryAlbum(
+            albumKey: (row['album_key'] as String?) ?? '',
+            name: (row['album_name'] as String?) ??
+                MetadataSanitizer.fallbackAlbum,
+            artist: (row['primary_artist'] as String?) ??
+                MetadataSanitizer.fallbackArtist,
+            trackCount: (row['track_count'] as int?) ?? 0,
+            totalDuration: Duration(
+              milliseconds: (row['total_duration_ms'] as int?) ?? 0,
+            ),
+            artworkPath: row['artwork_path'] as String?,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<List<LibraryTrack>> queryTracksForAlbum(String albumKey) async {
+    final rows = await _database.queryTracks(
+      albumKey: albumKey,
+      orderBy:
+          'CASE WHEN track_number IS NULL THEN 1 ELSE 0 END ASC, '
+          'track_number ASC, title COLLATE NOCASE ASC',
+    );
+    return rows.map(_toDomainTrack).toList(growable: false);
+  }
+
+  Future<List<LibraryArtist>> queryArtists({
+    String searchQuery = '',
+    SortDirection direction = SortDirection.ascending,
+  }) async {
+    final rows = await _database.queryArtistAggregates(
+      searchQuery: searchQuery,
+      ascending: direction == SortDirection.ascending,
+    );
+    return rows
+        .map(
+          (row) => LibraryArtist(
+            name: (row['artist_name'] as String?) ??
+                MetadataSanitizer.fallbackArtist,
+            trackCount: (row['track_count'] as int?) ?? 0,
+            albumCount: (row['album_count'] as int?) ?? 0,
+            artworkPath: row['artwork_path'] as String?,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<List<LibraryTrack>> queryTracksForArtist(String artistName) async {
+    final rows = await _database.queryTracks(
+      artistName: artistName,
+      orderBy:
+          'album COLLATE NOCASE ASC, '
+          'CASE WHEN track_number IS NULL THEN 1 ELSE 0 END ASC, '
+          'track_number ASC, title COLLATE NOCASE ASC',
+    );
+    return rows.map(_toDomainTrack).toList(growable: false);
+  }
+
+  Future<List<String>> queryGenres() => _database.queryGenres();
+
+  Future<int> countTracks({bool likedOnly = false}) {
+    return _database.countTracks(likedOnly: likedOnly);
+  }
+
+  Future<void> setTrackLiked(String sourceKey, bool isLiked) {
+    return _database.setTrackLiked(sourceKey, isLiked);
+  }
+
+  Future<Set<String>> getExcludedFolders() => _database.getExcludedFolders();
+
+  Future<void> setFolderExcluded(String folderPath, {required bool excluded}) {
+    final normalized = MetadataSanitizer.normalizeFolderPath(folderPath);
+    return _database.setFolderExcluded(
+      normalized,
+      excluded: excluded,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  Future<List<AudioFolderInfo>> queryFolders({
+    Set<String> discoveredFolders = const <String>{},
+  }) async {
+    final countsRows = await _database.queryFolderCounts();
+    final excluded = await _database.getExcludedFolders();
+    final countsByFolder = <String, int>{};
+
+    for (final row in countsRows) {
+      final path = row['folder_path'] as String?;
+      if (path != null && path.isNotEmpty) {
+        countsByFolder[MetadataSanitizer.normalizeFolderPath(path)] =
+            (row['track_count'] as int?) ?? 0;
+      }
+    }
+
+    final allFolders = <String>{
+      ...countsByFolder.keys,
+      ...discoveredFolders.map(MetadataSanitizer.normalizeFolderPath),
+      ...excluded.map(MetadataSanitizer.normalizeFolderPath),
+    }.toList(growable: false)
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+    return allFolders
+        .map(
+          (folder) => AudioFolderInfo(
+            folderPath: folder,
+            folderName: MetadataSanitizer.folderDisplayName(folder),
+            trackCount: countsByFolder[folder] ?? 0,
+            isExcluded: MetadataSanitizer.isPathExcluded(folder, excluded),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<int?> getLastScanTimeMs() => _database.getLastScanTimeMs();
+
+  static String _buildOrderBy(
+    LibrarySortOption sortBy,
+    SortDirection direction,
+  ) {
+    final dir = direction == SortDirection.ascending ? 'ASC' : 'DESC';
+    return switch (sortBy) {
+      LibrarySortOption.title => 'title COLLATE NOCASE $dir',
+      LibrarySortOption.artist =>
+        'artist COLLATE NOCASE $dir, title COLLATE NOCASE ASC',
+      LibrarySortOption.album =>
+        'album COLLATE NOCASE $dir, '
+            'CASE WHEN track_number IS NULL THEN 1 ELSE 0 END ASC, '
+            'track_number ASC, title COLLATE NOCASE ASC',
+      LibrarySortOption.duration =>
+        'duration_ms $dir, title COLLATE NOCASE ASC',
+      LibrarySortOption.dateAdded =>
+        'date_added_ms $dir, title COLLATE NOCASE ASC',
+      LibrarySortOption.trackNumber =>
+        'CASE WHEN track_number IS NULL THEN 1 ELSE 0 END ASC, '
+            'track_number $dir, title COLLATE NOCASE ASC',
+    };
+  }
+
+  static LibraryTrack _toDomainTrack(DbTrackRecord record) {
+    return LibraryTrack(
+      id: record.id,
+      sourceKey: record.sourceKey,
+      mediaStoreId: record.mediaStoreId,
+      contentUri: record.contentUri,
+      filePath: record.filePath,
+      folderPath: record.folderPath,
+      title: record.title,
+      artist: record.artist,
+      album: record.album,
+      duration: Duration(milliseconds: record.durationMs),
+      trackNumber: record.trackNumber,
+      genre: record.genre,
+      artworkPath: record.artworkPath,
+      dateAddedMs: record.dateAddedMs,
+      dateModifiedMs: record.dateModifiedMs,
+      fileSizeBytes: record.fileSizeBytes,
+      isLiked: record.isLiked,
+    );
+  }
+
+  static DbTrackRecord _toDbRecord(LibraryTrack track) {
+    return DbTrackRecord(
+      id: track.id ?? 0,
+      sourceKey: track.sourceKey,
+      mediaStoreId: track.mediaStoreId,
+      contentUri: track.contentUri,
+      filePath: track.filePath,
+      folderPath: track.folderPath,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      albumKey: MetadataSanitizer.albumGroupKey(track.album, track.artist),
+      durationMs: track.duration.inMilliseconds,
+      trackNumber: track.trackNumber,
+      genre: track.genre,
+      artworkPath: track.artworkPath,
+      dateAddedMs: track.dateAddedMs,
+      dateModifiedMs: track.dateModifiedMs,
+      fileSizeBytes: track.fileSizeBytes,
+      isLiked: track.isLiked,
+    );
+  }
+}

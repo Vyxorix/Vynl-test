@@ -6,5 +6,5 @@ abstract final class AppInfo {
   static const String licenseId = 'GPL-3.0-only';
   static const String developer = 'Vyxorix';
   static const String version = '0.1.0';
-  static const String milestone = 'Phase 1 · Shell & Foundations';
+  static const String milestone = 'Phase 2 · Local Source & Library';
 }
