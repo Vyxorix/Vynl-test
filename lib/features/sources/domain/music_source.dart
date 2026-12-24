@@ -178,13 +178,13 @@ class MusicSourceTrack {
   SourceEntityId get entityId =>
       SourceEntityId(sourceId: sourceId, itemId: trackId);
 
-  /// Normalized key used only to detect matching tracks across sources without
+  /// Normalized title + artist key used to detect matching recordings across
+  /// distinct sources (compared with a duration tolerance in search) without
   /// merging or discarding source-specific entries.
   String get duplicateGroupKey {
     final normTitle = _normalizeToken(title);
     final normArtist = _normalizeToken(artist);
-    final durationBucket = (duration.inSeconds / 2).round();
-    return '$normTitle|$normArtist|$durationBucket';
+    return '$normTitle|$normArtist';
   }
 
   TrackSummary toTrackSummary() {

@@ -128,23 +128,27 @@ final class UnifiedSearchService {
     }
 
     // Track which normalized songs appear across more than one distinct source
-    // without removing or merging any source-specific entry.
-    final sourcesByGroup = <String, Set<String>>{};
+    // (within a 2-second duration tolerance) without removing or merging any
+    // source-specific entry.
+    final tracksByGroup = <String, List<MusicSourceTrack>>{};
     for (final track in rawTracks) {
-      sourcesByGroup
-          .putIfAbsent(track.duplicateGroupKey, () => <String>{})
-          .add(track.sourceId);
+      tracksByGroup
+          .putIfAbsent(track.duplicateGroupKey, () => <MusicSourceTrack>[])
+          .add(track);
     }
 
-    final annotatedTracks = rawTracks
-        .map(
-          (track) => SearchTrackMatch(
-            track: track,
-            hasDuplicateAcrossSources:
-                (sourcesByGroup[track.duplicateGroupKey]?.length ?? 0) > 1,
-          ),
-        )
-        .toList(growable: false);
+    final annotatedTracks = rawTracks.map((track) {
+      final peers = tracksByGroup[track.duplicateGroupKey]!;
+      final hasDuplicate = peers.any(
+        (peer) =>
+            peer.sourceId != track.sourceId &&
+            (peer.duration.inSeconds - track.duration.inSeconds).abs() <= 2,
+      );
+      return SearchTrackMatch(
+        track: track,
+        hasDuplicateAcrossSources: hasDuplicate,
+      );
+    }).toList(growable: false);
 
     return UnifiedSearchResult(
       tracks: annotatedTracks,
