@@ -546,10 +546,9 @@ void main() {
 
   testWidgets('DownloadsScreen shows honest empty state and offline banners',
       (tester) async {
-    final tempDir = await Directory.systemTemp.createTemp('vynl_dl_ui_');
     final db = await LibraryDatabase.openInMemory();
     final bridge = _FakeStorageBridge(
-      managedRoot: tempDir.path,
+      managedRoot: '/app_managed/downloads',
       networkType: NetworkConnectionType.none,
     );
     SharedPreferencesAsyncPlatform.instance =
@@ -557,10 +556,7 @@ void main() {
     final store = await SharedPreferencesKeyValueStore.create(
       allowList: StorageKeys.allowList,
     );
-    addTearDown(() async {
-      await db.close();
-      await tempDir.delete(recursive: true);
-    });
+    addTearDown(db.close);
 
     await tester.pumpWidget(
       ProviderScope(
