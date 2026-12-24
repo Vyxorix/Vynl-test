@@ -40,21 +40,23 @@ Every feature uses strictly one of four statuses:
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Android scoped audio permissions (`READ_MEDIA_AUDIO` / `READ_EXTERNAL_STORAGE`) | Implemented | Native `LocalAudioBridge.kt` + App Settings redirect for permanent denial |
-| SQLite library database schema, indexes & non-destructive upsert (`sqflite`) | Implemented | `tracks`, `excluded_folders`, `scan_state`; tested with `sqflite_common_ffi` |
-| Incremental MediaStore & `MediaMetadataRetriever` scanner + artwork cache | Implemented | Skips unchanged files; deduplicates paths and embedded cover art |
-| Missing/malformed metadata sanitization (`MetadataSanitizer`) | Implemented | Safe fallbacks for `<unknown>`, malformed track numbers, and missing titles |
-| Excluded folders configuration (Library + Settings) | Implemented | Discovered & custom folder exclusions trigger clean re-sync |
-| Real Library browsing (Songs, Albums, Artists, Folders, Liked), sort & filter | Implemented | Connects to Search (`LocalMusicSourceProvider`) and Mini-Player |
+| Android scoped audio permissions (`READ_MEDIA_AUDIO` / `READ_EXTERNAL_STORAGE`) | Verified | Confirmed working on device |
+| SQLite library database schema, indexes & non-destructive upsert (`sqflite`) | Verified | Confirmed working on device |
+| Incremental MediaStore & `MediaMetadataRetriever` scanner + artwork cache | Verified | Confirmed working on device |
+| Missing/malformed metadata sanitization (`MetadataSanitizer`) | Verified | Confirmed working on device |
+| Excluded folders configuration (Library + Settings) | Verified | Confirmed working on device |
+| Real Library browsing (Songs, Albums, Artists, Folders, Liked), sort & filter | Verified | Confirmed working on device |
 
 ## Phase 3 — Core Audio Engine & Background Playback
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| `AudioEngine` domain interface + `just_audio` implementation | Not started | — |
-| `audio_service` Android MediaSession & notification controls | Not started | — |
-| `audio_session` focus, ducking & headphone disconnect handling | Not started | — |
-| Gapless playback, seek scrubbing & playback speed/repeat/shuffle | Not started | — |
+| `AudioEngine` domain interface + `just_audio` (`^0.10.6`) implementation | Implemented | Supports `content://`, `file://`, and future source URIs |
+| `audio_service` (`^0.18.19`) Android `MediaSession`, notification & lock-screen/BT controls | Implemented | `AudioServiceActivity`, `mediaPlayback` FGS, `ic_stat_vynl` |
+| `audio_session` (`^0.2.4`) focus, ducking, call pause & headphone disconnect handling | Implemented | `becomingNoisyEventStream` + interruption focus rules |
+| Play/pause, previous/next, seek scrubbing, shuffle, repeat & playback speed | Implemented | Wired across Library, Home, Search, Mini-Player & Full-Player |
+| Queue & position persistence across restarts + invalid/deleted file error recovery | Implemented | SQLite `queue_snapshots` v2 migration + honest inline errors |
+| Product UI copy cleanup (removed phase/milestone/manifesto/placeholder UI) | Implemented | Clean consumer-ready Home, Search, Library, Settings & Profile |
 
 ## Phase 4 — Queue, Playlists & Library Views
 

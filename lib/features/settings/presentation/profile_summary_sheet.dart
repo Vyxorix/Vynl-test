@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:vynl/core/config/app_info.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_emblem.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/settings/application/theme_controller.dart';
 import 'package:vynl/features/settings/presentation/settings_screen.dart';
@@ -57,6 +57,13 @@ class _ProfileSummarySheet extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final themePrefs = ref.watch(themeControllerProvider);
     final playback = ref.watch(playbackControllerProvider);
+    final library = ref.watch(libraryControllerProvider);
+    final librarySubtitle = library.totalTrackCount > 0
+        ? '${library.totalTrackCount} '
+            '${library.totalTrackCount == 1 ? 'song' : 'songs'} · '
+            '${library.albums.length} '
+            '${library.albums.length == 1 ? 'album' : 'albums'}'
+        : 'Local library';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
@@ -80,7 +87,7 @@ class _ProfileSummarySheet extends ConsumerWidget {
                     Text('Local Listener', style: textTheme.titleMedium),
                     const SizedBox(height: 2),
                     Text(
-                      'Offline-first · No account required',
+                      librarySubtitle,
                       style: textTheme.bodySmall,
                     ),
                   ],
@@ -104,20 +111,10 @@ class _ProfileSummarySheet extends ConsumerWidget {
                 ),
                 const Divider(),
                 _SummaryRow(
-                  label: 'Session',
+                  label: 'Now Playing',
                   value: playback.track != null
                       ? '${playback.track!.title} (${playback.statusLabel})'
-                      : 'No track loaded',
-                ),
-                const Divider(),
-                const _SummaryRow(
-                  label: 'Privacy',
-                  value: 'Zero telemetry · No discovery',
-                ),
-                const Divider(),
-                const _SummaryRow(
-                  label: 'Version',
-                  value: '${AppInfo.version} · ${AppInfo.licenseId}',
+                      : 'Nothing playing',
                 ),
               ],
             ),

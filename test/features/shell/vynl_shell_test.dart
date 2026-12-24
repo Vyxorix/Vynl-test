@@ -11,7 +11,10 @@ import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/data/library_database.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
+import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/settings/presentation/settings_screen.dart';
+
+import '../../helpers/fake_audio_engine.dart';
 
 final class _EmptyStubScanner implements LocalAudioScanner {
   @override
@@ -28,6 +31,9 @@ final class _EmptyStubScanner implements LocalAudioScanner {
 
   @override
   Future<bool> openAppSettings() async => false;
+
+  @override
+  Future<void> requestNotificationPermission() async {}
 
   @override
   Future<MediaPermissionStatus> requestPermission() async {
@@ -65,6 +71,8 @@ void main() {
         allowList: StorageKeys.allowList,
       );
       final db = await LibraryDatabase.openInMemory();
+      final engine = FakeAudioEngine();
+      addTearDown(engine.dispose);
       addTearDown(db.close);
 
       await tester.pumpWidget(
@@ -73,6 +81,7 @@ void main() {
             localKeyValueStoreProvider.overrideWithValue(store),
             libraryDatabaseProvider.overrideWithValue(db),
             localAudioScannerProvider.overrideWithValue(_EmptyStubScanner()),
+            audioEngineProvider.overrideWithValue(engine),
           ],
           child: const VynlApp(),
         ),
@@ -85,7 +94,7 @@ void main() {
       expect(find.text('Search'), findsOneWidget);
       expect(find.text('Library'), findsOneWidget);
       expect(find.textContaining('Discover'), findsNothing);
-      expect(find.text('No local music indexed yet'), findsOneWidget);
+      expect(find.text('Your library is empty'), findsOneWidget);
     },
   );
 
@@ -96,6 +105,8 @@ void main() {
       allowList: StorageKeys.allowList,
     );
     final db = await LibraryDatabase.openInMemory();
+    final engine = FakeAudioEngine();
+    addTearDown(engine.dispose);
     addTearDown(db.close);
 
     await tester.pumpWidget(
@@ -104,6 +115,7 @@ void main() {
           localKeyValueStoreProvider.overrideWithValue(store),
           libraryDatabaseProvider.overrideWithValue(db),
           localAudioScannerProvider.overrideWithValue(_EmptyStubScanner()),
+          audioEngineProvider.overrideWithValue(engine),
         ],
         child: const VynlApp(),
       ),
@@ -145,6 +157,8 @@ void main() {
       allowList: StorageKeys.allowList,
     );
     final db = await LibraryDatabase.openInMemory();
+    final engine = FakeAudioEngine();
+    addTearDown(engine.dispose);
     addTearDown(db.close);
 
     await tester.pumpWidget(
@@ -153,6 +167,7 @@ void main() {
           localKeyValueStoreProvider.overrideWithValue(store),
           libraryDatabaseProvider.overrideWithValue(db),
           localAudioScannerProvider.overrideWithValue(_EmptyStubScanner()),
+          audioEngineProvider.overrideWithValue(engine),
         ],
         child: const VynlApp(),
       ),
@@ -196,6 +211,8 @@ void main() {
       allowList: StorageKeys.allowList,
     );
     final db = await LibraryDatabase.openInMemory();
+    final engine = FakeAudioEngine();
+    addTearDown(engine.dispose);
     addTearDown(db.close);
 
     await tester.pumpWidget(
@@ -204,6 +221,7 @@ void main() {
           localKeyValueStoreProvider.overrideWithValue(store),
           libraryDatabaseProvider.overrideWithValue(db),
           localAudioScannerProvider.overrideWithValue(_EmptyStubScanner()),
+          audioEngineProvider.overrideWithValue(engine),
         ],
         child: const VynlApp(),
       ),
@@ -236,6 +254,8 @@ void main() {
         allowList: StorageKeys.allowList,
       );
       final db = await LibraryDatabase.openInMemory();
+      final engine = FakeAudioEngine();
+      addTearDown(engine.dispose);
       addTearDown(db.close);
 
       tester.view.physicalSize = const Size(900, 700);
@@ -251,6 +271,7 @@ void main() {
             localKeyValueStoreProvider.overrideWithValue(store),
             libraryDatabaseProvider.overrideWithValue(db),
             localAudioScannerProvider.overrideWithValue(_EmptyStubScanner()),
+            audioEngineProvider.overrideWithValue(engine),
           ],
           child: const VynlApp(),
         ),

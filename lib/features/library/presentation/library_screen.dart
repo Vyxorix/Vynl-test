@@ -224,10 +224,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ? 'No liked songs yet'
                     : 'No music files indexed'),
             message: isFiltered
-                ? 'Adjust your filter or clear the search text to view tracks.'
+                ? 'Adjust your filter or clear the search text to view songs.'
                 : (state.selectedSection == LibrarySection.liked
-                    ? 'Tracks you favorite appear here and stay strictly on this device.'
-                    : 'Add audio files to your device or review excluded folders, then refresh.'),
+                    ? 'Songs you like appear here.'
+                    : 'Add audio files to your device or check excluded folders, then refresh.'),
             action: isFiltered
                 ? OutlinedButton(
                     onPressed: () {
@@ -258,14 +258,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   track: tracks[i],
                   isSelected: tracks[i].sourceKey == activeTrackId,
                   onTap: () {
-                    ref
-                        .read(playbackControllerProvider.notifier)
-                        .loadTrack(tracks[i].toTrackSummary(), autoPlay: false);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Loaded "${tracks[i].title}"'),
-                        duration: const Duration(seconds: 2),
-                      ),
+                    unawaited(
+                      ref.read(playbackControllerProvider.notifier).playQueue(
+                            tracks
+                                .map((t) => t.toTrackSummary())
+                                .toList(growable: false),
+                            initialIndex: i,
+                          ),
                     );
                   },
                   onToggleLike: () {
@@ -418,14 +417,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ],
           ),
         );
-
-      case LibrarySection.playlists:
-        return const VynlEmptyState(
-          icon: Icons.queue_music_rounded,
-          title: 'No playlists yet',
-          message:
-              'Local playlist creation and M3U import/export arrive in Phase 4.',
-        );
     }
   }
 }
@@ -477,10 +468,8 @@ class _PermissionStateCard extends StatelessWidget {
           ? 'Audio permission disabled in settings'
           : 'Allow local audio access',
       message: isPermanent
-          ? 'Vynl needs permission to read audio files on this device. '
-              'Open app settings to enable audio access. All indexing stays on-device.'
-          : 'Grant read access to local audio files so Vynl can index songs, '
-              'albums, artists, and embedded artwork strictly on your device.',
+          ? 'Open app settings to allow audio access.'
+          : 'Allow access to audio files so Vynl can build your music library.',
       action: FilledButton.icon(
         onPressed: isPermanent ? onOpenSettings : onGrantAccess,
         icon: Icon(

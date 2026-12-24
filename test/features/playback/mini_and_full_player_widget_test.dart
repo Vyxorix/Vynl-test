@@ -15,12 +15,24 @@ import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/presentation/full_player_screen.dart';
 import 'package:vynl/features/playback/presentation/mini_player.dart';
 
-const TrackSummary _testTrack = TrackSummary(
+import '../../helpers/fake_audio_engine.dart';
+
+const TrackSummary _testTrack1 = TrackSummary(
   id: 'track-widget-1',
   title: 'Analog Precision',
   artist: 'Vynl Ensemble',
   album: 'Test Pressing',
   duration: Duration(minutes: 3, seconds: 45),
+  contentUri: 'content://media/external/audio/media/1',
+);
+
+const TrackSummary _testTrack2 = TrackSummary(
+  id: 'track-widget-2',
+  title: 'Side B',
+  artist: 'Vynl Ensemble',
+  album: 'Test Pressing',
+  duration: Duration(minutes: 2, seconds: 50),
+  contentUri: 'content://media/external/audio/media/2',
 );
 
 final class _IdleStubScanner implements LocalAudioScanner {
@@ -38,6 +50,9 @@ final class _IdleStubScanner implements LocalAudioScanner {
 
   @override
   Future<bool> openAppSettings() async => false;
+
+  @override
+  Future<void> requestNotificationPermission() async {}
 
   @override
   Future<MediaPermissionStatus> requestPermission() async {
@@ -68,6 +83,8 @@ void main() {
       allowList: StorageKeys.allowList,
     );
     final db = await LibraryDatabase.openInMemory();
+    final engine = FakeAudioEngine();
+    addTearDown(engine.dispose);
     addTearDown(db.close);
 
     await tester.pumpWidget(
@@ -76,6 +93,7 @@ void main() {
           localKeyValueStoreProvider.overrideWithValue(store),
           libraryDatabaseProvider.overrideWithValue(db),
           localAudioScannerProvider.overrideWithValue(_IdleStubScanner()),
+          audioEngineProvider.overrideWithValue(engine),
         ],
         child: const VynlApp(),
       ),
@@ -88,12 +106,14 @@ void main() {
   });
 
   testWidgets(
-    'distinguishes playing, paused, and completed states in mini & full player',
+    'supports live playback states, skip, speed, and errors in full player',
     (tester) async {
       final store = await SharedPreferencesKeyValueStore.create(
         allowList: StorageKeys.allowList,
       );
       final db = await LibraryDatabase.openInMemory();
+      final engine = FakeAudioEngine();
+      addTearDown(engine.dispose);
       addTearDown(db.close);
 
       final container = ProviderContainer(
@@ -101,13 +121,15 @@ void main() {
           localKeyValueStoreProvider.overrideWithValue(store),
           libraryDatabaseProvider.overrideWithValue(db),
           localAudioScannerProvider.overrideWithValue(_IdleStubScanner()),
+          audioEngineProvider.overrideWithValue(engine),
         ],
       );
       addTearDown(container.dispose);
 
-      container
-          .read(playbackControllerProvider.notifier)
-          .loadTrack(_testTrack, autoPlay: false);
+      await container.read(playbackControllerProvider.notifier).playQueue(
+            const <TrackSummary>[_testTrack1, _testTrack2],
+            initialIndex: 0,
+          );
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -118,30 +140,13 @@ void main() {
       await tester.pumpAndSettle();
 
       final miniPlayer = find.byType(MiniPlayerBar);
-
-      // Paused state on mini-player.
-      expect(
-        find.descendant(of: miniPlayer, matching: find.text(_testTrack.title)),
-        findsOneWidget,
-      );
       expect(
         find.descendant(
           of: miniPlayer,
-          matching: find.textContaining('Paused'),
+          matching: find.text(_testTrack1.title),
         ),
         findsOneWidget,
       );
-      expect(
-        find.descendant(
-          of: miniPlayer,
-          matching: find.byTooltip('Resume playback'),
-        ),
-        findsOneWidget,
-      );
-
-      // Transition to playing.
-      container.read(playbackControllerProvider.notifier).togglePlayPause();
-      await tester.pumpAndSettle();
       expect(
         find.descendant(
           of: miniPlayer,
@@ -149,39 +154,38 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.descendant(
-          of: miniPlayer,
-          matching: find.byTooltip('Pause playback'),
-        ),
-        findsOneWidget,
-      );
 
-      // Transition to completed.
-      container.read(playbackControllerProvider.notifier).markCompleted();
+      // Pause via mini-player control.
+      await tester.tap(find.byTooltip('Pause playback'));
       await tester.pumpAndSettle();
       expect(
         find.descendant(
           of: miniPlayer,
-          matching: find.textContaining('Completed'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: miniPlayer,
-          matching: find.byTooltip('Replay track'),
+          matching: find.textContaining('Paused'),
         ),
         findsOneWidget,
       );
 
-      // Open Full Player from mini-player.
+      // Open Full Player and skip to Next track.
       await tester.tap(miniPlayer);
       await tester.pumpAndSettle();
-
       expect(find.byType(FullPlayerScreen), findsOneWidget);
-      expect(find.text('Completed'), findsWidgets);
-      expect(find.text('3:45'), findsWidgets);
+
+      await tester.tap(find.byTooltip('Next track'));
+      await tester.pumpAndSettle();
+      expect(find.text(_testTrack2.title), findsOneWidget);
+
+      // Change playback speed via bottom sheet.
+      await tester.tap(find.text('1×'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1.5×'));
+      await tester.pumpAndSettle();
+      expect(find.text('1.5×'), findsOneWidget);
+
+      // Surface playback error cleanly without crashing.
+      engine.emitError('File missing on disk.');
+      await tester.pumpAndSettle();
+      expect(find.text('File missing on disk.'), findsOneWidget);
 
       // Android back collapses Full Player back to shell.
       final appObserver =

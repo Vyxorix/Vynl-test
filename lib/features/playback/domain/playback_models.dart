@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart';
 
-/// Playback lifecycle states rendered by the mini-player and full-player.
+/// Authoritative playback lifecycle states across audio engine and UI.
 enum PlaybackStatus {
   idle,
+  loading,
+  ready,
   playing,
   paused,
   completed,
+  error,
 }
 
 /// Queue repeat behavior for playback sessions.
@@ -15,7 +18,17 @@ enum PlaybackRepeatMode {
   one,
 }
 
-/// Immutable metadata describing the currently loaded audio track.
+/// Supported playback speed presets.
+const List<double> kPlaybackSpeedPresets = <double>[
+  0.5,
+  0.75,
+  1.0,
+  1.25,
+  1.5,
+  2.0,
+];
+
+/// Immutable metadata describing an audio track in the player or queue.
 @immutable
 class TrackSummary {
   const TrackSummary({
@@ -26,6 +39,9 @@ class TrackSummary {
     this.album = '',
     this.artworkUri,
     this.artworkPath,
+    this.contentUri,
+    this.filePath,
+    this.streamUri,
     this.sourceLabel = 'Local',
   });
 
@@ -36,7 +52,46 @@ class TrackSummary {
   final String album;
   final String? artworkUri;
   final String? artworkPath;
+  final String? contentUri;
+  final String? filePath;
+  final String? streamUri;
   final String sourceLabel;
+
+  /// Resolves the best playable URI without coupling callers to one source.
+  Uri? resolvePlayableUri() {
+    final stream = streamUri;
+    if (stream != null && stream.isNotEmpty) {
+      return Uri.tryParse(stream);
+    }
+    final content = contentUri;
+    if (content != null && content.isNotEmpty) {
+      return Uri.tryParse(content);
+    }
+    final path = filePath;
+    if (path != null && path.isNotEmpty) {
+      return Uri.file(path);
+    }
+    return null;
+  }
+
+  TrackSummary copyWith({
+    Duration? duration,
+    String? artworkPath,
+  }) {
+    return TrackSummary(
+      id: id,
+      title: title,
+      artist: artist,
+      duration: duration ?? this.duration,
+      album: album,
+      artworkUri: artworkUri,
+      artworkPath: artworkPath ?? this.artworkPath,
+      contentUri: contentUri,
+      filePath: filePath,
+      streamUri: streamUri,
+      sourceLabel: sourceLabel,
+    );
+  }
 
   Map<String, Object?> toJson() {
     return <String, Object?>{
@@ -47,6 +102,9 @@ class TrackSummary {
       'album': album,
       'artworkUri': artworkUri,
       'artworkPath': artworkPath,
+      'contentUri': contentUri,
+      'filePath': filePath,
+      'streamUri': streamUri,
       'sourceLabel': sourceLabel,
     };
   }
@@ -70,8 +128,6 @@ class TrackSummary {
     }
 
     final album = raw['album'];
-    final artworkUri = raw['artworkUri'];
-    final artworkPath = raw['artworkPath'];
     final sourceLabel = raw['sourceLabel'];
 
     return TrackSummary(
@@ -80,14 +136,22 @@ class TrackSummary {
       artist: artist,
       duration: Duration(milliseconds: durationMs),
       album: album is String ? album : '',
-      artworkUri:
-          artworkUri is String && artworkUri.isNotEmpty ? artworkUri : null,
-      artworkPath:
-          artworkPath is String && artworkPath.isNotEmpty ? artworkPath : null,
+      artworkUri: _nonEmptyString(raw['artworkUri']),
+      artworkPath: _nonEmptyString(raw['artworkPath']),
+      contentUri: _nonEmptyString(raw['contentUri']),
+      filePath: _nonEmptyString(raw['filePath']),
+      streamUri: _nonEmptyString(raw['streamUri']),
       sourceLabel: sourceLabel is String && sourceLabel.isNotEmpty
           ? sourceLabel
           : 'Local',
     );
+  }
+
+  static String? _nonEmptyString(Object? value) {
+    if (value is String && value.isNotEmpty) {
+      return value;
+    }
+    return null;
   }
 
   @override
@@ -103,6 +167,9 @@ class TrackSummary {
         other.album == album &&
         other.artworkUri == artworkUri &&
         other.artworkPath == artworkPath &&
+        other.contentUri == contentUri &&
+        other.filePath == filePath &&
+        other.streamUri == streamUri &&
         other.sourceLabel == sourceLabel;
   }
 
@@ -116,6 +183,9 @@ class TrackSummary {
       album,
       artworkUri,
       artworkPath,
+      contentUri,
+      filePath,
+      streamUri,
       sourceLabel,
     );
   }
@@ -127,36 +197,78 @@ class PlaybackSessionState {
   const PlaybackSessionState({
     this.status = PlaybackStatus.idle,
     this.track,
+    this.queue = const <TrackSummary>[],
+    this.currentIndex = -1,
     this.position = Duration.zero,
+    this.bufferedPosition = Duration.zero,
+    this.speed = 1.0,
     this.repeatMode = PlaybackRepeatMode.off,
     this.isShuffleEnabled = false,
+    this.errorMessage,
   });
 
   const PlaybackSessionState.idle({
     PlaybackRepeatMode repeatMode = PlaybackRepeatMode.off,
     bool isShuffleEnabled = false,
+    double speed = 1.0,
   }) : this(
           status: PlaybackStatus.idle,
           track: null,
+          queue: const <TrackSummary>[],
+          currentIndex: -1,
           position: Duration.zero,
+          bufferedPosition: Duration.zero,
+          speed: speed,
           repeatMode: repeatMode,
           isShuffleEnabled: isShuffleEnabled,
+          errorMessage: null,
         );
 
   final PlaybackStatus status;
   final TrackSummary? track;
+  final List<TrackSummary> queue;
+  final int currentIndex;
   final Duration position;
+  final Duration bufferedPosition;
+  final double speed;
   final PlaybackRepeatMode repeatMode;
   final bool isShuffleEnabled;
+  final String? errorMessage;
 
   static const Object _unset = Object();
 
   bool get hasTrack => track != null && status != PlaybackStatus.idle;
   bool get shouldShowMiniPlayer => hasTrack;
   bool get isIdle => status == PlaybackStatus.idle || track == null;
+  bool get isLoading => status == PlaybackStatus.loading && track != null;
+  bool get isReady => status == PlaybackStatus.ready && track != null;
   bool get isPlaying => status == PlaybackStatus.playing && track != null;
   bool get isPaused => status == PlaybackStatus.paused && track != null;
   bool get isCompleted => status == PlaybackStatus.completed && track != null;
+  bool get hasError => status == PlaybackStatus.error && track != null;
+
+  bool get hasNext {
+    if (queue.isEmpty || currentIndex < 0) {
+      return false;
+    }
+    if (repeatMode == PlaybackRepeatMode.all && queue.length > 1) {
+      return true;
+    }
+    return currentIndex + 1 < queue.length;
+  }
+
+  bool get hasPrevious {
+    if (queue.isEmpty || currentIndex < 0) {
+      return false;
+    }
+    if (position > const Duration(seconds: 3)) {
+      return true;
+    }
+    if (repeatMode == PlaybackRepeatMode.all && queue.length > 1) {
+      return true;
+    }
+    return currentIndex > 0;
+  }
 
   double get progressFraction {
     final currentTrack = track;
@@ -176,28 +288,44 @@ class PlaybackSessionState {
   String get statusLabel {
     return switch (status) {
       PlaybackStatus.idle => 'Idle',
+      PlaybackStatus.loading => 'Loading',
+      PlaybackStatus.ready => 'Ready',
       PlaybackStatus.playing => 'Playing',
       PlaybackStatus.paused => 'Paused',
       PlaybackStatus.completed => 'Completed',
+      PlaybackStatus.error => 'Error',
     };
   }
 
   PlaybackSessionState copyWith({
     PlaybackStatus? status,
     Object? track = _unset,
+    List<TrackSummary>? queue,
+    int? currentIndex,
     Duration? position,
+    Duration? bufferedPosition,
+    double? speed,
     PlaybackRepeatMode? repeatMode,
     bool? isShuffleEnabled,
+    Object? errorMessage = _unset,
   }) {
     final resolvedTrack =
         identical(track, _unset) ? this.track : track as TrackSummary?;
+    final resolvedError = identical(errorMessage, _unset)
+        ? this.errorMessage
+        : errorMessage as String?;
 
     return PlaybackSessionState(
       status: status ?? this.status,
       track: resolvedTrack,
+      queue: queue ?? this.queue,
+      currentIndex: currentIndex ?? this.currentIndex,
       position: position ?? this.position,
+      bufferedPosition: bufferedPosition ?? this.bufferedPosition,
+      speed: speed ?? this.speed,
       repeatMode: repeatMode ?? this.repeatMode,
       isShuffleEnabled: isShuffleEnabled ?? this.isShuffleEnabled,
+      errorMessage: resolvedError,
     );
   }
 
@@ -209,9 +337,14 @@ class PlaybackSessionState {
     return other is PlaybackSessionState &&
         other.status == status &&
         other.track == track &&
+        listEquals(other.queue, queue) &&
+        other.currentIndex == currentIndex &&
         other.position == position &&
+        other.bufferedPosition == bufferedPosition &&
+        other.speed == speed &&
         other.repeatMode == repeatMode &&
-        other.isShuffleEnabled == isShuffleEnabled;
+        other.isShuffleEnabled == isShuffleEnabled &&
+        other.errorMessage == errorMessage;
   }
 
   @override
@@ -219,9 +352,14 @@ class PlaybackSessionState {
     return Object.hash(
       status,
       track,
+      Object.hashAll(queue),
+      currentIndex,
       position,
+      bufferedPosition,
+      speed,
       repeatMode,
       isShuffleEnabled,
+      errorMessage,
     );
   }
 }
@@ -239,4 +377,14 @@ String formatPlaybackDuration(Duration duration) {
     return '$hours:$twoDigitMinutes:$twoDigitSeconds';
   }
   return '$minutes:$twoDigitSeconds';
+}
+
+/// Formats playback speeds consistently (e.g. `1x`, `1.25x`, `1.5x`).
+String formatPlaybackSpeed(double speed) {
+  if (speed == speed.roundToDouble()) {
+    return '${speed.toStringAsFixed(0)}×';
+  }
+  final twoDecimals = speed.toStringAsFixed(2);
+  final trimmed = twoDecimals.replaceAll(RegExp(r'0+$'), '');
+  return '$trimmed×';
 }

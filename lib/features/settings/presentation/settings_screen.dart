@@ -12,7 +12,7 @@ import 'package:vynl/features/library/presentation/excluded_folders_screen.dart'
 import 'package:vynl/features/settings/application/theme_controller.dart';
 import 'package:vynl/features/settings/domain/theme_preferences.dart';
 
-/// Application settings screen for theme persistence, library storage, and privacy.
+/// Application settings screen for appearance, library storage, and app info.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -114,7 +114,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: VynlSpacing.lg),
-                const VynlSectionHeader(title: 'Library & Storage'),
+                const VynlSectionHeader(title: 'Library'),
                 const SizedBox(height: VynlSpacing.sm),
                 VynlSurfacePanel(
                   padding: EdgeInsets.zero,
@@ -165,7 +165,8 @@ class SettingsScreen extends ConsumerWidget {
                         subtitle: Text(
                           library.scanProgress.isScanning
                               ? library.scanProgress.phaseLabel
-                              : 'Incremental scan (${library.totalTrackCount} indexed)',
+                              : '${library.totalTrackCount} '
+                                  '${library.totalTrackCount == 1 ? 'song' : 'songs'} indexed',
                           style: textTheme.bodySmall,
                         ),
                         onTap: library.scanProgress.isScanning
@@ -191,7 +192,7 @@ class SettingsScreen extends ConsumerWidget {
                           ),
                         ),
                         subtitle: Text(
-                          'Re-read tags and embedded artwork from audio files',
+                          'Re-read audio tags and cover art',
                           style: textTheme.bodySmall,
                         ),
                         onTap: library.scanProgress.isScanning
@@ -208,58 +209,19 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: VynlSpacing.lg),
-                const VynlSectionHeader(title: 'Privacy & Scope'),
+                const VynlSectionHeader(title: 'About'),
                 const SizedBox(height: VynlSpacing.sm),
                 const VynlSurfacePanel(
                   child: Column(
                     children: <Widget>[
                       _InfoRow(
-                        label: 'Accounts',
-                        value: 'Not required · Local-first',
-                      ),
-                      Divider(),
-                      _InfoRow(
-                        label: 'Telemetry',
-                        value: 'Zero analytics or crash SDKs',
-                      ),
-                      Divider(),
-                      _InfoRow(
-                        label: 'Discovery',
-                        value: 'Excluded permanently',
-                      ),
-                      Divider(),
-                      _InfoRow(
-                        label: 'Network',
-                        value: 'No background endpoints',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: VynlSpacing.lg),
-                const VynlSectionHeader(title: 'About Vynl'),
-                const SizedBox(height: VynlSpacing.sm),
-                VynlSurfacePanel(
-                  child: Column(
-                    children: <Widget>[
-                      const _InfoRow(
-                        label: 'Package ID',
-                        value: AppInfo.applicationId,
-                      ),
-                      const Divider(),
-                      const _InfoRow(
                         label: 'Version',
                         value: AppInfo.version,
                       ),
-                      const Divider(),
-                      const _InfoRow(
+                      Divider(),
+                      _InfoRow(
                         label: 'License',
                         value: AppInfo.licenseId,
-                      ),
-                      const Divider(),
-                      _InfoRow(
-                        label: 'Stage',
-                        value: AppInfo.milestone,
-                        valueColor: colors.inkSecondary,
                       ),
                     ],
                   ),

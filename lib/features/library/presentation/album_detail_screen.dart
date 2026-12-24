@@ -138,19 +138,17 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                 isSelected:
                                     tracks[i].sourceKey == activeTrackId,
                                 onTap: () {
-                                  ref
-                                      .read(playbackControllerProvider.notifier)
-                                      .loadTrack(
-                                        tracks[i].toTrackSummary(),
-                                        autoPlay: false,
-                                      );
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        'Loaded "${tracks[i].title}"',
-                                      ),
-                                      duration: const Duration(seconds: 2),
-                                    ),
+                                  unawaited(
+                                    ref
+                                        .read(
+                                          playbackControllerProvider.notifier,
+                                        )
+                                        .playQueue(
+                                          tracks
+                                              .map((t) => t.toTrackSummary())
+                                              .toList(growable: false),
+                                          initialIndex: i,
+                                        ),
                                   );
                                 },
                                 onToggleLike: () {

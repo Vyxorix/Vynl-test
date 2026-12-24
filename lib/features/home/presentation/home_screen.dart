@@ -61,12 +61,6 @@ class HomeScreen extends ConsumerWidget {
               ),
               children: <Widget>[
                 Text('Home', style: textTheme.displaySmall),
-                const SizedBox(height: VynlSpacing.xxs),
-                Text(
-                  'Your personal listening space — local activity and '
-                  'library shortcuts only.',
-                  style: textTheme.bodySmall,
-                ),
                 if (restoredTrack != null && !playback.isIdle) ...<Widget>[
                   const SizedBox(height: VynlSpacing.lg),
                   const VynlSectionHeader(title: 'Continue listening'),
@@ -114,12 +108,16 @@ class HomeScreen extends ConsumerWidget {
                               isSelected: library.recentTracks[i].sourceKey ==
                                   restoredTrack?.id,
                               onTap: () {
-                                ref
-                                    .read(playbackControllerProvider.notifier)
-                                    .loadTrack(
-                                      library.recentTracks[i].toTrackSummary(),
-                                      autoPlay: false,
-                                    );
+                                unawaited(
+                                  ref
+                                      .read(playbackControllerProvider.notifier)
+                                      .playQueue(
+                                        library.recentTracks
+                                            .map((t) => t.toTrackSummary())
+                                            .toList(growable: false),
+                                        initialIndex: i,
+                                      ),
+                                );
                               },
                               onToggleLike: () {
                                 unawaited(
@@ -137,24 +135,14 @@ class HomeScreen extends ConsumerWidget {
                 ] else
                   VynlEmptyState(
                     icon: Icons.album_outlined,
-                    title: 'No local music indexed yet',
-                    message: 'Scan your local audio files in Library to view '
-                        'recently added music, liked songs, albums, and artists.',
-                    action: Wrap(
-                      spacing: VynlSpacing.sm,
-                      runSpacing: VynlSpacing.xs,
-                      children: <Widget>[
-                        FilledButton.icon(
-                          onPressed: () => onSelectTab(VynlTab.library),
-                          icon: const Icon(Icons.library_music_outlined),
-                          label: const Text('Browse Library'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () => onSelectTab(VynlTab.search),
-                          icon: const Icon(Icons.search_rounded),
-                          label: const Text('Open Search'),
-                        ),
-                      ],
+                    title: 'Your library is empty',
+                    message:
+                        'Scan your device audio files in Library to start '
+                        'listening.',
+                    action: FilledButton.icon(
+                      onPressed: () => onSelectTab(VynlTab.library),
+                      icon: const Icon(Icons.library_music_outlined),
+                      label: const Text('Browse Library'),
                     ),
                   ),
               ],

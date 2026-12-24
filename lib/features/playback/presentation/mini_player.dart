@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
@@ -28,13 +30,18 @@ class MiniPlayerBar extends ConsumerWidget {
 
     final (IconData actionIcon, String actionTooltip) = switch (state.status) {
       PlaybackStatus.playing => (Icons.pause_rounded, 'Pause playback'),
-      PlaybackStatus.paused => (Icons.play_arrow_rounded, 'Resume playback'),
+      PlaybackStatus.loading => (Icons.hourglass_top_rounded, 'Loading'),
+      PlaybackStatus.ready ||
+      PlaybackStatus.paused =>
+        (Icons.play_arrow_rounded, 'Resume playback'),
       PlaybackStatus.completed => (Icons.replay_rounded, 'Replay track'),
+      PlaybackStatus.error => (Icons.refresh_rounded, 'Retry playback'),
       PlaybackStatus.idle => (Icons.play_arrow_rounded, 'Play'),
     };
 
-    final progressColor =
-        state.isCompleted ? colors.inkSecondary : colors.accent;
+    final progressColor = state.hasError
+        ? colors.error
+        : (state.isCompleted ? colors.inkSecondary : colors.accent);
 
     return Semantics(
       container: true,
@@ -52,23 +59,28 @@ class MiniPlayerBar extends ConsumerWidget {
               SizedBox(
                 height: 2,
                 width: double.infinity,
-                child: ColoredBox(
-                  color: colors.surfaceMuted,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: AnimatedFractionallySizedBox(
-                      duration: disableAnimations
-                          ? Duration.zero
-                          : const Duration(milliseconds: 180),
-                      curve: Curves.easeOutCubic,
-                      widthFactor: state.progressFraction,
-                      child: ColoredBox(
-                        color: progressColor,
-                        child: const SizedBox.expand(),
+                child: state.isLoading
+                    ? LinearProgressIndicator(
+                        color: colors.accent,
+                        backgroundColor: colors.surfaceMuted,
+                      )
+                    : ColoredBox(
+                        color: colors.surfaceMuted,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: AnimatedFractionallySizedBox(
+                            duration: disableAnimations
+                                ? Duration.zero
+                                : const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
+                            widthFactor: state.progressFraction,
+                            child: ColoredBox(
+                              color: progressColor,
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
               ),
               InkWell(
                 onTap: () {
@@ -123,9 +135,11 @@ class MiniPlayerBar extends ConsumerWidget {
                                   '· ${state.statusLabel}',
                                   style: VynlTypography.tabular(
                                     textTheme.labelSmall?.copyWith(
-                                      color: state.isPlaying
-                                          ? colors.accent
-                                          : colors.inkSecondary,
+                                      color: state.hasError
+                                          ? colors.error
+                                          : (state.isPlaying
+                                              ? colors.accent
+                                              : colors.inkSecondary),
                                     ),
                                   ),
                                 ),
@@ -136,12 +150,18 @@ class MiniPlayerBar extends ConsumerWidget {
                       ),
                       IconButton(
                         tooltip: actionTooltip,
-                        onPressed: controller.togglePlayPause,
+                        onPressed: state.isLoading
+                            ? null
+                            : () {
+                                unawaited(controller.togglePlayPause());
+                              },
                         icon: Icon(actionIcon),
                       ),
                       IconButton(
                         tooltip: 'Clear current track',
-                        onPressed: controller.clearTrack,
+                        onPressed: () {
+                          unawaited(controller.clearTrack());
+                        },
                         icon: const Icon(Icons.close_rounded, size: 20),
                       ),
                     ],

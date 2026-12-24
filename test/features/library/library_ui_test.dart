@@ -11,8 +11,11 @@ import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/data/library_database.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/library/presentation/library_screen.dart';
+import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/presentation/mini_player.dart';
 import 'package:vynl/features/settings/presentation/settings_screen.dart';
+
+import '../../helpers/fake_audio_engine.dart';
 
 final class _InteractiveStubScanner implements LocalAudioScanner {
   _InteractiveStubScanner({
@@ -33,6 +36,9 @@ final class _InteractiveStubScanner implements LocalAudioScanner {
     permission = grantOnRequest;
     return permission;
   }
+
+  @override
+  Future<void> requestNotificationPermission() async {}
 
   @override
   Future<bool> openAppSettings() async {
@@ -90,6 +96,8 @@ void main() {
         allowList: StorageKeys.allowList,
       );
       final db = await LibraryDatabase.openInMemory();
+      final engine = FakeAudioEngine();
+      addTearDown(engine.dispose);
       addTearDown(db.close);
 
       final scanner = _InteractiveStubScanner(
@@ -134,6 +142,7 @@ void main() {
             localKeyValueStoreProvider.overrideWithValue(store),
             libraryDatabaseProvider.overrideWithValue(db),
             localAudioScannerProvider.overrideWithValue(scanner),
+            audioEngineProvider.overrideWithValue(engine),
           ],
           child: const VynlApp(),
         ),
@@ -151,7 +160,7 @@ void main() {
       expect(find.text('Horizon Drift'), findsOneWidget);
       expect(find.text('Studio Memo'), findsOneWidget);
 
-      // Tap track to load real metadata into persistent mini-player.
+      // Tap track to load and start real playback in mini-player.
       await tester.tap(find.text('Horizon Drift'));
       await tester.pumpAndSettle();
       expect(
@@ -164,7 +173,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(MiniPlayerBar),
-          matching: find.textContaining('Paused'),
+          matching: find.textContaining('Playing'),
         ),
         findsOneWidget,
       );
@@ -192,6 +201,10 @@ void main() {
       await tester.tap(find.text('Open Settings'));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.text('Privacy & Scope'), findsNothing);
+      expect(find.text('Package ID'), findsNothing);
+      expect(find.text('Stage'), findsNothing);
+      expect(find.textContaining('Phase '), findsNothing);
 
       await tester.ensureVisible(find.text('Excluded folders'));
       await tester.tap(find.text('Excluded folders'));
@@ -231,6 +244,8 @@ void main() {
       allowList: StorageKeys.allowList,
     );
     final db = await LibraryDatabase.openInMemory();
+    final engine = FakeAudioEngine();
+    addTearDown(engine.dispose);
     addTearDown(db.close);
 
     final scanner = _InteractiveStubScanner(
@@ -244,6 +259,7 @@ void main() {
           localKeyValueStoreProvider.overrideWithValue(store),
           libraryDatabaseProvider.overrideWithValue(db),
           localAudioScannerProvider.overrideWithValue(scanner),
+          audioEngineProvider.overrideWithValue(engine),
         ],
         child: const VynlApp(),
       ),

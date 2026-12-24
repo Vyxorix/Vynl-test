@@ -38,6 +38,10 @@ internal class LocalAudioBridge(
         when (call.method) {
             "checkPermission" -> result.success(evaluatePermissionStatus())
             "requestPermission" -> handleRequestPermission(result)
+            "requestNotificationPermission" -> {
+                requestNotificationPermissionIfNeeded()
+                result.success(true)
+            }
             "openAppSettings" -> result.success(openApplicationSettings())
             "scanMediaInventory" -> {
                 val minDurationMs = (call.argument<Number>("minDurationMs")?.toLong()) ?: 5000L
@@ -135,6 +139,29 @@ internal class LocalAudioBridge(
             ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
         pending.success(if (showRationale) STATUS_DENIED else STATUS_PERMANENTLY_DENIED)
         return true
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return
+        }
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        val granted =
+            ContextCompat.checkSelfPermission(activity, permission) ==
+                PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            return
+        }
+        val prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_ASKED_NOTIFICATIONS, false)) {
+            return
+        }
+        prefs.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply()
+        ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(permission),
+            REQUEST_CODE_NOTIFICATIONS,
+        )
     }
 
     private fun openApplicationSettings(): Boolean {
@@ -459,8 +486,10 @@ internal class LocalAudioBridge(
     companion object {
         const val CHANNEL_NAME = "com.vyxorix.vynl/local_audio"
         private const val REQUEST_CODE_AUDIO = 4201
+        private const val REQUEST_CODE_NOTIFICATIONS = 4202
         private const val PREFS_NAME = "vynl_native_permissions"
         private const val KEY_ASKED_PERMISSION = "asked_media_audio_permission"
+        private const val KEY_ASKED_NOTIFICATIONS = "asked_notification_permission"
         private const val ARTWORK_CACHE_DIR = "vynl_artwork"
         private const val MAX_ARTWORK_PX = 512
 

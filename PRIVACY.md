@@ -13,23 +13,24 @@ Vynl is built on a simple principle: **a music player should play your music wit
 
 ## 2. Network & External Service Policy
 
-- **Phase 2 status**: Vynl makes **zero runtime network requests** and declares no internet permission. All MediaStore scanning, tag extraction, artwork caching, and SQLite indexing run strictly on-device.
+- **Phase 3 status**: Vynl makes **zero runtime network requests** and declares no `INTERNET` permission in its manifest. All MediaStore scanning, tag extraction, artwork caching, SQLite indexing, queue persistence, and local audio playback run strictly on-device.
 - **Explicit user opt-in rule**: Any future external music source or metadata lookup must be disabled by default and triggered solely by explicit user configuration or action.
 - **Service disclosure**: Every external endpoint or service integrated into Vynl must be documented below before shipping:
 
 | Service / Endpoint | Purpose | Opt-in Required | Data Sent | Status |
 | --- | --- | --- | --- | --- |
-| *None* | No runtime network services integrated | N/A | None | Active (Phase 2) |
+| *None* | No runtime network services integrated | N/A | None | Active (Phase 3) |
 
 *(Note: GitHub Actions runs purely at build time on source code to compile and ephemerally sign experimental APKs; it has no runtime presence inside the application.)*
 
 ## 3. Android Permissions Transparency
 
 Vynl follows least-privilege Android permissions:
-- **Current permissions (Phase 2)**:
+- **Current permissions (Phase 3)**:
   - `READ_MEDIA_AUDIO` (Android 13 / API 33+) — read local audio library files and metadata on-device.
   - `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`, Android 12L and older) — read local audio library files on older Android releases.
-- **Future planned permissions (Phase 3)**: Media foreground service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`) and optional playback notification (`POST_NOTIFICATIONS`) solely for background audio controls.
+  - `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` — keep local audio playback alive in the background with system media controls.
+  - `POST_NOTIFICATIONS` (Android 13 / API 33+) — display media playback notification controls (requested lazily on playback; audio still plays if declined).
 
 ## 4. Verifying Privacy Compliance
 

@@ -132,7 +132,7 @@ final class DbTrackRecord {
 final class LibraryDatabase {
   LibraryDatabase._(this._dbPath, {this.singleInstance = true});
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String defaultFileName = 'vynl_library.db';
   static const String _keyLastScanMs = 'last_scan_ms';
 
@@ -143,7 +143,14 @@ final class LibraryDatabase {
   static Future<LibraryDatabase> openDefault() async {
     final dbDir = await getDatabasesPath();
     final fullPath = p.join(dbDir, defaultFileName);
-    final instance = LibraryDatabase._(fullPath);
+    return openAtPath(fullPath);
+  }
+
+  static Future<LibraryDatabase> openAtPath(
+    String path, {
+    bool singleInstance = true,
+  }) async {
+    final instance = LibraryDatabase._(path, singleInstance: singleInstance);
     await instance.database;
     return instance;
   }
@@ -172,9 +179,12 @@ final class LibraryDatabase {
       },
       onCreate: (db, version) async {
         await _createSchemaV1(db);
+        await _createQueueTableV2(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        // Future incremental migrations will preserve tracks and user state.
+        if (oldVersion < 2) {
+          await _createQueueTableV2(db);
+        }
       },
     );
     _database = opened;
@@ -235,6 +245,51 @@ final class LibraryDatabase {
     await db.execute(
       'CREATE INDEX idx_tracks_liked ON tracks(is_liked)',
     );
+  }
+
+  Future<void> _createQueueTableV2(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS queue_snapshots (
+        position_index INTEGER PRIMARY KEY,
+        track_json TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<List<String>> loadQueueSnapshot() async {
+    final db = await database;
+    final rows = await db.query(
+      'queue_snapshots',
+      columns: <String>['track_json'],
+      orderBy: 'position_index ASC',
+    );
+    return rows
+        .map((row) => row['track_json'] as String?)
+        .whereType<String>()
+        .toList(growable: false);
+  }
+
+  Future<void> saveQueueSnapshot(List<String> encodedTracks) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('queue_snapshots');
+      final batch = txn.batch();
+      for (var i = 0; i < encodedTracks.length; i++) {
+        batch.insert(
+          'queue_snapshots',
+          <String, Object?>{
+            'position_index': i,
+            'track_json': encodedTracks[i],
+          },
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  Future<void> clearQueueSnapshot() async {
+    final db = await database;
+    await db.delete('queue_snapshots');
   }
 
   Future<Map<String, DbTrackFingerprint>> fetchTrackFingerprints() async {

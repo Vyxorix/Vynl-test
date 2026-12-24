@@ -10,14 +10,13 @@ enum MediaPermissionStatus {
   permanentlyDenied,
 }
 
-/// Available library tabs in Phase 2+.
+/// Available library tabs in Vynl.
 enum LibrarySection {
   songs(label: 'Songs'),
   albums(label: 'Albums'),
   artists(label: 'Artists'),
   folders(label: 'Folders'),
-  liked(label: 'Liked'),
-  playlists(label: 'Playlists');
+  liked(label: 'Liked');
 
   const LibrarySection({required this.label});
 
@@ -147,6 +146,8 @@ class LibraryTrack {
       album: album,
       duration: duration,
       artworkPath: artworkPath,
+      contentUri: contentUri,
+      filePath: filePath,
       sourceLabel: 'Local',
     );
   }
@@ -397,6 +398,8 @@ abstract interface class LocalAudioScanner {
   Future<MediaPermissionStatus> checkPermission();
 
   Future<MediaPermissionStatus> requestPermission();
+
+  Future<void> requestNotificationPermission();
 
   Future<bool> openAppSettings();
 

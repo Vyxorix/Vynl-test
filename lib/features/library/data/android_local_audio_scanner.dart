@@ -22,6 +22,15 @@ final class AndroidLocalAudioScanner implements LocalAudioScanner {
   }
 
   @override
+  Future<void> requestNotificationPermission() async {
+    try {
+      await _channel.invokeMethod<bool>('requestNotificationPermission');
+    } on PlatformException {
+      // Non-fatal: notifications are optional for playback.
+    }
+  }
+
+  @override
   Future<bool> openAppSettings() async {
     final opened = await _channel.invokeMethod<bool>('openAppSettings');
     return opened ?? false;

@@ -66,19 +66,19 @@ Planned feature modules as later milestones are implemented:
 ## 4. Data Persistence Strategy
 
 - **Relational Local Library & Playback State**: **`sqflite` (SQLite)** (`BSD-2-Clause`, tested via `sqflite_common_ffi` in-memory SQLite; chosen for zero codegen overhead, AGP 9.3.1 compatibility, and Android built-in SQLite without native C++/NDK bloat).
-  - Active Phase 2 tables: `tracks`, `excluded_folders`, and `scan_state` with indexed lookups on `title`, `artist`, `album`, `album_key`, `folder_path`, and `is_liked`.
-  - Future Phase 3–4 tables (`playlists`, `playlist_entries`, `queue_snapshots`, `listening_history`, `source_configs`) will be added via non-destructive versioned `onUpgrade` migrations preserving user playlists and liked tracks.
+  - Active tables (`schemaVersion = 2`): `tracks`, `excluded_folders`, `scan_state`, and `queue_snapshots` (added via lossless v1 → v2 `onUpgrade` migration) with indexed lookups on `title`, `artist`, `album`, `album_key`, `folder_path`, and `is_liked`.
+  - Future Phase 4 tables (`playlists`, `playlist_entries`, `listening_history`, `source_configs`) will be added via non-destructive versioned `onUpgrade` migrations preserving user playlists and liked tracks.
 - **Lightweight User Preferences & Mini-Player Snapshot**: **`shared_preferences` (`SharedPreferencesWithCache`)** (active in Phase 1).
   - Stores non-sensitive appearance preferences (`system` / `light` / `dark` / `amoled` plus `useAmoledForSystemDark`) and the last loaded track/mini-player session metadata (`PlaybackPersistenceRepository`, always restoring `playing` state as `paused` on restart so audio never auto-resumes).
 - **Sensitive Credentials (if an optional user-enabled source needs auth later)**: Android Keystore-backed encrypted storage (`flutter_secure_storage`), never plaintext preferences.
 
 ## 5. Audio Engine Integration Strategy
 
-- **Planned Audio Stack (Milestone 3)**: **`just_audio` + `audio_service` + `audio_session`**.
-  - Wrapped behind a Vynl-owned domain interface (`AudioEngine` / `PlaybackController`) so UI and queue logic do not leak third-party plugin types everywhere.
-  - **`audio_service`**: Provides Android `MediaBrowserService` / `MediaSession`, lock-screen & notification transport controls, Bluetooth headset media key events, and foreground service lifecycle management.
-  - **`audio_session`**: Handles Android audio focus (pausing on phone calls, ducking navigation prompts, pausing on `ACTION_AUDIO_BECOMING_NOISY` when headphones unplug).
-  - **Gapless & Queue Discipline**: Queue state lives in Vynl's domain/application layer and synchronizes deterministically with `just_audio` `ConcatenatingAudioSource` (or playlist source APIs).
+- **Active Audio Stack (Phase 3)**: **`just_audio ^0.10.6`** (`Apache-2.0`) + **`audio_service ^0.18.19`** (`MIT`) + **`audio_session ^0.2.4`** (`MIT`).
+  - Wrapped behind Vynl's domain interface (`AudioEngine` / `PlaybackController` / `PlaybackQueueMath`) so UI and queue logic remain independent of third-party plugin types.
+  - **`VynlAudioHandler` (`BaseAudioHandler` with `QueueHandler`, `SeekHandler`)**: Bridges `just_audio` (`AudioPlayer(handleInterruptions: false)` using `setAudioSources`) with Android `MediaBrowserService` / `MediaSession`, lock-screen & notification transport controls (`androidNotificationOngoing: true`, `androidStopForegroundOnPause: true`), Bluetooth headset buttons, and cached embedded album art (`artUri`).
+  - **`audio_session`**: Configured for `.music()`; pauses immediately on `becomingNoisyEventStream` (headphone/Bluetooth disconnect), ducks volume during transient ducking interruptions, pauses on calls and resumes only if Vynl was actively playing, and never auto-resumes after permanent focus loss.
+  - **Queue & Persistence**: Queue order and current track state live in `PlaybackController` + SQLite `queue_snapshots` (scalars in `SharedPreferences`); cold restarts always restore as `paused` and lazily reload the queue on play. Reaching the end of the queue with repeat off stops cleanly—never synthesizing recommendations or radio.
 
 ## 6. Source-Provider Abstraction
 
@@ -111,9 +111,10 @@ MusicSourceProvider
 - **Application ID**: `com.vyxorix.vynl`
 - **Build System**: Gradle Kotlin DSL (`android/settings.gradle.kts`, `android/build.gradle.kts`, `android/app/build.gradle.kts`) targeting Java 17 and `minSdk >= 24`.
 - **Release Optimization**: R8 code shrinking (`isMinifyEnabled = true`) and resource shrinking (`isShrinkResources = true`) enabled on `release` builds with explicit keep rules in `android/app/proguard-rules.pro`.
-- **Permissions Boundary**:
-  - Phase 2 declares strictly scoped local audio read permissions: `READ_MEDIA_AUDIO` (API 33+) and `READ_EXTERNAL_STORAGE` (`android:maxSdkVersion="32"`), handled natively in `LocalAudioBridge.kt` without `INTERNET` permission.
-  - Future audio playback milestones (Phase 3) will add `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and optional `POST_NOTIFICATIONS`.
+- **Permissions & Service Boundary**:
+  - Local audio read permissions: `READ_MEDIA_AUDIO` (API 33+) and `READ_EXTERNAL_STORAGE` (`android:maxSdkVersion="32"`), handled natively in `LocalAudioBridge.kt`.
+  - Background playback permissions & components (Phase 3): `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS` (requested lazily once on API 33+ when playback starts; non-blocking if denied), plus `com.ryanheise.audioservice.AudioService` (`foregroundServiceType="mediaPlayback"`), `MediaButtonReceiver`, monochrome notification icon `drawable/ic_stat_vynl`, and `MainActivity : AudioServiceActivity()`. No `INTERNET` permission is declared in Vynl's manifest.
+  - R8 keep rules in `android/app/proguard-rules.pro` preserve `com.ryanheise.audioservice.**`, `com.ryanheise.just_audio.**`, and `androidx.media3.**` under release minification.
 - **Signing Boundary**:
   - Experimental mode generates an ephemeral keystore inside CI runner temp storage on every build and destroys it immediately afterward.
   - Production migration will switch to a persistent release keystore injected via protected CI secrets without altering application source architecture.

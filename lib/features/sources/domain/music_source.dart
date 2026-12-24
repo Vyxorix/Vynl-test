@@ -53,6 +53,7 @@ class MusicSourceTrack {
   final String? artworkPath;
   final String? contentUri;
   final String? filePath;
+  final String? streamUri;
 
   TrackSummary toTrackSummary() {
     return TrackSummary(
@@ -62,6 +63,9 @@ class MusicSourceTrack {
       album: album,
       duration: duration,
       artworkPath: artworkPath,
+      contentUri: contentUri,
+      filePath: filePath,
+      streamUri: streamUri,
       sourceLabel: sourceLabel,
     );
   }

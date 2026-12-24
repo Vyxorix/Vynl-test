@@ -20,6 +20,9 @@ final class _FakeLocalAudioScanner implements LocalAudioScanner {
   Future<MediaPermissionStatus> requestPermission() async => permission;
 
   @override
+  Future<void> requestNotificationPermission() async {}
+
+  @override
   Future<bool> openAppSettings() async => true;
 
   @override
@@ -297,5 +300,84 @@ void main() {
     final source = LocalMusicSourceProvider(repository);
     final matches = await source.search('Zeta');
     expect(matches.single.title, 'Zeta');
+  });
+
+  test('upgrades schema v1 database to v2 preserving tracks and queue state',
+      () async {
+    const dbPath = 'vynl_migration_test.db';
+    await databaseFactory.deleteDatabase(dbPath);
+    final legacy = await openDatabase(
+      dbPath,
+      version: 1,
+      onCreate: (rawDb, version) async {
+        await rawDb.execute('''
+          CREATE TABLE tracks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_key TEXT NOT NULL UNIQUE,
+            media_store_id INTEGER,
+            content_uri TEXT NOT NULL,
+            file_path TEXT NOT NULL UNIQUE,
+            folder_path TEXT NOT NULL,
+            title TEXT NOT NULL,
+            artist TEXT NOT NULL,
+            album TEXT NOT NULL,
+            album_key TEXT NOT NULL,
+            duration_ms INTEGER NOT NULL,
+            track_number INTEGER,
+            genre TEXT,
+            artwork_path TEXT,
+            date_added_ms INTEGER NOT NULL,
+            date_modified_ms INTEGER NOT NULL,
+            file_size_bytes INTEGER NOT NULL,
+            is_liked INTEGER NOT NULL DEFAULT 0,
+            last_scanned_ms INTEGER NOT NULL
+          )
+        ''');
+        await rawDb.execute('''
+          CREATE TABLE excluded_folders (
+            folder_path TEXT PRIMARY KEY,
+            added_at_ms INTEGER NOT NULL
+          )
+        ''');
+        await rawDb.execute('''
+          CREATE TABLE scan_state (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+          )
+        ''');
+        await rawDb.insert('tracks', <String, Object?>{
+          'source_key': 'legacy-1',
+          'media_store_id': 99,
+          'content_uri': 'content://media/external/audio/media/99',
+          'file_path': '/music/legacy.flac',
+          'folder_path': '/music',
+          'title': 'Legacy Song',
+          'artist': 'Artist',
+          'album': 'Album',
+          'album_key': 'album::artist',
+          'duration_ms': 180000,
+          'date_added_ms': 1000,
+          'date_modified_ms': 1000,
+          'file_size_bytes': 10000,
+          'is_liked': 1,
+          'last_scanned_ms': 1000,
+        });
+      },
+    );
+    await legacy.close();
+
+    final upgraded = await LibraryDatabase.openAtPath(dbPath);
+    addTearDown(() async {
+      await upgraded.close();
+      await databaseFactory.deleteDatabase(dbPath);
+    });
+
+    final repo = LocalLibraryRepository(upgraded);
+    final tracks = await repo.queryTracks(const LibraryQueryFilter());
+    expect(tracks.single.title, 'Legacy Song');
+    expect(tracks.single.isLiked, isTrue);
+
+    await upgraded.saveQueueSnapshot(<String>['{"id":"legacy-1"}']);
+    expect(await upgraded.loadQueueSnapshot(), <String>['{"id":"legacy-1"}']);
   });
 }

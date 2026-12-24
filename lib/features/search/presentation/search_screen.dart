@@ -119,7 +119,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     unawaited(_onQueryChanged(value));
                   },
                   decoration: InputDecoration(
-                    hintText: 'Search local library or enabled sources',
+                    hintText: 'Search songs, artists, albums',
                     prefixIcon: Icon(
                       Icons.search_rounded,
                       color: colors.inkSecondary,
@@ -133,38 +133,38 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         : null,
                   ),
                 ),
-                const SizedBox(height: VynlSpacing.sm),
-                Wrap(
-                  spacing: VynlSpacing.xs,
-                  children: <Widget>[
-                    for (final source in sources)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: VynlSpacing.sm,
-                          vertical: VynlSpacing.xxs,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceMuted,
-                          borderRadius: BorderRadius.circular(
-                            VynlSpacing.artworkRadius,
+                if (sources.length > 1) ...<Widget>[
+                  const SizedBox(height: VynlSpacing.sm),
+                  Wrap(
+                    spacing: VynlSpacing.xs,
+                    children: <Widget>[
+                      for (final source in sources)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: VynlSpacing.sm,
+                            vertical: VynlSpacing.xxs,
                           ),
-                          border: Border.all(color: colors.border),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceMuted,
+                            borderRadius: BorderRadius.circular(
+                              VynlSpacing.artworkRadius,
+                            ),
+                            border: Border.all(color: colors.border),
+                          ),
+                          child: Text(
+                            source.descriptor.displayName,
+                            style: textTheme.labelSmall,
+                          ),
                         ),
-                        child: Text(
-                          'Scope: ${source.descriptor.displayName}',
-                          style: textTheme.labelSmall,
-                        ),
-                      ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: VynlSpacing.lg),
                 if (trimmed.isEmpty)
                   const VynlEmptyState(
                     icon: Icons.manage_search_rounded,
                     title: 'Search your music',
-                    message:
-                        'Search queries only your locally indexed music and '
-                        'sources you explicitly enable.',
+                    message: 'Find songs, artists, and albums in your library.',
                   )
                 else if (_isSearching)
                   const Center(child: CircularProgressIndicator())
@@ -198,19 +198,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           if (i > 0) const Divider(),
                           InkWell(
                             onTap: () {
-                              ref
-                                  .read(playbackControllerProvider.notifier)
-                                  .loadTrack(
-                                    _results[i].toTrackSummary(),
-                                    autoPlay: false,
-                                  );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Loaded "${_results[i].title}"',
-                                  ),
-                                  duration: const Duration(seconds: 2),
-                                ),
+                              unawaited(
+                                ref
+                                    .read(playbackControllerProvider.notifier)
+                                    .playQueue(
+                                      _results
+                                          .map((t) => t.toTrackSummary())
+                                          .toList(growable: false),
+                                      initialIndex: i,
+                                    ),
                               );
                             },
                             child: Padding(

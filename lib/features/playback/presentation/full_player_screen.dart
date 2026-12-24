@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
@@ -9,7 +11,7 @@ import 'package:vynl/core/widgets/vynl_surface_panel.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 
-/// Full-screen Now Playing view supporting all four playback states.
+/// Full-screen Now Playing view wired directly to the live audio engine.
 class FullPlayerScreen extends ConsumerWidget {
   const FullPlayerScreen({super.key});
 
@@ -32,7 +34,9 @@ class FullPlayerScreen extends ConsumerWidget {
         title: Text(
           state.isIdle ? 'Now Playing' : state.statusLabel,
           style: textTheme.labelMedium?.copyWith(
-            color: state.isPlaying ? colors.accent : colors.inkSecondary,
+            color: state.hasError
+                ? colors.error
+                : (state.isPlaying ? colors.accent : colors.inkSecondary),
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -41,7 +45,7 @@ class FullPlayerScreen extends ConsumerWidget {
             IconButton(
               tooltip: 'Clear current track',
               onPressed: () {
-                controller.clearTrack();
+                unawaited(controller.clearTrack());
                 Navigator.of(context).maybePop();
               },
               icon: const Icon(Icons.close_rounded),
@@ -61,8 +65,8 @@ class FullPlayerScreen extends ConsumerWidget {
                       icon: Icons.album_outlined,
                       title: 'Nothing playing',
                       message:
-                          'No track is currently loaded. Select music once '
-                          'your local library or enabled sources are indexed.',
+                          'Choose a song from your library or search to start '
+                          'listening.',
                     ),
                   )
                 : _ActivePlayerBody(state: state, track: track),
@@ -148,7 +152,6 @@ class _ArtworkFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.vynlColors;
-    final textTheme = Theme.of(context).textTheme;
     final hasArtwork =
         track.artworkPath != null && track.artworkPath!.isNotEmpty;
 
@@ -161,8 +164,8 @@ class _ArtworkFrame extends StatelessWidget {
             hasArtwork ? EdgeInsets.zero : const EdgeInsets.all(VynlSpacing.lg),
         child: hasArtwork
             ? Semantics(
-                label:
-                    'Track artwork for ${track.album.isNotEmpty ? track.album : track.title}',
+                label: 'Track artwork for '
+                    '${track.album.isNotEmpty ? track.album : track.title}',
                 child: LayoutBuilder(
                   builder: (context, constraints) => VynlArtwork(
                     artworkPath: track.artworkPath,
@@ -173,30 +176,18 @@ class _ArtworkFrame extends StatelessWidget {
                   ),
                 ),
               )
-            : Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  const VynlArtwork(
-                    size: 108,
-                    useEmblemFallback: true,
-                  ),
-                  const SizedBox(height: VynlSpacing.md),
-                  Text(
-                    track.sourceLabel.toUpperCase(),
-                    style: textTheme.labelSmall?.copyWith(
-                      color:
-                          state.isPlaying ? colors.accent : colors.inkSecondary,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                ],
+            : const Center(
+                child: VynlArtwork(
+                  size: 112,
+                  useEmblemFallback: true,
+                ),
               ),
       ),
     );
   }
 }
 
-class _ControlsColumn extends ConsumerWidget {
+class _ControlsColumn extends ConsumerStatefulWidget {
   const _ControlsColumn({
     required this.state,
     required this.track,
@@ -206,21 +197,36 @@ class _ControlsColumn extends ConsumerWidget {
   final TrackSummary track;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ControlsColumn> createState() => _ControlsColumnState();
+}
+
+class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
+  double? _scrubMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final track = widget.track;
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
     final controller = ref.read(playbackControllerProvider.notifier);
 
     final totalMs = track.duration.inMilliseconds;
     final sliderMax = totalMs > 0 ? totalMs.toDouble() : 1.0;
-    final sliderValue = totalMs > 0
-        ? state.position.inMilliseconds.clamp(0, totalMs).toDouble()
+    final displayMs = totalMs > 0
+        ? (_scrubMs ?? state.position.inMilliseconds.toDouble())
+            .clamp(0.0, sliderMax)
         : 0.0;
+    final displayPosition = Duration(milliseconds: displayMs.round());
 
     final (IconData playIcon, String playLabel) = switch (state.status) {
       PlaybackStatus.playing => (Icons.pause_rounded, 'Pause playback'),
-      PlaybackStatus.paused => (Icons.play_arrow_rounded, 'Resume playback'),
+      PlaybackStatus.loading => (Icons.hourglass_top_rounded, 'Loading'),
+      PlaybackStatus.ready ||
+      PlaybackStatus.paused =>
+        (Icons.play_arrow_rounded, 'Resume playback'),
       PlaybackStatus.completed => (Icons.replay_rounded, 'Replay track'),
+      PlaybackStatus.error => (Icons.refresh_rounded, 'Retry playback'),
       PlaybackStatus.idle => (Icons.play_arrow_rounded, 'Play'),
     };
 
@@ -234,64 +240,64 @@ class _ControlsColumn extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    track.title,
-                    style: textTheme.headlineSmall,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: VynlSpacing.xxs),
-                  Text(
-                    track.album.isNotEmpty
-                        ? '${track.artist} · ${track.album}'
-                        : track.artist,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colors.inkSecondary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: VynlSpacing.sm),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: VynlSpacing.xs,
-                vertical: VynlSpacing.xxs,
-              ),
-              decoration: BoxDecoration(
-                color: colors.surfaceMuted,
-                borderRadius: BorderRadius.circular(VynlSpacing.artworkRadius),
-                border: Border.all(color: colors.border),
-              ),
-              child: Text(
-                state.statusLabel,
-                style: textTheme.labelSmall?.copyWith(
-                  color: state.isPlaying ? colors.accent : colors.inkPrimary,
-                ),
-              ),
-            ),
-          ],
+        Text(
+          track.title,
+          style: textTheme.headlineSmall,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
         ),
+        const SizedBox(height: VynlSpacing.xxs),
+        Text(
+          track.album.isNotEmpty
+              ? '${track.artist} · ${track.album}'
+              : track.artist,
+          style: textTheme.bodyMedium?.copyWith(color: colors.inkSecondary),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        if (state.hasError && state.errorMessage != null) ...<Widget>[
+          const SizedBox(height: VynlSpacing.md),
+          VynlSurfacePanel(
+            child: Row(
+              children: <Widget>[
+                Icon(Icons.error_outline_rounded, color: colors.error),
+                const SizedBox(width: VynlSpacing.sm),
+                Expanded(
+                  child: Text(
+                    state.errorMessage!,
+                    style: textTheme.bodySmall?.copyWith(color: colors.error),
+                  ),
+                ),
+                if (state.hasNext)
+                  TextButton(
+                    onPressed: () {
+                      unawaited(controller.skipToNext());
+                    },
+                    child: const Text('Skip'),
+                  ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: VynlSpacing.lg),
         Semantics(
-          label: 'Playback position, ${formatPlaybackDuration(state.position)} '
+          label: 'Playback position, ${formatPlaybackDuration(displayPosition)} '
               'of ${formatPlaybackDuration(track.duration)}',
           child: Slider(
-            value: sliderValue,
+            value: displayMs,
             min: 0,
             max: sliderMax,
             onChanged: totalMs > 0
                 ? (value) {
-                    controller.seekTo(Duration(milliseconds: value.round()));
+                    setState(() => _scrubMs = value);
+                  }
+                : null,
+            onChangeEnd: totalMs > 0
+                ? (value) {
+                    setState(() => _scrubMs = null);
+                    unawaited(
+                      controller.seekTo(Duration(milliseconds: value.round())),
+                    );
                   }
                 : null,
           ),
@@ -300,7 +306,7 @@ class _ControlsColumn extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
             Text(
-              formatPlaybackDuration(state.position),
+              formatPlaybackDuration(displayPosition),
               style: VynlTypography.tabular(textTheme.labelSmall),
             ),
             Text(
@@ -317,7 +323,9 @@ class _ControlsColumn extends ConsumerWidget {
               selected: state.isShuffleEnabled,
               child: IconButton(
                 tooltip: state.isShuffleEnabled ? 'Shuffle on' : 'Shuffle off',
-                onPressed: controller.toggleShuffle,
+                onPressed: () {
+                  unawaited(controller.toggleShuffle());
+                },
                 icon: Icon(
                   Icons.shuffle_rounded,
                   color: state.isShuffleEnabled
@@ -326,10 +334,14 @@ class _ControlsColumn extends ConsumerWidget {
                 ),
               ),
             ),
-            const IconButton(
-              tooltip: 'Previous track (requires active queue)',
-              onPressed: null,
-              icon: Icon(Icons.skip_previous_rounded, size: 30),
+            IconButton(
+              tooltip: 'Previous track',
+              onPressed: state.hasPrevious
+                  ? () {
+                      unawaited(controller.skipToPrevious());
+                    }
+                  : null,
+              icon: const Icon(Icons.skip_previous_rounded, size: 30),
             ),
             SizedBox(
               width: 60,
@@ -337,7 +349,11 @@ class _ControlsColumn extends ConsumerWidget {
               child: Tooltip(
                 message: playLabel,
                 child: FilledButton(
-                  onPressed: controller.togglePlayPause,
+                  onPressed: state.isLoading
+                      ? null
+                      : () {
+                          unawaited(controller.togglePlayPause());
+                        },
                   style: FilledButton.styleFrom(
                     padding: EdgeInsets.zero,
                     shape: RoundedRectangleBorder(
@@ -346,20 +362,35 @@ class _ControlsColumn extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  child: Icon(playIcon, size: 32, semanticLabel: playLabel),
+                  child: state.isLoading
+                      ? SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: colors.onAccent,
+                          ),
+                        )
+                      : Icon(playIcon, size: 32, semanticLabel: playLabel),
                 ),
               ),
             ),
-            const IconButton(
-              tooltip: 'Next track (requires active queue)',
-              onPressed: null,
-              icon: Icon(Icons.skip_next_rounded, size: 30),
+            IconButton(
+              tooltip: 'Next track',
+              onPressed: state.hasNext
+                  ? () {
+                      unawaited(controller.skipToNext());
+                    }
+                  : null,
+              icon: const Icon(Icons.skip_next_rounded, size: 30),
             ),
             Semantics(
               selected: state.repeatMode != PlaybackRepeatMode.off,
               child: IconButton(
                 tooltip: repeatLabel,
-                onPressed: controller.cycleRepeatMode,
+                onPressed: () {
+                  unawaited(controller.cycleRepeatMode());
+                },
                 icon: Icon(
                   repeatIcon,
                   color: state.repeatMode != PlaybackRepeatMode.off
@@ -370,7 +401,77 @@ class _ControlsColumn extends ConsumerWidget {
             ),
           ],
         ),
+        const SizedBox(height: VynlSpacing.lg),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            OutlinedButton.icon(
+              onPressed: () => _showSpeedSheet(context, state.speed),
+              icon: const Icon(Icons.speed_rounded, size: 18),
+              label: Text(
+                formatPlaybackSpeed(state.speed),
+                style: VynlTypography.tabular(textTheme.labelMedium),
+              ),
+            ),
+          ],
+        ),
       ],
     );
+  }
+
+  Future<void> _showSpeedSheet(
+    BuildContext context,
+    double currentSpeed,
+  ) async {
+    final controller = ref.read(playbackControllerProvider.notifier);
+    final selected = await showModalBottomSheet<double>(
+      context: context,
+      useSafeArea: true,
+      builder: (sheetContext) {
+        final colors = sheetContext.vynlColors;
+        final textTheme = Theme.of(sheetContext).textTheme;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(
+            VynlSpacing.md,
+            VynlSpacing.md,
+            VynlSpacing.md,
+            VynlSpacing.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text('Playback speed', style: textTheme.titleMedium),
+              const SizedBox(height: VynlSpacing.sm),
+              Wrap(
+                spacing: VynlSpacing.xs,
+                runSpacing: VynlSpacing.xs,
+                children: kPlaybackSpeedPresets.map((preset) {
+                  final isSelected = (preset - currentSpeed).abs() < 0.01;
+                  return ChoiceChip(
+                    label: Text(
+                      formatPlaybackSpeed(preset),
+                      style: VynlTypography.tabular(
+                        textTheme.labelMedium?.copyWith(
+                          color: isSelected
+                              ? colors.onAccent
+                              : colors.inkPrimary,
+                        ),
+                      ),
+                    ),
+                    selected: isSelected,
+                    selectedColor: colors.accent,
+                    onSelected: (_) => Navigator.of(sheetContext).pop(preset),
+                  );
+                }).toList(growable: false),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (selected != null) {
+      await controller.setSpeed(selected);
+    }
   }
 }
