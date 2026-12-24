@@ -184,7 +184,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('1 album · 1 track'), findsOneWidget);
+      expect(find.text('1 album · 1 track'), findsNWidgets(2));
 
       // Exclude /storage/Recordings via ExcludedFoldersScreen from Settings.
       await tester.tap(find.byTooltip('Profile & Settings').hitTestable());
