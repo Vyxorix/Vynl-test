@@ -145,7 +145,7 @@ internal class AudioEffectsBridge(
             try {
                 val config =
                     DynamicsProcessing.Config.Builder(
-                        DynamicsProcessing.VARIANT_FAVORITE_FREQUENCY_RESOLUTION,
+                        DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                         2,
                         false,
                         0,
