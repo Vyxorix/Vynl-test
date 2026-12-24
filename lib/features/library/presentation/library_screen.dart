@@ -15,7 +15,6 @@ import 'package:vynl/features/library/presentation/artist_detail_screen.dart';
 import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
 import 'package:vynl/features/library/presentation/library_track_tile.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
-import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/settings/presentation/profile_summary_sheet.dart';
 
 /// Central personal music library supporting songs, albums, artists, and folders.
