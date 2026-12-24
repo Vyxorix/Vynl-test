@@ -418,9 +418,9 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
                                       ),
                                       onTap: isSameAsPlayer
                                           ? () {
-                                              final rawMs =
-                                                  line.timestamp.inMilliseconds -
-                                                      doc.offsetMs;
+                                              final rawMs = line.timestamp
+                                                      .inMilliseconds -
+                                                  doc.offsetMs;
                                               final target = Duration(
                                                 milliseconds:
                                                     rawMs < 0 ? 0 : rawMs,

@@ -83,12 +83,10 @@ class LyricsDocument {
     return LyricsDocument(
       trackSourceKey: trackSourceKey,
       sourceName: sourceName ?? this.sourceName,
-      sourceId: identical(sourceId, _unset)
-          ? this.sourceId
-          : sourceId as String?,
-      syncedLrc: identical(syncedLrc, _unset)
-          ? this.syncedLrc
-          : syncedLrc as String?,
+      sourceId:
+          identical(sourceId, _unset) ? this.sourceId : sourceId as String?,
+      syncedLrc:
+          identical(syncedLrc, _unset) ? this.syncedLrc : syncedLrc as String?,
       plainLyrics: identical(plainLyrics, _unset)
           ? this.plainLyrics
           : plainLyrics as String?,

@@ -197,7 +197,8 @@ class LyricsController extends Notifier<LyricsState> {
           plainLyrics: best.plainLyrics,
           isInstrumental: best.isInstrumental,
           isUserEdited: false,
-          offsetMs: cached?.offsetMs ?? LrcParser.extractOffsetMs(
+          offsetMs: cached?.offsetMs ??
+              LrcParser.extractOffsetMs(
                 best.syncedLrc ?? '',
               ) ??
               0,

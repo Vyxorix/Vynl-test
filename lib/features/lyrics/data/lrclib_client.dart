@@ -19,8 +19,7 @@ final class LrclibClient implements LyricsLookupService {
   }) : _httpClientFactory = httpClientFactory ?? HttpClient.new;
 
   static const String sourceDisplayName = 'LRCLIB';
-  static const String clientUserAgent =
-      '${AppInfo.appName}/${AppInfo.version} '
+  static const String clientUserAgent = '${AppInfo.appName}/${AppInfo.version} '
       '(https://github.com/Vyxorix/Vynl-test)';
 
   final String baseUrl;

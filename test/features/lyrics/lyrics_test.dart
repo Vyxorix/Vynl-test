@@ -244,7 +244,8 @@ void main() {
     });
 
     final notifier = container.read(lyricsControllerProvider.notifier);
-    await container.read(downloadsControllerProvider.notifier)
+    await container
+        .read(downloadsControllerProvider.notifier)
         .refreshEnvironment();
 
     // Opt-in OFF by default: lookup returns disabled with zero HTTP calls.
@@ -470,10 +471,10 @@ void main() {
       scanTimeMs: 1000,
     );
     await container.read(localLibraryRepositoryProvider).updateTrackMetadata(
-          sourceKey: 'track-lrc-1',
-          title: 'User Title',
-          editedFields: const <String>{'title'},
-        );
+      sourceKey: 'track-lrc-1',
+      title: 'User Title',
+      editedFields: const <String>{'title'},
+    );
     await container
         .read(libraryControllerProvider.notifier)
         .refreshFromDatabase();

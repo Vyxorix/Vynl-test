@@ -182,12 +182,10 @@ class _MetadataEditorSheetState extends ConsumerState<_MetadataEditorSheet> {
     setState(() => _isSaving = true);
     await ref.read(localLibraryRepositoryProvider).updateTrackMetadata(
           sourceKey: widget.track.id,
-          title:
-              _approvedFields.contains('title') ? candidate.trackName : null,
+          title: _approvedFields.contains('title') ? candidate.trackName : null,
           artist:
               _approvedFields.contains('artist') ? candidate.artistName : null,
-          album:
-              _approvedFields.contains('album') ? candidate.albumName : null,
+          album: _approvedFields.contains('album') ? candidate.albumName : null,
           editedFields: _approvedFields,
         );
     await ref.read(libraryControllerProvider.notifier).refreshFromDatabase();
