@@ -123,13 +123,13 @@ void main() {
     expect(profile.resampleForBandCount(5).length, 5);
     expect(profile.resampleForBandCount(1).single, 2.0);
 
-    final config = AudioEffectsConfig(
+    const config = AudioEffectsConfig(
       globalProfile: profile,
       perDeviceEnabled: true,
-      profilesByDevice: const <String, AudioEffectsProfile>{
+      profilesByDevice: <String, AudioEffectsProfile>{
         'bluetooth': profile,
       },
-      customPresets: const <EqualizerPreset>[
+      customPresets: <EqualizerPreset>[
         EqualizerPreset(
           id: 'custom_1',
           name: 'Studio',
