@@ -302,7 +302,11 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.scrollUntilVisible(find.text('Virtualizer'), 200);
+    await tester.scrollUntilVisible(
+      find.text('Virtualizer'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Not supported'), findsNWidgets(2));
   });
 }
