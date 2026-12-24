@@ -38,7 +38,7 @@ Use this skill during Phase 2+ when designing or modifying SQLite tables, querie
 
 ## Testing and Verification Requirements
 
-- Write unit tests using in-memory SQLite (`sqflite_common_ffi` + `LibraryDatabase.openInMemory()`) covering CRUD operations, duplicate prevention, incremental diffing, excluded folders, sorting/filtering, and liked-state preservation.
+- Write unit and widget tests using in-memory SQLite (`sqflite_common_ffi` + `databaseFactoryFfiNoIsolate` in `testWidgets` + `LibraryDatabase.openInMemory()`) covering CRUD operations, duplicate prevention, incremental diffing, excluded folders, sorting/filtering, and liked-state preservation.
 - Write migration tests verifying upgrades from prior schema versions preserve user data.
 
 ## Project-Specific Constraints

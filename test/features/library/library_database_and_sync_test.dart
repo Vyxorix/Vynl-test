@@ -77,7 +77,7 @@ RawAudioInventoryItem _rawItem({
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    databaseFactory = databaseFactoryFfiNoIsolate;
   });
 
   late LibraryDatabase db;

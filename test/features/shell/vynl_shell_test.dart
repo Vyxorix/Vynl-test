@@ -45,7 +45,7 @@ final class _EmptyStubScanner implements LocalAudioScanner {
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    databaseFactory = databaseFactoryFfiNoIsolate;
   });
 
   setUp(() {

@@ -69,7 +69,7 @@ final class _InteractiveStubScanner implements LocalAudioScanner {
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    databaseFactory = databaseFactoryFfiNoIsolate;
   });
 
   setUp(() {
@@ -185,6 +185,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Excluded folders'));
       await tester.tap(find.text('Excluded folders'));
       await tester.pumpAndSettle();
       expect(find.text('Recordings'), findsOneWidget);

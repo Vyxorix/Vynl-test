@@ -55,7 +55,7 @@ final class _IdleStubScanner implements LocalAudioScanner {
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    databaseFactory = databaseFactoryFfiNoIsolate;
   });
 
   setUp(() {
