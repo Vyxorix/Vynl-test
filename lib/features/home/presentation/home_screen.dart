@@ -105,16 +105,13 @@ class HomeScreen extends ConsumerWidget {
                       padding: EdgeInsets.zero,
                       child: Column(
                         children: <Widget>[
-                          for (
-                            var i = 0;
-                            i < library.recentTracks.length;
-                            i++
-                          ) ...<Widget>[
+                          for (var i = 0;
+                              i < library.recentTracks.length;
+                              i++) ...<Widget>[
                             if (i > 0) const Divider(),
                             LibraryTrackTile(
                               track: library.recentTracks[i],
-                              isSelected:
-                                  library.recentTracks[i].sourceKey ==
+                              isSelected: library.recentTracks[i].sourceKey ==
                                   restoredTrack?.id,
                               onTap: () {
                                 ref
@@ -141,8 +138,7 @@ class HomeScreen extends ConsumerWidget {
                   VynlEmptyState(
                     icon: Icons.album_outlined,
                     title: 'No local music indexed yet',
-                    message:
-                        'Scan your local audio files in Library to view '
+                    message: 'Scan your local audio files in Library to view '
                         'recently added music, liked songs, albums, and artists.',
                     action: Wrap(
                       spacing: VynlSpacing.sm,
@@ -191,14 +187,24 @@ class _LibrarySummaryGrid extends StatelessWidget {
         Icons.music_note_rounded,
         LibrarySection.songs,
       ),
-      ('Albums', library.albums.length, Icons.album_outlined, LibrarySection.albums),
+      (
+        'Albums',
+        library.albums.length,
+        Icons.album_outlined,
+        LibrarySection.albums
+      ),
       (
         'Artists',
         library.artists.length,
         Icons.person_outline_rounded,
         LibrarySection.artists,
       ),
-      ('Liked', library.likedCount, Icons.favorite_border_rounded, LibrarySection.liked),
+      (
+        'Liked',
+        library.likedCount,
+        Icons.favorite_border_rounded,
+        LibrarySection.liked
+      ),
     ];
 
     return GridView.count(
@@ -317,15 +323,15 @@ class _ContinueListeningPanel extends ConsumerWidget {
                 tooltip: playback.isPlaying
                     ? 'Pause playback'
                     : (playback.isCompleted
-                          ? 'Replay track'
-                          : 'Resume playback'),
+                        ? 'Replay track'
+                        : 'Resume playback'),
                 onPressed: controller.togglePlayPause,
                 icon: Icon(
                   playback.isPlaying
                       ? Icons.pause_rounded
                       : (playback.isCompleted
-                            ? Icons.replay_rounded
-                            : Icons.play_arrow_rounded),
+                          ? Icons.replay_rounded
+                          : Icons.play_arrow_rounded),
                 ),
               ),
             ],

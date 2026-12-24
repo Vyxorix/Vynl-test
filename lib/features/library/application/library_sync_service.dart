@@ -14,9 +14,9 @@ final class LibrarySyncService {
     this.minDurationMs = 5000,
     this.autoSyncCooldown = const Duration(minutes: 5),
     bool Function(String path)? fileExists,
-  }) : _scanner = scanner,
-       _repository = repository,
-       _fileExists = fileExists ?? _defaultFileExists;
+  })  : _scanner = scanner,
+        _repository = repository,
+        _fileExists = fileExists ?? _defaultFileExists;
 
   final LocalAudioScanner _scanner;
   final LocalLibraryRepository _repository;
@@ -98,7 +98,8 @@ final class LibrarySyncService {
         item.folderPath,
       );
       discoveredFolders.add(normalizedFolder);
-      if (!MetadataSanitizer.isPathExcluded(normalizedFolder, excludedFolders)) {
+      if (!MetadataSanitizer.isPathExcluded(
+          normalizedFolder, excludedFolders)) {
         activeItems.add(item);
       }
     }

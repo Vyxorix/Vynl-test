@@ -109,7 +109,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     VynlSurfacePanel(
                       child: Row(
                         children: <Widget>[
-                          Icon(Icons.error_outline_rounded, color: colors.error),
+                          Icon(Icons.error_outline_rounded,
+                              color: colors.error),
                           const SizedBox(width: VynlSpacing.sm),
                           Expanded(
                             child: Text(
@@ -153,7 +154,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     if (state.selectedSection == LibrarySection.songs ||
                         state.selectedSection == LibrarySection.liked ||
                         state.selectedSection == LibrarySection.albums ||
-                        state.selectedSection == LibrarySection.artists) ...<Widget>[
+                        state.selectedSection ==
+                            LibrarySection.artists) ...<Widget>[
                       _FilterAndSortBar(
                         state: state,
                         filterController: _filterController,
@@ -205,12 +207,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       case LibrarySection.songs:
       case LibrarySection.liked:
         final tracks = state.selectedSection == LibrarySection.liked
-            ? state.tracks.where((track) => track.isLiked).toList(growable: false)
+            ? state.tracks
+                .where((track) => track.isLiked)
+                .toList(growable: false)
             : state.tracks;
 
         if (tracks.isEmpty) {
-          final isFiltered =
-              state.filter.searchQuery.trim().isNotEmpty ||
+          final isFiltered = state.filter.searchQuery.trim().isNotEmpty ||
               state.filter.genre != null;
           return VynlEmptyState(
             icon: state.selectedSection == LibrarySection.liked
@@ -219,13 +222,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             title: isFiltered
                 ? 'No matching tracks'
                 : (state.selectedSection == LibrarySection.liked
-                      ? 'No liked songs yet'
-                      : 'No music files indexed'),
+                    ? 'No liked songs yet'
+                    : 'No music files indexed'),
             message: isFiltered
                 ? 'Adjust your filter or clear the search text to view tracks.'
                 : (state.selectedSection == LibrarySection.liked
-                      ? 'Tracks you favorite appear here and stay strictly on this device.'
-                      : 'Add audio files to your device or review excluded folders, then refresh.'),
+                    ? 'Tracks you favorite appear here and stay strictly on this device.'
+                    : 'Add audio files to your device or review excluded folders, then refresh.'),
             action: isFiltered
                 ? OutlinedButton(
                     onPressed: () {
@@ -363,8 +366,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           return VynlEmptyState(
             icon: Icons.folder_outlined,
             title: 'No audio folders yet',
-            message:
-                'Folders containing scanned music appear here so you can '
+            message: 'Folders containing scanned music appear here so you can '
                 'exclude directories.',
             action: OutlinedButton(
               onPressed: () {
@@ -406,8 +408,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     state.folders[i].isExcluded
                         ? '${state.folders[i].folderPath} · Excluded'
                         : '${state.folders[i].folderPath} · '
-                              '${state.folders[i].trackCount} '
-                              '${state.folders[i].trackCount == 1 ? 'track' : 'tracks'}',
+                            '${state.folders[i].trackCount} '
+                            '${state.folders[i].trackCount == 1 ? 'track' : 'tracks'}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: VynlTypography.tabular(textTheme.bodySmall),
@@ -477,9 +479,9 @@ class _PermissionStateCard extends StatelessWidget {
           : 'Allow local audio access',
       message: isPermanent
           ? 'Vynl needs permission to read audio files on this device. '
-                'Open app settings to enable audio access. All indexing stays on-device.'
+              'Open app settings to enable audio access. All indexing stays on-device.'
           : 'Grant read access to local audio files so Vynl can index songs, '
-                'albums, artists, and embedded artwork strictly on your device.',
+              'albums, artists, and embedded artwork strictly on your device.',
       action: FilledButton.icon(
         onPressed: isPermanent ? onOpenSettings : onGrantAccess,
         icon: Icon(
@@ -538,15 +540,15 @@ class _SectionPillsRow extends StatelessWidget {
                   constraints: const BoxConstraints(
                     minHeight: VynlSpacing.minTouchTarget,
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: VynlSpacing.md),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: VynlSpacing.md),
                   alignment: Alignment.center,
                   child: Text(
                     section.label,
                     style: textTheme.labelMedium?.copyWith(
                       color: isSelected ? colors.onAccent : colors.inkPrimary,
-                      fontWeight: isSelected
-                          ? FontWeight.w600
-                          : FontWeight.w500,
+                      fontWeight:
+                          isSelected ? FontWeight.w600 : FontWeight.w500,
                     ),
                   ),
                 ),
@@ -584,7 +586,7 @@ class _FilterAndSortBar extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final showTrackSortOptions =
         state.selectedSection == LibrarySection.songs ||
-        state.selectedSection == LibrarySection.liked;
+            state.selectedSection == LibrarySection.liked;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -596,7 +598,8 @@ class _FilterAndSortBar extends StatelessWidget {
                 controller: filterController,
                 onChanged: onQueryChanged,
                 decoration: InputDecoration(
-                  hintText: 'Filter ${state.selectedSection.label.toLowerCase()}',
+                  hintText:
+                      'Filter ${state.selectedSection.label.toLowerCase()}',
                   prefixIcon: Icon(
                     Icons.filter_list_rounded,
                     color: colors.inkSecondary,
@@ -640,7 +643,8 @@ class _FilterAndSortBar extends StatelessWidget {
                     .toList(growable: false),
                 child: Container(
                   height: VynlSpacing.minTouchTarget,
-                  padding: const EdgeInsets.symmetric(horizontal: VynlSpacing.sm),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: VynlSpacing.sm),
                   decoration: BoxDecoration(
                     color: colors.surface,
                     borderRadius: BorderRadius.circular(
@@ -651,7 +655,8 @@ class _FilterAndSortBar extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Icon(Icons.sort_rounded, size: 18, color: colors.inkPrimary),
+                      Icon(Icons.sort_rounded,
+                          size: 18, color: colors.inkPrimary),
                       const SizedBox(width: VynlSpacing.xxs),
                       Text(
                         state.filter.sortBy.label,
@@ -781,7 +786,8 @@ class _AlbumsView extends StatelessWidget {
                     '${album.trackCount} '
                     '${album.trackCount == 1 ? 'track' : 'tracks'}',
                     style: VynlTypography.tabular(
-                      textTheme.labelSmall?.copyWith(color: colors.inkSecondary),
+                      textTheme.labelSmall
+                          ?.copyWith(color: colors.inkSecondary),
                     ),
                   ),
                 ],

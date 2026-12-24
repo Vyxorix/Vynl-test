@@ -157,12 +157,12 @@ class _ArtworkFrame extends StatelessWidget {
       child: VynlSurfacePanel(
         backgroundColor: colors.surfaceMuted,
         borderRadius: VynlSpacing.panelRadius,
-        padding: hasArtwork
-            ? EdgeInsets.zero
-            : const EdgeInsets.all(VynlSpacing.lg),
+        padding:
+            hasArtwork ? EdgeInsets.zero : const EdgeInsets.all(VynlSpacing.lg),
         child: hasArtwork
             ? Semantics(
-                label: 'Track artwork for ${track.album.isNotEmpty ? track.album : track.title}',
+                label:
+                    'Track artwork for ${track.album.isNotEmpty ? track.album : track.title}',
                 child: LayoutBuilder(
                   builder: (context, constraints) => VynlArtwork(
                     artworkPath: track.artworkPath,

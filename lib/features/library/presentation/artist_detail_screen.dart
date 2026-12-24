@@ -124,7 +124,8 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                               LibraryTrackTile(
                                 track: tracks[i],
                                 subtitleOverride: tracks[i].album,
-                                isSelected: tracks[i].sourceKey == activeTrackId,
+                                isSelected:
+                                    tracks[i].sourceKey == activeTrackId,
                                 onTap: () {
                                   ref
                                       .read(playbackControllerProvider.notifier)

@@ -135,7 +135,7 @@ class SettingsScreen extends ConsumerWidget {
                           library.excludedFolders.isEmpty
                               ? 'No folders excluded'
                               : '${library.excludedFolders.length} '
-                                    '${library.excludedFolders.length == 1 ? 'folder' : 'folders'} excluded',
+                                  '${library.excludedFolders.length == 1 ? 'folder' : 'folders'} excluded',
                           style: textTheme.bodySmall,
                         ),
                         trailing: Icon(

@@ -82,8 +82,7 @@ final class LocalLibraryRepository {
   Future<List<LibraryTrack>> queryTracksForAlbum(String albumKey) async {
     final rows = await _database.queryTracks(
       albumKey: albumKey,
-      orderBy:
-          'CASE WHEN track_number IS NULL THEN 1 ELSE 0 END ASC, '
+      orderBy: 'CASE WHEN track_number IS NULL THEN 1 ELSE 0 END ASC, '
           'track_number ASC, title COLLATE NOCASE ASC',
     );
     return rows.map(_toDomainTrack).toList(growable: false);
@@ -113,8 +112,7 @@ final class LocalLibraryRepository {
   Future<List<LibraryTrack>> queryTracksForArtist(String artistName) async {
     final rows = await _database.queryTracks(
       artistName: artistName,
-      orderBy:
-          'album COLLATE NOCASE ASC, '
+      orderBy: 'album COLLATE NOCASE ASC, '
           'CASE WHEN track_number IS NULL THEN 1 ELSE 0 END ASC, '
           'track_number ASC, title COLLATE NOCASE ASC',
     );
@@ -187,10 +185,9 @@ final class LocalLibraryRepository {
       LibrarySortOption.title => 'title COLLATE NOCASE $dir',
       LibrarySortOption.artist =>
         'artist COLLATE NOCASE $dir, title COLLATE NOCASE ASC',
-      LibrarySortOption.album =>
-        'album COLLATE NOCASE $dir, '
-            'CASE WHEN track_number IS NULL THEN 1 ELSE 0 END ASC, '
-            'track_number ASC, title COLLATE NOCASE ASC',
+      LibrarySortOption.album => 'album COLLATE NOCASE $dir, '
+          'CASE WHEN track_number IS NULL THEN 1 ELSE 0 END ASC, '
+          'track_number ASC, title COLLATE NOCASE ASC',
       LibrarySortOption.duration =>
         'duration_ms $dir, title COLLATE NOCASE ASC',
       LibrarySortOption.dateAdded =>

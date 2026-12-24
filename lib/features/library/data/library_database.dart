@@ -373,12 +373,9 @@ final class LibraryDatabase {
   }) async {
     final db = await database;
     final trimmed = searchQuery.trim();
-    final where = trimmed.isEmpty
-        ? ''
-        : 'WHERE album LIKE ? OR artist LIKE ?';
-    final args = trimmed.isEmpty
-        ? <Object?>[]
-        : <Object?>['%$trimmed%', '%$trimmed%'];
+    final where = trimmed.isEmpty ? '' : 'WHERE album LIKE ? OR artist LIKE ?';
+    final args =
+        trimmed.isEmpty ? <Object?>[] : <Object?>['%$trimmed%', '%$trimmed%'];
     final dir = ascending ? 'ASC' : 'DESC';
 
     return db.rawQuery(

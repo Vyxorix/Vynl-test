@@ -180,7 +180,7 @@ class _FolderExclusionTile extends StatelessWidget {
     final subtitle = folder.isExcluded
         ? '${folder.folderPath} · Excluded'
         : '${folder.folderPath} · ${folder.trackCount} '
-              '${folder.trackCount == 1 ? 'track' : 'tracks'}';
+            '${folder.trackCount == 1 ? 'track' : 'tracks'}';
 
     return SwitchListTile(
       value: folder.isExcluded,

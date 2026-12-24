@@ -102,8 +102,8 @@ void main() {
   });
 
   test('deduplicates inventory, skips unchanged tracks, and handles deltas', (
-    // Keep callback signature aligned with test framework.
-  ) async {
+      // Keep callback signature aligned with test framework.
+      ) async {
     final item1 = _rawItem(
       id: 1,
       path: '/music/A/one.flac',
@@ -221,7 +221,8 @@ void main() {
     expect(scanner.extractBatchCalls.expand((batch) => batch).length, 2);
   });
 
-  test('supports excluded folders, sorting, filtering, albums, artists, and source',
+  test(
+      'supports excluded folders, sorting, filtering, albums, artists, and source',
       () async {
     final itemA = _rawItem(
       id: 10,

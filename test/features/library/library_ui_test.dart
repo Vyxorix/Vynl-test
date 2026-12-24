@@ -209,7 +209,8 @@ void main() {
     },
   );
 
-  testWidgets('offers Open App Settings when permission is permanently denied', (
+  testWidgets('offers Open App Settings when permission is permanently denied',
+      (
     tester,
   ) async {
     tester.view.physicalSize = const Size(412, 915);

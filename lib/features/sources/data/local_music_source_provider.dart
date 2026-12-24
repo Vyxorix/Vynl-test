@@ -10,11 +10,11 @@ final class LocalMusicSourceProvider implements MusicSourceProvider {
 
   @override
   MusicSourceDescriptor get descriptor => const MusicSourceDescriptor(
-    id: 'local_device',
-    displayName: 'Local library',
-    kind: MusicSourceKind.local,
-    isEnabled: true,
-  );
+        id: 'local_device',
+        displayName: 'Local library',
+        kind: MusicSourceKind.local,
+        isEnabled: true,
+      );
 
   @override
   Future<List<MusicSourceTrack>> loadTracks() async {
