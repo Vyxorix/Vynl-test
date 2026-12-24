@@ -48,14 +48,12 @@ final class _FakeStorageBridge implements DeviceStorageBridge {
   _FakeStorageBridge({
     required this.managedRoot,
     this.networkType = NetworkConnectionType.wifi,
-    this.artworkBytes = 4096,
-    this.partialBytes = 1024,
   });
 
   final String managedRoot;
   NetworkConnectionType networkType;
-  int artworkBytes;
-  int partialBytes;
+  int artworkBytes = 4096;
+  int partialBytes = 1024;
   final List<String> deletedFiles = <String>[];
   final Map<String, String> hashesByContent = <String, String>{};
   int clearArtworkCalls = 0;
@@ -211,7 +209,13 @@ final class _NoopScanner implements LocalAudioScanner {
       const <ExtractedAudioMetadata>[];
 
   @override
-  Future<void> openAppSettings() async {}
+  Future<bool> openAppSettings() async => false;
+
+  @override
+  Future<String?> pickPlaylistArtwork() async => null;
+
+  @override
+  Future<void> requestNotificationPermission() async {}
 
   @override
   Future<MediaPermissionStatus> requestPermission() async {
@@ -219,7 +223,7 @@ final class _NoopScanner implements LocalAudioScanner {
   }
 
   @override
-  Future<List<RawAudioInventoryItem>> scanMediaInventory({
+  Future<List<RawAudioInventoryItem>> scanInventory({
     int minDurationMs = 5000,
   }) async =>
       const <RawAudioInventoryItem>[];
