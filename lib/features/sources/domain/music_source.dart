@@ -203,10 +203,7 @@ class MusicSourceTrack {
   }
 
   static String _normalizeToken(String raw) {
-    return raw
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
-        .trim();
+    return raw.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
   }
 }
 

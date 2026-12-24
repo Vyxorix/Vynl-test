@@ -415,9 +415,7 @@ void main() {
       isFalse,
     );
     expect(
-      offlineResult.outcomes
-          .firstWhere((o) => o.sourceId == 'src_b')
-          .status,
+      offlineResult.outcomes.firstWhere((o) => o.sourceId == 'src_b').status,
       ProviderSearchStatus.skippedOffline,
     );
   });
