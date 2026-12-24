@@ -15,6 +15,7 @@ enum LibrarySection {
   songs(label: 'Songs'),
   albums(label: 'Albums'),
   artists(label: 'Artists'),
+  playlists(label: 'Playlists'),
   folders(label: 'Folders'),
   liked(label: 'Liked');
 
@@ -402,6 +403,8 @@ abstract interface class LocalAudioScanner {
   Future<void> requestNotificationPermission();
 
   Future<bool> openAppSettings();
+
+  Future<String?> pickPlaylistArtwork();
 
   Future<List<RawAudioInventoryItem>> scanInventory({
     int minDurationMs = 5000,

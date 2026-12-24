@@ -12,7 +12,7 @@ import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/library/domain/metadata_sanitizer.dart';
 
-/// Screen for managing excluded audio directories during local scanning.
+/// Screen for managing excluded audio directories with bulk select/deselect.
 class ExcludedFoldersScreen extends ConsumerWidget {
   const ExcludedFoldersScreen({super.key});
 
@@ -27,6 +27,8 @@ class ExcludedFoldersScreen extends ConsumerWidget {
     );
 
     final folders = state.folders;
+    final allExcluded =
+        folders.isNotEmpty && folders.every((folder) => folder.isExcluded);
 
     return Scaffold(
       appBar: AppBar(
@@ -64,9 +66,32 @@ class ExcludedFoldersScreen extends ConsumerWidget {
                         onPressed: () =>
                             _showAddFolderDialog(context, controller),
                         icon: const Icon(Icons.add_rounded),
-                        label: const Text('Add folder path'),
+                        label: const Text('Add path'),
                       ),
                     ),
+                    if (folders.isNotEmpty) ...<Widget>[
+                      const SizedBox(width: VynlSpacing.sm),
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: () {
+                            unawaited(
+                              controller.setAllFoldersExcluded(
+                                folders.map((f) => f.folderPath),
+                                excluded: !allExcluded,
+                              ),
+                            );
+                          },
+                          icon: Icon(
+                            allExcluded
+                                ? Icons.deselect_rounded
+                                : Icons.select_all_rounded,
+                          ),
+                          label: Text(
+                            allExcluded ? 'Deselect all' : 'Select all',
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: VynlSpacing.lg),

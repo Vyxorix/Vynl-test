@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:vynl/features/playback/domain/audio_engine.dart';
@@ -21,11 +22,12 @@ final class VynlAudioHandler extends BaseAudioHandler
   final List<StreamSubscription<Object?>> _subscriptions =
       <StreamSubscription<Object?>>[];
 
-  List<PlayableMediaItem> _items = const <PlayableMediaItem>[];
+  List<PlayableMediaItem> _items = <PlayableMediaItem>[];
   PlaybackRepeatMode _repeatMode = PlaybackRepeatMode.off;
   bool _isShuffleEnabled = false;
   bool _initialized = false;
   bool _isDisposed = false;
+  bool _isLoadingQueue = false;
   bool _isDucked = false;
   bool _resumeAfterInterruption = false;
   String? _errorMessage;
@@ -36,6 +38,7 @@ final class VynlAudioHandler extends BaseAudioHandler
   double _speed = 1.0;
 
   AudioSession? _session;
+  VoidCallback? onBeforeTaskRemoved;
 
   Stream<AudioEngineEvent> get engineEvents => _eventsController.stream;
 
@@ -51,7 +54,6 @@ final class VynlAudioHandler extends BaseAudioHandler
 
     _subscriptions.add(
       session.becomingNoisyEventStream.listen((_) {
-        // Pause immediately when wired headphones or Bluetooth disconnect.
         _resumeAfterInterruption = false;
         unawaited(pause());
       }),
@@ -75,7 +77,10 @@ final class VynlAudioHandler extends BaseAudioHandler
 
     _subscriptions.add(
       _player.currentIndexStream.listen((index) {
-        if (index != null && index >= 0 && index < _items.length) {
+        if (!_isLoadingQueue &&
+            index != null &&
+            index >= 0 &&
+            index < _items.length) {
           _activeIndex = index;
           _updateActiveMediaItem(index);
         }
@@ -135,7 +140,8 @@ final class VynlAudioHandler extends BaseAudioHandler
     }
 
     final safeIndex = initialIndex.clamp(0, items.length - 1);
-    _items = List<PlayableMediaItem>.unmodifiable(items);
+    _isLoadingQueue = true;
+    _items = List<PlayableMediaItem>.of(items);
     _activeIndex = safeIndex;
     _errorMessage = null;
     _lastKnownPosition =
@@ -153,15 +159,7 @@ final class VynlAudioHandler extends BaseAudioHandler
       overridePlaying: false,
     );
 
-    final sources = _items
-        .map(
-          (item) => AudioSource.uri(
-            item.uri,
-            headers: item.headers,
-            tag: _toMediaItem(item.track),
-          ),
-        )
-        .toList(growable: false);
+    final sources = _items.map(_toAudioSource).toList(growable: false);
 
     try {
       await _player.setLoopMode(_toLoopMode(_repeatMode));
@@ -178,25 +176,115 @@ final class VynlAudioHandler extends BaseAudioHandler
       } else {
         await _player.setShuffleModeEnabled(false);
       }
+      _isLoadingQueue = false;
       if (autoPlay) {
         await play();
       } else {
         _syncFromPlayer(publishNotification: true);
       }
     } on PlayerInterruptedException {
-      // Superseded by another track load; ignore silently.
+      _isLoadingQueue = false;
     } on PlayerException catch (error) {
+      _isLoadingQueue = false;
       _recordError(_friendlyPlaybackError(error));
     } on PlatformException catch (error) {
+      _isLoadingQueue = false;
       _recordError(
         error.message?.trim().isNotEmpty == true
             ? error.message!.trim()
             : 'Unable to open this audio file.',
       );
     } on Object {
+      _isLoadingQueue = false;
       _recordError(
         'Unable to play this file. It may have been moved or deleted.',
       );
+    }
+  }
+
+  Future<void> insertItems(int index, List<PlayableMediaItem> items) async {
+    await initialize();
+    if (_isDisposed || items.isEmpty) {
+      return;
+    }
+    final safeIndex = index.clamp(0, _items.length);
+    final updated = List<PlayableMediaItem>.of(_items)
+      ..insertAll(safeIndex, items);
+    _items = updated;
+    if (_activeIndex >= safeIndex) {
+      _activeIndex += items.length;
+    }
+    queue.add(
+      _items.map((item) => _toMediaItem(item.track)).toList(growable: false),
+    );
+    try {
+      await _player.insertAudioSources(
+        safeIndex,
+        items.map(_toAudioSource).toList(growable: false),
+      );
+      _syncFromPlayer(publishNotification: true);
+    } on Object {
+      _recordError('Unable to update the active queue.');
+    }
+  }
+
+  Future<void> removeItemAt(int index) async {
+    if (_isDisposed || index < 0 || index >= _items.length) {
+      return;
+    }
+    if (_items.length == 1) {
+      await stop();
+      return;
+    }
+    final removingActive = index == _activeIndex;
+    _items = List<PlayableMediaItem>.of(_items)..removeAt(index);
+    if (index < _activeIndex) {
+      _activeIndex -= 1;
+    } else if (removingActive && _activeIndex >= _items.length) {
+      _activeIndex = _items.length - 1;
+    }
+    queue.add(
+      _items.map((item) => _toMediaItem(item.track)).toList(growable: false),
+    );
+    try {
+      await _player.removeAudioSourceAt(index);
+      _updateActiveMediaItem(_activeIndex);
+      _syncFromPlayer(publishNotification: true);
+    } on Object {
+      _recordError('Unable to remove this track from the queue.');
+    }
+  }
+
+  Future<void> moveItem(int currentIndex, int newIndex) async {
+    if (_isDisposed ||
+        currentIndex < 0 ||
+        currentIndex >= _items.length ||
+        newIndex < 0 ||
+        newIndex >= _items.length ||
+        currentIndex == newIndex) {
+      return;
+    }
+    final updated = List<PlayableMediaItem>.of(_items);
+    final moved = updated.removeAt(currentIndex);
+    updated.insert(newIndex, moved);
+    _items = updated;
+
+    if (_activeIndex == currentIndex) {
+      _activeIndex = newIndex;
+    } else if (currentIndex < _activeIndex && newIndex >= _activeIndex) {
+      _activeIndex -= 1;
+    } else if (currentIndex > _activeIndex && newIndex <= _activeIndex) {
+      _activeIndex += 1;
+    }
+
+    queue.add(
+      _items.map((item) => _toMediaItem(item.track)).toList(growable: false),
+    );
+    try {
+      await _player.moveAudioSource(currentIndex, newIndex);
+      _syncFromPlayer(publishNotification: true);
+    } on Object {
+      _recordError('Unable to reorder the active queue.');
     }
   }
 
@@ -216,8 +304,10 @@ final class VynlAudioHandler extends BaseAudioHandler
         }
       }
       if (_player.processingState == ProcessingState.completed) {
-        await _player.seek(Duration.zero,
-            index: _activeIndex >= 0 ? _activeIndex : 0);
+        await _player.seek(
+          Duration.zero,
+          index: _activeIndex >= 0 ? _activeIndex : 0,
+        );
       }
       await _player.play();
       _syncFromPlayer(publishNotification: true);
@@ -255,6 +345,7 @@ final class VynlAudioHandler extends BaseAudioHandler
       return;
     }
     _resumeAfterInterruption = false;
+    _isLoadingQueue = false;
     _errorMessage = null;
     try {
       await _player.stop();
@@ -267,7 +358,7 @@ final class VynlAudioHandler extends BaseAudioHandler
     }
     _lastKnownPosition = Duration.zero;
     _lastBufferedPosition = Duration.zero;
-    _items = const <PlayableMediaItem>[];
+    _items = <PlayableMediaItem>[];
     _activeIndex = -1;
     queue.add(const <MediaItem>[]);
     mediaItem.add(null);
@@ -433,14 +524,38 @@ final class VynlAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> onNotificationDeleted() async {
-    await stop();
+    onBeforeTaskRemoved?.call();
+    await _haltKeepingPersistedSession();
   }
 
   @override
   Future<void> onTaskRemoved() async {
-    if (!_player.playing) {
-      await stop();
+    // Closing the app from Recents stops audio and removes the notification
+    // while keeping the saved track, queue, and position ready to resume.
+    onBeforeTaskRemoved?.call();
+    await _haltKeepingPersistedSession();
+  }
+
+  Future<void> _haltKeepingPersistedSession() async {
+    if (_isDisposed) {
+      return;
     }
+    _resumeAfterInterruption = false;
+    _isLoadingQueue = false;
+    try {
+      await _player.stop();
+      final session = _session;
+      if (session != null) {
+        await session.setActive(false);
+      }
+    } on Object {
+      // Best-effort shutdown.
+    }
+    _publishPlaybackState(
+      overrideProcessingState: AudioProcessingState.idle,
+      overridePlaying: false,
+    );
+    await super.stop();
   }
 
   void _handleAudioInterruption(AudioInterruptionEvent event) {
@@ -488,6 +603,10 @@ final class VynlAudioHandler extends BaseAudioHandler
 
   void _syncFromPlayer({required bool publishNotification}) {
     if (_isDisposed) {
+      return;
+    }
+    // Never emit a stale idle event while a new queue is being prepared.
+    if (_isLoadingQueue && _player.processingState == ProcessingState.idle) {
       return;
     }
     if (publishNotification) {
@@ -559,6 +678,9 @@ final class VynlAudioHandler extends BaseAudioHandler
       return;
     }
     final status = overrideStatus ?? _resolveDomainStatus();
+    if (_isLoadingQueue && status == PlaybackStatus.idle) {
+      return;
+    }
     _eventsController.add(
       AudioEngineEvent(
         status: status,
@@ -582,7 +704,8 @@ final class VynlAudioHandler extends BaseAudioHandler
       return PlaybackStatus.idle;
     }
     return switch (_player.processingState) {
-      ProcessingState.idle => PlaybackStatus.idle,
+      ProcessingState.idle =>
+        _isLoadingQueue ? PlaybackStatus.loading : PlaybackStatus.idle,
       ProcessingState.loading ||
       ProcessingState.buffering =>
         PlaybackStatus.loading,
@@ -598,6 +721,14 @@ final class VynlAudioHandler extends BaseAudioHandler
     }
     final track = _items[index].track;
     mediaItem.add(_toMediaItem(track, durationOverride: durationOverride));
+  }
+
+  AudioSource _toAudioSource(PlayableMediaItem item) {
+    return AudioSource.uri(
+      item.uri,
+      headers: item.headers,
+      tag: _toMediaItem(item.track),
+    );
   }
 
   MediaItem _toMediaItem(TrackSummary track, {Duration? durationOverride}) {

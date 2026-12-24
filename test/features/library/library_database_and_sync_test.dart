@@ -26,6 +26,9 @@ final class _FakeLocalAudioScanner implements LocalAudioScanner {
   Future<bool> openAppSettings() async => true;
 
   @override
+  Future<String?> pickPlaylistArtwork() async => null;
+
+  @override
   Future<List<RawAudioInventoryItem>> scanInventory({
     int minDurationMs = 5000,
   }) async {
@@ -379,5 +382,17 @@ void main() {
 
     await upgraded.saveQueueSnapshot(<String>['{"id":"legacy-1"}']);
     expect(await upgraded.loadQueueSnapshot(), <String>['{"id":"legacy-1"}']);
+
+    // Verify v3 bulk folder exclusion + re-inclusion.
+    await repo.setAllFoldersExcluded(
+      <String>['/music', '/podcasts'],
+      excluded: true,
+    );
+    expect(await repo.getExcludedFolders(), <String>{'/music', '/podcasts'});
+    await repo.setAllFoldersExcluded(
+      <String>['/music', '/podcasts'],
+      excluded: false,
+    );
+    expect(await repo.getExcludedFolders(), isEmpty);
   });
 }

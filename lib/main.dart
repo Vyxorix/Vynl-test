@@ -10,11 +10,16 @@ import 'package:vynl/features/playback/data/just_audio_engine.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final store = await SharedPreferencesKeyValueStore.create(
-    allowList: StorageKeys.allowList,
-  );
-  final libraryDatabase = await LibraryDatabase.openDefault();
-  final audioEngine = await JustAudioEngine.create();
+
+  // Open lightweight key-value prefs and SQLite in parallel for fast startup.
+  // AudioService initializes lazily after the first frame.
+  final results = await Future.wait<Object>(<Future<Object>>[
+    SharedPreferencesKeyValueStore.create(allowList: StorageKeys.allowList),
+    LibraryDatabase.openDefault(),
+  ]);
+  final store = results[0] as SharedPreferencesKeyValueStore;
+  final libraryDatabase = results[1] as LibraryDatabase;
+  final audioEngine = JustAudioEngine();
 
   runApp(
     ProviderScope(

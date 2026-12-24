@@ -33,6 +33,9 @@ final class _EmptyStubScanner implements LocalAudioScanner {
   Future<bool> openAppSettings() async => false;
 
   @override
+  Future<String?> pickPlaylistArtwork() async => null;
+
+  @override
   Future<void> requestNotificationPermission() async {}
 
   @override

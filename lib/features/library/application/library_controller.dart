@@ -7,6 +7,7 @@ import 'package:vynl/features/library/data/android_local_audio_scanner.dart';
 import 'package:vynl/features/library/data/library_database.dart';
 import 'package:vynl/features/library/data/local_library_repository.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
+import 'package:vynl/features/playlists/application/playlists_controller.dart';
 
 final libraryDatabaseProvider = Provider<LibraryDatabase>((ref) {
   throw UnimplementedError(
@@ -292,12 +293,60 @@ class LibraryController extends Notifier<LibraryState> {
     await _reloadFromDatabase();
   }
 
+  Future<void> setTrackLikedByKey(
+    String sourceKey, {
+    required bool isLiked,
+  }) async {
+    final repository = ref.read(localLibraryRepositoryProvider);
+    await repository.setTrackLiked(sourceKey, isLiked);
+    if (!ref.mounted) return;
+    await _reloadFromDatabase();
+  }
+
+  Future<void> setTracksLikedBatch(
+    Iterable<String> sourceKeys, {
+    required bool isLiked,
+  }) async {
+    final db = ref.read(libraryDatabaseProvider);
+    final rawDb = await db.database;
+    final keys = sourceKeys.where((k) => k.isNotEmpty).toSet().toList();
+    if (keys.isEmpty) return;
+    await rawDb.transaction((txn) async {
+      final batch = txn.batch();
+      for (final key in keys) {
+        batch.update(
+          'tracks',
+          <String, Object?>{'is_liked': isLiked ? 1 : 0},
+          where: 'source_key = ?',
+          whereArgs: <Object?>[key],
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+    if (!ref.mounted) return;
+    await _reloadFromDatabase();
+  }
+
   Future<void> setFolderExcluded(
     String folderPath, {
     required bool excluded,
   }) async {
     final repository = ref.read(localLibraryRepositoryProvider);
     await repository.setFolderExcluded(folderPath, excluded: excluded);
+    if (!ref.mounted) return;
+    if (state.permissionStatus == MediaPermissionStatus.granted) {
+      await refresh(forceFullRescan: false);
+    } else {
+      await _reloadFromDatabase();
+    }
+  }
+
+  Future<void> setAllFoldersExcluded(
+    Iterable<String> folderPaths, {
+    required bool excluded,
+  }) async {
+    final repository = ref.read(localLibraryRepositoryProvider);
+    await repository.setAllFoldersExcluded(folderPaths, excluded: excluded);
     if (!ref.mounted) return;
     if (state.permissionStatus == MediaPermissionStatus.granted) {
       await refresh(forceFullRescan: false);
@@ -316,39 +365,42 @@ class LibraryController extends Notifier<LibraryState> {
         ? state.filter.copyWith(likedOnly: true)
         : state.filter;
 
-    final tracks = await repository.queryTracks(effectiveFilter);
-    final recentTracks = await repository.queryRecentlyAdded(limit: 6);
-    final albums = await repository.queryAlbums(
-      searchQuery: state.filter.searchQuery,
-      direction: state.filter.direction,
-    );
-    final artists = await repository.queryArtists(
-      searchQuery: state.filter.searchQuery,
-      direction: state.filter.direction,
-    );
-    final folders = await repository.queryFolders(
-      discoveredFolders: syncService.lastDiscoveredFolders,
-    );
-    final genres = await repository.queryGenres();
-    final excludedFolders = await repository.getExcludedFolders();
-    final totalTrackCount = await repository.countTracks();
-    final likedCount = await repository.countTracks(likedOnly: true);
-    final lastScanMs = await repository.getLastScanTimeMs();
+    final results = await Future.wait<Object?>(<Future<Object?>>[
+      repository.queryTracks(effectiveFilter),
+      repository.queryRecentlyAdded(limit: 12),
+      repository.queryAlbums(
+        searchQuery: state.filter.searchQuery,
+        direction: state.filter.direction,
+      ),
+      repository.queryArtists(
+        searchQuery: state.filter.searchQuery,
+        direction: state.filter.direction,
+      ),
+      repository.queryFolders(
+        discoveredFolders: syncService.lastDiscoveredFolders,
+      ),
+      repository.queryGenres(),
+      repository.getExcludedFolders(),
+      repository.countTracks(),
+      repository.countTracks(likedOnly: true),
+      repository.getLastScanTimeMs(),
+    ]);
 
     if (!ref.mounted) return;
     state = state.copyWith(
       permissionStatus: permissionStatus ?? state.permissionStatus,
-      tracks: tracks,
-      recentTracks: recentTracks,
-      albums: albums,
-      artists: artists,
-      folders: folders,
-      genres: genres,
-      excludedFolders: excludedFolders,
-      totalTrackCount: totalTrackCount,
-      likedCount: likedCount,
-      lastScanMs: lastScanMs,
+      tracks: results[0]! as List<LibraryTrack>,
+      recentTracks: results[1]! as List<LibraryTrack>,
+      albums: results[2]! as List<LibraryAlbum>,
+      artists: results[3]! as List<LibraryArtist>,
+      folders: results[4]! as List<AudioFolderInfo>,
+      genres: results[5]! as List<String>,
+      excludedFolders: results[6]! as Set<String>,
+      totalTrackCount: results[7]! as int,
+      likedCount: results[8]! as int,
+      lastScanMs: results[9] as int?,
       lastSyncSummary: lastSyncSummary ?? state.lastSyncSummary,
     );
+    unawaited(ref.read(playlistsControllerProvider.notifier).refresh());
   }
 }

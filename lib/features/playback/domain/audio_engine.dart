@@ -45,6 +45,9 @@ class AudioEngineEvent {
 abstract interface class AudioEngine {
   Stream<AudioEngineEvent> get events;
 
+  /// Registers a callback flushed right before playback stops on task removal.
+  void setOnBeforeTaskRemoved(VoidCallback? callback);
+
   Future<void> initialize();
 
   Future<void> loadQueue(
@@ -53,6 +56,12 @@ abstract interface class AudioEngine {
     Duration initialPosition = Duration.zero,
     bool autoPlay = true,
   });
+
+  Future<void> insertItems(int index, List<PlayableMediaItem> items);
+
+  Future<void> removeItemAt(int index);
+
+  Future<void> moveItem(int currentIndex, int newIndex);
 
   Future<void> play();
 

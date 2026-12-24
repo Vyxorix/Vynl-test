@@ -50,6 +50,9 @@ final class _NoopScanner implements LocalAudioScanner {
   Future<bool> openAppSettings() async => false;
 
   @override
+  Future<String?> pickPlaylistArtwork() async => null;
+
+  @override
   Future<void> requestNotificationPermission() async {}
 
   @override
@@ -291,6 +294,73 @@ void main() {
       expect(
         container.read(playbackControllerProvider).errorMessage,
         'File could not be decoded.',
+      );
+    });
+
+    test('supports playNext, addToQueue, removeFromQueue, and reorderQueue',
+        () async {
+      final store = await SharedPreferencesKeyValueStore.create(
+        allowList: StorageKeys.allowList,
+      );
+      final db = await LibraryDatabase.openInMemory();
+      final engine = FakeAudioEngine();
+      addTearDown(engine.dispose);
+      addTearDown(db.close);
+
+      final container = ProviderContainer(
+        overrides: [
+          localKeyValueStoreProvider.overrideWithValue(store),
+          libraryDatabaseProvider.overrideWithValue(db),
+          localAudioScannerProvider.overrideWithValue(_NoopScanner()),
+          audioEngineProvider.overrideWithValue(engine),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      const trackC = TrackSummary(
+        id: 'track-003',
+        title: 'Third Cut',
+        artist: 'Studio Quartet',
+        album: 'Warm Paper Sessions',
+        duration: Duration(minutes: 2, seconds: 10),
+        contentUri: 'content://media/external/audio/media/3',
+      );
+
+      final notifier = container.read(playbackControllerProvider.notifier);
+      await notifier.playQueue(
+        const <TrackSummary>[_trackA],
+        initialIndex: 0,
+      );
+      await notifier.addToQueue(const <TrackSummary>[trackC]);
+      await notifier.playNext(const <TrackSummary>[_trackB]);
+
+      expect(
+        container
+            .read(playbackControllerProvider)
+            .queue
+            .map((t) => t.id)
+            .toList(),
+        <String>[_trackA.id, _trackB.id, trackC.id],
+      );
+
+      await notifier.reorderQueue(2, 1);
+      expect(
+        container
+            .read(playbackControllerProvider)
+            .queue
+            .map((t) => t.id)
+            .toList(),
+        <String>[_trackA.id, trackC.id, _trackB.id],
+      );
+
+      await notifier.removeFromQueue(1);
+      expect(
+        container
+            .read(playbackControllerProvider)
+            .queue
+            .map((t) => t.id)
+            .toList(),
+        <String>[_trackA.id, _trackB.id],
       );
     });
   });

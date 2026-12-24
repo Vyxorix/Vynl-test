@@ -14,10 +14,17 @@ import 'package:vynl/features/library/presentation/album_detail_screen.dart';
 import 'package:vynl/features/library/presentation/artist_detail_screen.dart';
 import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
 import 'package:vynl/features/library/presentation/library_track_tile.dart';
+import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
+import 'package:vynl/features/playlists/application/playlists_controller.dart';
+import 'package:vynl/features/playlists/presentation/playlist_artwork.dart';
+import 'package:vynl/features/playlists/presentation/playlist_detail_screen.dart';
+import 'package:vynl/features/playlists/presentation/playlist_editor_sheet.dart';
+import 'package:vynl/features/playlists/presentation/playlist_picker_sheet.dart';
 import 'package:vynl/features/settings/presentation/profile_summary_sheet.dart';
 
-/// Central personal music library supporting songs, albums, artists, and folders.
+/// Virtualized personal library with Songs, Albums, Artists, Playlists,
+/// Folders, Liked, sorting/filtering, and multi-select batch actions.
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -27,11 +34,57 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final TextEditingController _filterController = TextEditingController();
+  bool _selectionMode = false;
+  final Set<String> _selectedKeys = <String>{};
 
   @override
   void dispose() {
     _filterController.dispose();
     super.dispose();
+  }
+
+  List<LibraryTrack> _visibleTrackList(LibraryState state) {
+    if (state.selectedSection == LibrarySection.liked) {
+      return state.tracks
+          .where((track) => track.isLiked)
+          .toList(growable: false);
+    }
+    return state.tracks;
+  }
+
+  void _exitSelection() {
+    setState(() {
+      _selectionMode = false;
+      _selectedKeys.clear();
+    });
+  }
+
+  void _toggleSelection(String sourceKey) {
+    setState(() {
+      if (_selectedKeys.contains(sourceKey)) {
+        _selectedKeys.remove(sourceKey);
+        if (_selectedKeys.isEmpty) {
+          _selectionMode = false;
+        }
+      } else {
+        _selectionMode = true;
+        _selectedKeys.add(sourceKey);
+      }
+    });
+  }
+
+  void _toggleSelectAll(List<LibraryTrack> tracks) {
+    setState(() {
+      if (_selectedKeys.length == tracks.length) {
+        _selectedKeys.clear();
+        _selectionMode = false;
+      } else {
+        _selectionMode = true;
+        _selectedKeys
+          ..clear()
+          ..addAll(tracks.map((track) => track.sourceKey));
+      }
+    });
   }
 
   @override
@@ -40,51 +93,155 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final textTheme = Theme.of(context).textTheme;
     final state = ref.watch(libraryControllerProvider);
     final controller = ref.read(libraryControllerProvider.notifier);
+    final playlistsState = ref.watch(playlistsControllerProvider);
     final activeTrackId = ref.watch(playbackControllerProvider).track?.id;
     final horizontalPadding = VynlSpacing.pageHorizontalPadding(
       MediaQuery.sizeOf(context).width,
     );
+    final isTrackSection = state.selectedSection == LibrarySection.songs ||
+        state.selectedSection == LibrarySection.liked;
+    final visibleTracks = _visibleTrackList(state);
+    final allSelected =
+        visibleTracks.isNotEmpty && _selectedKeys.length == visibleTracks.length;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Library'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Excluded folders',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const ExcludedFoldersScreen(),
+      appBar: _selectionMode && isTrackSection
+          ? AppBar(
+              leading: IconButton(
+                tooltip: 'Cancel selection',
+                onPressed: _exitSelection,
+                icon: const Icon(Icons.close_rounded),
+              ),
+              title: Text('${_selectedKeys.length} selected'),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => _toggleSelectAll(visibleTracks),
+                  child: Text(allSelected ? 'Deselect all' : 'Select all'),
                 ),
-              );
-            },
-            icon: const Icon(Icons.folder_off_outlined),
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'Library scan options',
-            icon: const Icon(Icons.sync_rounded),
-            onSelected: (value) {
-              if (value == 'incremental') {
-                unawaited(controller.refresh(forceFullRescan: false));
-              } else if (value == 'full') {
-                unawaited(controller.refresh(forceFullRescan: true));
-              }
-            },
-            itemBuilder: (context) => const <PopupMenuEntry<String>>[
-              PopupMenuItem<String>(
-                value: 'incremental',
-                child: Text('Refresh library (incremental)'),
+              ],
+            )
+          : AppBar(
+              title: const Text('Library'),
+              actions: <Widget>[
+                if (state.selectedSection == LibrarySection.playlists)
+                  IconButton(
+                    tooltip: 'New playlist',
+                    onPressed: () => showPlaylistEditorSheet(context),
+                    icon: const Icon(Icons.playlist_add_rounded),
+                  )
+                else if (isTrackSection && visibleTracks.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Select songs',
+                    onPressed: () => setState(() => _selectionMode = true),
+                    icon: const Icon(Icons.checklist_rounded),
+                  ),
+                IconButton(
+                  tooltip: 'Excluded folders',
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ExcludedFoldersScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.folder_off_outlined),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Library actions',
+                  onSelected: (value) {
+                    if (value == 'refresh') {
+                      unawaited(controller.refresh(forceFullRescan: false));
+                    } else if (value == 'full_rescan') {
+                      unawaited(controller.refresh(forceFullRescan: true));
+                    }
+                  },
+                  itemBuilder: (context) => const <PopupMenuEntry<String>>[
+                    PopupMenuItem<String>(
+                      value: 'refresh',
+                      child: Text('Refresh library'),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'full_rescan',
+                      child: Text('Full metadata rescan'),
+                    ),
+                  ],
+                ),
+                const ProfileSettingsButton(),
+                const SizedBox(width: VynlSpacing.xs),
+              ],
+            ),
+      bottomNavigationBar: _selectionMode && isTrackSection
+          ? SafeArea(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  border: Border(top: BorderSide(color: colors.border)),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: VynlSpacing.sm,
+                  vertical: VynlSpacing.xs,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: <Widget>[
+                    IconButton(
+                      tooltip: 'Play next',
+                      onPressed: () async {
+                        final selected = visibleTracks
+                            .where((t) => _selectedKeys.contains(t.sourceKey))
+                            .map((t) => t.toTrackSummary())
+                            .toList(growable: false);
+                        await ref
+                            .read(playbackControllerProvider.notifier)
+                            .playNext(selected);
+                        _exitSelection();
+                      },
+                      icon: const Icon(Icons.queue_play_next_rounded),
+                    ),
+                    IconButton(
+                      tooltip: 'Add to queue',
+                      onPressed: () async {
+                        final selected = visibleTracks
+                            .where((t) => _selectedKeys.contains(t.sourceKey))
+                            .map((t) => t.toTrackSummary())
+                            .toList(growable: false);
+                        await ref
+                            .read(playbackControllerProvider.notifier)
+                            .addToQueue(selected);
+                        _exitSelection();
+                      },
+                      icon: const Icon(Icons.add_to_queue_rounded),
+                    ),
+                    IconButton(
+                      tooltip: 'Add to playlist',
+                      onPressed: () async {
+                        await showAddToPlaylistSheet(
+                          context,
+                          trackSourceKeys: _selectedKeys.toList(),
+                        );
+                        _exitSelection();
+                      },
+                      icon: const Icon(Icons.playlist_add_rounded),
+                    ),
+                    IconButton(
+                      tooltip: 'Like selected',
+                      onPressed: () async {
+                        await controller.setTracksLikedBatch(
+                          _selectedKeys.toList(),
+                          isLiked: true,
+                        );
+                        _exitSelection();
+                      },
+                      icon: Icon(
+                        Icons.favorite_rounded,
+                        color: colors.accent,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              PopupMenuItem<String>(
-                value: 'full',
-                child: Text('Full metadata rescan'),
-              ),
-            ],
-          ),
-          const ProfileSettingsButton(),
-          const SizedBox(width: VynlSpacing.xs),
-        ],
-      ),
+            )
+          : null,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -93,97 +250,68 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
             child: RefreshIndicator(
               onRefresh: () => controller.refresh(forceFullRescan: false),
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.symmetric(
-                  horizontal: horizontalPadding,
-                  vertical: VynlSpacing.md,
-                ),
-                children: <Widget>[
-                  if (state.scanProgress.isScanning) ...<Widget>[
-                    _ScanProgressBanner(progress: state.scanProgress),
-                    const SizedBox(height: VynlSpacing.md),
-                  ],
-                  if (state.errorMessage != null) ...<Widget>[
-                    VynlSurfacePanel(
-                      child: Row(
-                        children: <Widget>[
-                          Icon(Icons.error_outline_rounded,
-                              color: colors.error),
-                          const SizedBox(width: VynlSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              state.errorMessage!,
-                              style: textTheme.bodySmall?.copyWith(
-                                color: colors.error,
-                              ),
+              child: CustomScrollView(
+                slivers: <Widget>[
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      VynlSpacing.sm,
+                      horizontalPadding,
+                      0,
+                    ),
+                    sliver: SliverList.list(
+                      children: <Widget>[
+                        if (state.scanProgress.isScanning) ...<Widget>[
+                          _ScanProgressBanner(progress: state.scanProgress),
+                          const SizedBox(height: VynlSpacing.sm),
+                        ],
+                        if (state.errorMessage != null) ...<Widget>[
+                          VynlSurfacePanel(
+                            child: Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.error_outline_rounded,
+                                  color: colors.error,
+                                ),
+                                const SizedBox(width: VynlSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    state.errorMessage!,
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: colors.error,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
+                          const SizedBox(height: VynlSpacing.sm),
                         ],
-                      ),
+                        _SectionPillsRow(
+                          selectedSection: state.selectedSection,
+                          onSelected: (section) {
+                            if (_selectionMode) {
+                              _exitSelection();
+                            }
+                            controller.setSection(section);
+                          },
+                        ),
+                        const SizedBox(height: VynlSpacing.md),
+                      ],
                     ),
-                    const SizedBox(height: VynlSpacing.md),
-                  ],
-                  _SectionPillsRow(
-                    selectedSection: state.selectedSection,
-                    onSelected: controller.setSection,
                   ),
-                  const SizedBox(height: VynlSpacing.md),
-                  if ((state.isLoading || state.scanProgress.isScanning) &&
-                      state.totalTrackCount == 0)
-                    const VynlEmptyState(
-                      icon: Icons.sync_rounded,
-                      title: 'Scanning local library',
-                      message:
-                          'Reading indexed tracks and audio metadata from this device.',
-                    )
-                  else if (state.permissionStatus !=
-                          MediaPermissionStatus.granted &&
-                      state.totalTrackCount == 0)
-                    _PermissionStateCard(
-                      status: state.permissionStatus,
-                      onGrantAccess: () {
-                        unawaited(controller.requestPermissionAndScan());
-                      },
-                      onOpenSettings: () {
-                        unawaited(controller.openAppSettings());
-                      },
-                    )
-                  else ...<Widget>[
-                    if (state.selectedSection == LibrarySection.songs ||
-                        state.selectedSection == LibrarySection.liked ||
-                        state.selectedSection == LibrarySection.albums ||
-                        state.selectedSection ==
-                            LibrarySection.artists) ...<Widget>[
-                      _FilterAndSortBar(
-                        state: state,
-                        filterController: _filterController,
-                        onQueryChanged: (query) {
-                          unawaited(controller.setSearchFilter(query));
-                        },
-                        onClearQuery: () {
-                          _filterController.clear();
-                          unawaited(controller.setSearchFilter(''));
-                        },
-                        onSortChanged: (sortOption) {
-                          unawaited(controller.setSortOption(sortOption));
-                        },
-                        onToggleDirection: () {
-                          unawaited(controller.toggleSortDirection());
-                        },
-                        onGenreChanged: (genre) {
-                          unawaited(controller.setGenreFilter(genre));
-                        },
-                      ),
-                      const SizedBox(height: VynlSpacing.md),
-                    ],
-                    _buildSectionContent(
-                      context,
-                      state,
-                      controller,
-                      activeTrackId,
-                    ),
-                  ],
+                  ..._buildSectionSlivers(
+                    context,
+                    state,
+                    controller,
+                    playlistsState,
+                    activeTrackId,
+                    visibleTracks,
+                    horizontalPadding,
+                  ),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: VynlSpacing.xl),
+                  ),
                 ],
               ),
             ),
@@ -193,231 +321,682 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget _buildSectionContent(
+  List<Widget> _buildSectionSlivers(
     BuildContext context,
     LibraryState state,
     LibraryController controller,
+    PlaylistsState playlistsState,
     String? activeTrackId,
+    List<LibraryTrack> visibleTracks,
+    double horizontalPadding,
   ) {
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
 
+    if (state.selectedSection == LibrarySection.playlists) {
+      return _buildPlaylistsSlivers(
+        context,
+        playlistsState,
+        horizontalPadding,
+      );
+    }
+
+    if ((state.isLoading || state.scanProgress.isScanning) &&
+        state.totalTrackCount == 0) {
+      return <Widget>[
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+          sliver: const SliverToBoxAdapter(
+            child: VynlEmptyState(
+              icon: Icons.sync_rounded,
+              title: 'Scanning local library',
+              message:
+                  'Reading indexed tracks and audio metadata from this device.',
+            ),
+          ),
+        ),
+      ];
+    }
+
+    if (state.permissionStatus != MediaPermissionStatus.granted &&
+        state.totalTrackCount == 0) {
+      return <Widget>[
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+          sliver: SliverToBoxAdapter(
+            child: _PermissionStateCard(
+              status: state.permissionStatus,
+              onGrantAccess: () {
+                unawaited(controller.requestPermissionAndScan());
+              },
+              onOpenSettings: () {
+                unawaited(controller.openAppSettings());
+              },
+            ),
+          ),
+        ),
+      ];
+    }
+
+    final showFilterBar = state.selectedSection == LibrarySection.songs ||
+        state.selectedSection == LibrarySection.liked ||
+        state.selectedSection == LibrarySection.albums ||
+        state.selectedSection == LibrarySection.artists;
+
+    final headerSlivers = <Widget>[
+      if (showFilterBar)
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            0,
+            horizontalPadding,
+            VynlSpacing.sm,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: _FilterAndSortBar(
+              state: state,
+              filterController: _filterController,
+              onQueryChanged: (query) {
+                unawaited(controller.setSearchFilter(query));
+              },
+              onClearQuery: () {
+                _filterController.clear();
+                unawaited(controller.setSearchFilter(''));
+              },
+              onSortChanged: (sortOption) {
+                unawaited(controller.setSortOption(sortOption));
+              },
+              onToggleDirection: () {
+                unawaited(controller.toggleSortDirection());
+              },
+              onGenreChanged: (genre) {
+                unawaited(controller.setGenreFilter(genre));
+              },
+            ),
+          ),
+        ),
+    ];
+
     switch (state.selectedSection) {
       case LibrarySection.songs:
       case LibrarySection.liked:
-        final tracks = state.selectedSection == LibrarySection.liked
-            ? state.tracks
-                .where((track) => track.isLiked)
-                .toList(growable: false)
-            : state.tracks;
-
-        if (tracks.isEmpty) {
+        if (visibleTracks.isEmpty) {
           final isFiltered = state.filter.searchQuery.trim().isNotEmpty ||
               state.filter.genre != null;
-          return VynlEmptyState(
-            icon: state.selectedSection == LibrarySection.liked
-                ? Icons.favorite_border_rounded
-                : Icons.library_music_outlined,
-            title: isFiltered
-                ? 'No matching tracks'
-                : (state.selectedSection == LibrarySection.liked
-                    ? 'No liked songs yet'
-                    : 'No music files indexed'),
-            message: isFiltered
-                ? 'Adjust your filter or clear the search text to view songs.'
-                : (state.selectedSection == LibrarySection.liked
-                    ? 'Songs you like appear here.'
-                    : 'Add audio files to your device or check excluded folders, then refresh.'),
-            action: isFiltered
-                ? OutlinedButton(
-                    onPressed: () {
-                      _filterController.clear();
-                      unawaited(
-                        controller.updateFilter(const LibraryQueryFilter()),
-                      );
-                    },
-                    child: const Text('Clear filters'),
-                  )
-                : OutlinedButton.icon(
-                    onPressed: () {
-                      unawaited(controller.refresh(forceFullRescan: false));
-                    },
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Scan library'),
-                  ),
-          );
+          return <Widget>[
+            ...headerSlivers,
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+              sliver: SliverToBoxAdapter(
+                child: VynlEmptyState(
+                  icon: state.selectedSection == LibrarySection.liked
+                      ? Icons.favorite_border_rounded
+                      : Icons.library_music_outlined,
+                  title: isFiltered
+                      ? 'No matching tracks'
+                      : (state.selectedSection == LibrarySection.liked
+                          ? 'No liked songs yet'
+                          : 'No music files indexed'),
+                  message: isFiltered
+                      ? 'Adjust your filter or clear the search text to view songs.'
+                      : (state.selectedSection == LibrarySection.liked
+                          ? 'Songs you like appear here.'
+                          : 'Add audio files to your device or check excluded folders, then refresh.'),
+                  action: isFiltered
+                      ? OutlinedButton(
+                          onPressed: () {
+                            _filterController.clear();
+                            unawaited(
+                              controller.updateFilter(
+                                const LibraryQueryFilter(),
+                              ),
+                            );
+                          },
+                          child: const Text('Clear filters'),
+                        )
+                      : OutlinedButton.icon(
+                          onPressed: () {
+                            unawaited(
+                              controller.refresh(forceFullRescan: false),
+                            );
+                          },
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Scan library'),
+                        ),
+                ),
+              ),
+            ),
+          ];
         }
 
-        return VynlSurfacePanel(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: <Widget>[
-              for (var i = 0; i < tracks.length; i++) ...<Widget>[
-                if (i > 0) const Divider(),
-                LibraryTrackTile(
-                  track: tracks[i],
-                  isSelected: tracks[i].sourceKey == activeTrackId,
-                  onTap: () {
-                    unawaited(
-                      ref.read(playbackControllerProvider.notifier).playQueue(
-                            tracks
-                                .map((t) => t.toTrackSummary())
-                                .toList(growable: false),
-                            initialIndex: i,
-                          ),
-                    );
-                  },
-                  onToggleLike: () {
-                    unawaited(controller.toggleTrackLiked(tracks[i]));
-                  },
+        return <Widget>[
+          ...headerSlivers,
+          if (!_selectionMode)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                0,
+                horizontalPadding,
+                VynlSpacing.xs,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: Row(
+                  children: <Widget>[
+                    Text(
+                      '${visibleTracks.length} '
+                      '${visibleTracks.length == 1 ? 'song' : 'songs'}',
+                      style: VynlTypography.tabular(textTheme.labelSmall),
+                    ),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () {
+                        unawaited(
+                          ref
+                              .read(playbackControllerProvider.notifier)
+                              .playQueue(
+                                visibleTracks
+                                    .map((t) => t.toTrackSummary())
+                                    .toList(growable: false),
+                                initialIndex: 0,
+                              ),
+                        );
+                      },
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: const Text('Play all'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final shuffled = List<LibraryTrack>.of(visibleTracks)
+                          ..shuffle();
+                        await ref
+                            .read(playbackControllerProvider.notifier)
+                            .playQueue(
+                              shuffled
+                                  .map((t) => t.toTrackSummary())
+                                  .toList(growable: false),
+                              initialIndex: 0,
+                            );
+                      },
+                      icon: const Icon(Icons.shuffle_rounded, size: 18),
+                      label: const Text('Shuffle'),
+                    ),
+                  ],
                 ),
-              ],
-            ],
+              ),
+            ),
+          SliverList.separated(
+            itemCount: visibleTracks.length,
+            separatorBuilder: (context, index) => const Divider(),
+            itemBuilder: (context, i) {
+              final track = visibleTracks[i];
+              return LibraryTrackTile(
+                track: track,
+                isSelected: track.sourceKey == activeTrackId,
+                isSelectionMode: _selectionMode,
+                isChecked: _selectedKeys.contains(track.sourceKey),
+                onTap: () {
+                  if (_selectionMode) {
+                    _toggleSelection(track.sourceKey);
+                    return;
+                  }
+                  unawaited(
+                    ref.read(playbackControllerProvider.notifier).playQueue(
+                          visibleTracks
+                              .map((t) => t.toTrackSummary())
+                              .toList(growable: false),
+                          initialIndex: i,
+                        ),
+                  );
+                },
+                onLongPress: () => _toggleSelection(track.sourceKey),
+                onMorePressed: _selectionMode
+                    ? null
+                    : () {
+                        unawaited(
+                          showTrackActionsSheet(
+                            context,
+                            track: track,
+                            onToggleLike: () =>
+                                controller.toggleTrackLiked(track),
+                          ),
+                        );
+                      },
+              );
+            },
           ),
-        );
+        ];
 
       case LibrarySection.albums:
         if (state.albums.isEmpty) {
-          return const VynlEmptyState(
-            icon: Icons.album_outlined,
-            title: 'No albums indexed',
-            message: 'Albums from your local audio collection appear here.',
-          );
+          return <Widget>[
+            ...headerSlivers,
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+              sliver: const SliverToBoxAdapter(
+                child: VynlEmptyState(
+                  icon: Icons.album_outlined,
+                  title: 'No albums indexed',
+                  message:
+                      'Albums appear automatically after scanning local music.',
+                ),
+              ),
+            ),
+          ];
         }
-        return _AlbumsView(albums: state.albums);
+        return <Widget>[
+          ...headerSlivers,
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 200,
+                crossAxisSpacing: VynlSpacing.sm,
+                mainAxisSpacing: VynlSpacing.sm,
+                childAspectRatio: 0.78,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final album = state.albums[index];
+                  return VynlSurfacePanel(
+                    padding: EdgeInsets.zero,
+                    child: InkWell(
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => AlbumDetailScreen(album: album),
+                          ),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(VynlSpacing.sm),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Expanded(
+                              child: LayoutBuilder(
+                                builder: (context, constraints) => Center(
+                                  child: VynlArtwork(
+                                    artworkPath: album.artworkPath,
+                                    size: constraints.maxWidth <
+                                            constraints.maxHeight
+                                        ? constraints.maxWidth
+                                        : constraints.maxHeight,
+                                    fallbackIcon: Icons.album_outlined,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: VynlSpacing.xs),
+                            Text(
+                              album.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              album.artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall,
+                            ),
+                            Text(
+                              '${album.trackCount} '
+                              '${album.trackCount == 1 ? 'song' : 'songs'}',
+                              style: VynlTypography.tabular(
+                                textTheme.labelSmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                childCount: state.albums.length,
+              ),
+            ),
+          ),
+        ];
 
       case LibrarySection.artists:
         if (state.artists.isEmpty) {
-          return const VynlEmptyState(
-            icon: Icons.person_outline_rounded,
-            title: 'No artists indexed',
-            message: 'Artists from your local audio collection appear here.',
-          );
+          return <Widget>[
+            ...headerSlivers,
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+              sliver: const SliverToBoxAdapter(
+                child: VynlEmptyState(
+                  icon: Icons.person_outline_rounded,
+                  title: 'No artists indexed',
+                  message:
+                      'Artists appear automatically after scanning local music.',
+                ),
+              ),
+            ),
+          ];
         }
-        return VynlSurfacePanel(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: <Widget>[
-              for (var i = 0; i < state.artists.length; i++) ...<Widget>[
-                if (i > 0) const Divider(),
-                InkWell(
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            ArtistDetailScreen(artist: state.artists[i]),
+        return <Widget>[
+          ...headerSlivers,
+          SliverList.separated(
+            itemCount: state.artists.length,
+            separatorBuilder: (context, index) => const Divider(),
+            itemBuilder: (context, i) {
+              final artist = state.artists[i];
+              return InkWell(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ArtistDetailScreen(artist: artist),
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: VynlSpacing.md,
+                    vertical: VynlSpacing.sm,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      VynlArtwork(
+                        artworkPath: artist.artworkPath,
+                        size: 48,
+                        borderRadius: 24,
+                        fallbackIcon: Icons.person_outline_rounded,
                       ),
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: VynlSpacing.md,
-                      vertical: VynlSpacing.sm,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        VynlArtwork(
-                          artworkPath: state.artists[i].artworkPath,
-                          size: 44,
-                          fallbackIcon: Icons.person_outline_rounded,
-                        ),
-                        const SizedBox(width: VynlSpacing.sm),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                state.artists[i].name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w500,
-                                ),
+                      const SizedBox(width: VynlSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              artist.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w500,
                               ),
-                              Text(
-                                '${state.artists[i].albumCount} '
-                                '${state.artists[i].albumCount == 1 ? 'album' : 'albums'} · '
-                                '${state.artists[i].trackCount} '
-                                '${state.artists[i].trackCount == 1 ? 'track' : 'tracks'}',
-                                style: VynlTypography.tabular(
-                                  textTheme.bodySmall,
-                                ),
+                            ),
+                            Text(
+                              '${artist.albumCount} '
+                              '${artist.albumCount == 1 ? 'album' : 'albums'} · '
+                              '${artist.trackCount} '
+                              '${artist.trackCount == 1 ? 'track' : 'tracks'}',
+                              style: VynlTypography.tabular(
+                                textTheme.bodySmall,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: colors.inkSecondary,
-                        ),
-                      ],
-                    ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: colors.inkSecondary,
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ],
+              );
+            },
           ),
-        );
+        ];
 
       case LibrarySection.folders:
         if (state.folders.isEmpty) {
-          return VynlEmptyState(
-            icon: Icons.folder_outlined,
-            title: 'No audio folders yet',
-            message: 'Folders containing scanned music appear here so you can '
-                'exclude directories.',
-            action: OutlinedButton(
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const ExcludedFoldersScreen(),
+          return <Widget>[
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+              sliver: SliverToBoxAdapter(
+                child: VynlEmptyState(
+                  icon: Icons.folder_outlined,
+                  title: 'No folders discovered',
+                  message:
+                      'Scan local audio or add custom folder exclusions manually.',
+                  action: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ExcludedFoldersScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.folder_off_outlined),
+                    label: const Text('Manage excluded folders'),
                   ),
-                );
-              },
-              child: const Text('Configure folder path'),
+                ),
+              ),
             ),
-          );
+          ];
         }
-        return VynlSurfacePanel(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: <Widget>[
-              for (var i = 0; i < state.folders.length; i++) ...<Widget>[
-                if (i > 0) const Divider(),
-                SwitchListTile(
-                  value: !state.folders[i].isExcluded,
-                  onChanged: (included) {
-                    unawaited(
-                      controller.setFolderExcluded(
-                        state.folders[i].folderPath,
-                        excluded: !included,
+        final allExcluded = state.folders.every((folder) => folder.isExcluded);
+        return <Widget>[
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              0,
+              horizontalPadding,
+              VynlSpacing.sm,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        unawaited(
+                          controller.setAllFoldersExcluded(
+                            state.folders.map((f) => f.folderPath),
+                            excluded: !allExcluded,
+                          ),
+                        );
+                      },
+                      icon: Icon(
+                        allExcluded
+                            ? Icons.deselect_rounded
+                            : Icons.select_all_rounded,
+                        size: 18,
                       ),
-                    );
-                  },
-                  title: Text(
-                    state.folders[i].folderName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
+                      label: Text(
+                        allExcluded ? 'Deselect all' : 'Select all',
+                      ),
                     ),
                   ),
-                  subtitle: Text(
-                    state.folders[i].isExcluded
-                        ? '${state.folders[i].folderPath} · Excluded'
-                        : '${state.folders[i].folderPath} · '
-                            '${state.folders[i].trackCount} '
-                            '${state.folders[i].trackCount == 1 ? 'track' : 'tracks'}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: VynlTypography.tabular(textTheme.bodySmall),
+                  const SizedBox(width: VynlSpacing.sm),
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ExcludedFoldersScreen(),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      label: const Text('Manage'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SliverList.separated(
+            itemCount: state.folders.length,
+            separatorBuilder: (context, index) => const Divider(),
+            itemBuilder: (context, i) {
+              final folder = state.folders[i];
+              return SwitchListTile(
+                value: folder.isExcluded,
+                onChanged: (excluded) {
+                  unawaited(
+                    controller.setFolderExcluded(
+                      folder.folderPath,
+                      excluded: excluded,
+                    ),
+                  );
+                },
+                title: Text(
+                  folder.folderName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  folder.isExcluded
+                      ? '${folder.folderPath} · Excluded'
+                      : '${folder.folderPath} · ${folder.trackCount} '
+                          '${folder.trackCount == 1 ? 'track' : 'tracks'}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: VynlTypography.tabular(textTheme.bodySmall),
+                ),
+              );
+            },
+          ),
+        ];
+
+      case LibrarySection.playlists:
+        return const <Widget>[];
+    }
+  }
+
+  List<Widget> _buildPlaylistsSlivers(
+    BuildContext context,
+    PlaylistsState playlistsState,
+    double horizontalPadding,
+  ) {
+    final colors = context.vynlColors;
+    final textTheme = Theme.of(context).textTheme;
+    final controller = ref.read(playlistsControllerProvider.notifier);
+    final playlists = playlistsState.filteredPlaylists;
+
+    return <Widget>[
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(
+          horizontalPadding,
+          0,
+          horizontalPadding,
+          VynlSpacing.sm,
+        ),
+        sliver: SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  FilledButton.icon(
+                    onPressed: () => showPlaylistEditorSheet(context),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('New playlist'),
+                  ),
+                ],
+              ),
+              if (playlistsState.folders.isNotEmpty) ...<Widget>[
+                const SizedBox(height: VynlSpacing.sm),
+                SizedBox(
+                  height: 36,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: <Widget>[
+                      ChoiceChip(
+                        label: const Text('All'),
+                        selected: playlistsState.selectedFolderId == null,
+                        onSelected: (_) =>
+                            controller.selectFolderFilter(null),
+                      ),
+                      const SizedBox(width: VynlSpacing.xs),
+                      for (final folder in playlistsState.folders) ...<Widget>[
+                        ChoiceChip(
+                          label: Text(folder.name),
+                          selected:
+                              playlistsState.selectedFolderId == folder.id,
+                          onSelected: (_) =>
+                              controller.selectFolderFilter(folder.id),
+                        ),
+                        const SizedBox(width: VynlSpacing.xs),
+                      ],
+                    ],
                   ),
                 ),
               ],
             ],
           ),
-        );
-    }
+        ),
+      ),
+      if (playlists.isEmpty)
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+          sliver: SliverToBoxAdapter(
+            child: VynlEmptyState(
+              icon: Icons.queue_music_rounded,
+              title: 'No playlists yet',
+              message: 'Create a playlist to organize your music.',
+              action: FilledButton.icon(
+                onPressed: () => showPlaylistEditorSheet(context),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Create playlist'),
+              ),
+            ),
+          ),
+        )
+      else
+        SliverList.separated(
+          itemCount: playlists.length,
+          separatorBuilder: (context, index) => const Divider(),
+          itemBuilder: (context, index) {
+            final playlist = playlists[index];
+            return ListTile(
+              leading: PlaylistArtwork(
+                customArtworkPath: playlist.artworkPath,
+                previewArtPaths: playlist.previewArtPaths,
+                size: 52,
+              ),
+              title: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      playlist.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (playlist.isPinned)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Icon(
+                        Icons.push_pin_rounded,
+                        size: 14,
+                        color: colors.accent,
+                      ),
+                    ),
+                ],
+              ),
+              subtitle: Text(
+                '${playlist.trackCount} '
+                '${playlist.trackCount == 1 ? 'song' : 'songs'}'
+                '${playlist.description.isNotEmpty ? ' · ${playlist.description}' : ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: VynlTypography.tabular(textTheme.bodySmall),
+              ),
+              trailing: Icon(
+                Icons.chevron_right_rounded,
+                color: colors.inkSecondary,
+              ),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        PlaylistDetailScreen(playlistId: playlist.id),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+    ];
   }
 }
 
@@ -429,8 +1008,8 @@ class _ScanProgressBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-
     return VynlSurfacePanel(
+      padding: const EdgeInsets.all(VynlSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -527,8 +1106,9 @@ class _SectionPillsRow extends StatelessWidget {
                   constraints: const BoxConstraints(
                     minHeight: VynlSpacing.minTouchTarget,
                   ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: VynlSpacing.md),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: VynlSpacing.md,
+                  ),
                   alignment: Alignment.center,
                   child: Text(
                     section.label,
@@ -571,9 +1151,7 @@ class _FilterAndSortBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
-    final showTrackSortOptions =
-        state.selectedSection == LibrarySection.songs ||
-            state.selectedSection == LibrarySection.liked;
+    final hasQuery = filterController.text.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -584,16 +1162,16 @@ class _FilterAndSortBar extends StatelessWidget {
               child: TextField(
                 controller: filterController,
                 onChanged: onQueryChanged,
+                textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText:
-                      'Filter ${state.selectedSection.label.toLowerCase()}',
+                  hintText: 'Filter ${state.selectedSection.label.toLowerCase()}',
                   prefixIcon: Icon(
                     Icons.filter_list_rounded,
                     color: colors.inkSecondary,
                   ),
-                  suffixIcon: state.filter.searchQuery.isNotEmpty
+                  suffixIcon: hasQuery
                       ? IconButton(
-                          tooltip: 'Clear filter text',
+                          tooltip: 'Clear filter',
                           onPressed: onClearQuery,
                           icon: const Icon(Icons.close_rounded),
                         )
@@ -601,60 +1179,56 @@ class _FilterAndSortBar extends StatelessWidget {
                 ),
               ),
             ),
-            if (showTrackSortOptions) ...<Widget>[
-              const SizedBox(width: VynlSpacing.xs),
-              PopupMenuButton<LibrarySortOption>(
-                tooltip: 'Sort tracks by',
-                onSelected: onSortChanged,
-                itemBuilder: (context) => LibrarySortOption.values
-                    .map(
-                      (option) => PopupMenuItem<LibrarySortOption>(
-                        value: option,
-                        child: Row(
-                          children: <Widget>[
+            const SizedBox(width: VynlSpacing.xs),
+            PopupMenuButton<LibrarySortOption>(
+              tooltip: 'Sort library',
+              initialValue: state.filter.sortBy,
+              onSelected: onSortChanged,
+              itemBuilder: (context) => LibrarySortOption.values
+                  .map(
+                    (option) => PopupMenuItem<LibrarySortOption>(
+                      value: option,
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(child: Text(option.label)),
+                          if (option == state.filter.sortBy)
                             Icon(
-                              option == state.filter.sortBy
-                                  ? Icons.check_rounded
-                                  : Icons.sort_rounded,
+                              Icons.check_rounded,
                               size: 18,
-                              color: option == state.filter.sortBy
-                                  ? colors.accent
-                                  : colors.inkSecondary,
+                              color: colors.accent,
                             ),
-                            const SizedBox(width: VynlSpacing.xs),
-                            Text(option.label),
-                          ],
-                        ),
+                        ],
                       ),
-                    )
-                    .toList(growable: false),
-                child: Container(
-                  height: VynlSpacing.minTouchTarget,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: VynlSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: BorderRadius.circular(
-                      VynlSpacing.controlRadius,
                     ),
-                    border: Border.all(color: colors.border),
+                  )
+                  .toList(growable: false),
+              child: Container(
+                height: VynlSpacing.minTouchTarget,
+                padding: const EdgeInsets.symmetric(horizontal: VynlSpacing.sm),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(
+                    VynlSpacing.controlRadius,
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(Icons.sort_rounded,
-                          size: 18, color: colors.inkPrimary),
-                      const SizedBox(width: VynlSpacing.xxs),
-                      Text(
-                        state.filter.sortBy.label,
-                        style: textTheme.labelMedium,
-                      ),
-                    ],
-                  ),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      Icons.sort_rounded,
+                      size: 18,
+                      color: colors.inkPrimary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      state.filter.sortBy.label,
+                      style: textTheme.labelMedium,
+                    ),
+                  ],
                 ),
               ),
-            ],
-            const SizedBox(width: VynlSpacing.xxs),
+            ),
             IconButton(
               tooltip: state.filter.direction == SortDirection.ascending
                   ? 'Sort descending'
@@ -664,125 +1238,41 @@ class _FilterAndSortBar extends StatelessWidget {
                 state.filter.direction == SortDirection.ascending
                     ? Icons.arrow_upward_rounded
                     : Icons.arrow_downward_rounded,
+                size: 20,
               ),
             ),
           ],
         ),
-        if (showTrackSortOptions && state.genres.isNotEmpty) ...<Widget>[
+        if (state.genres.isNotEmpty &&
+            (state.selectedSection == LibrarySection.songs ||
+                state.selectedSection == LibrarySection.liked)) ...<Widget>[
           const SizedBox(height: VynlSpacing.xs),
           SizedBox(
             height: 36,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.only(right: VynlSpacing.xs),
-                  child: ChoiceChip(
-                    label: const Text('All genres'),
-                    selected: state.filter.genre == null,
-                    onSelected: (_) => onGenreChanged(null),
-                  ),
+                ChoiceChip(
+                  label: const Text('All genres'),
+                  selected: state.filter.genre == null,
+                  onSelected: (_) => onGenreChanged(null),
                 ),
-                for (final genre in state.genres)
-                  Padding(
-                    padding: const EdgeInsets.only(right: VynlSpacing.xs),
-                    child: ChoiceChip(
-                      label: Text(genre),
-                      selected: state.filter.genre == genre,
-                      onSelected: (selected) {
-                        onGenreChanged(selected ? genre : null);
-                      },
+                const SizedBox(width: VynlSpacing.xs),
+                for (final genre in state.genres) ...<Widget>[
+                  ChoiceChip(
+                    label: Text(genre),
+                    selected: state.filter.genre == genre,
+                    onSelected: (_) => onGenreChanged(
+                      state.filter.genre == genre ? null : genre,
                     ),
                   ),
+                  const SizedBox(width: VynlSpacing.xs),
+                ],
               ],
             ),
           ),
         ],
       ],
-    );
-  }
-}
-
-class _AlbumsView extends StatelessWidget {
-  const _AlbumsView({required this.albums});
-
-  final List<LibraryAlbum> albums;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colors = context.vynlColors;
-    final width = MediaQuery.sizeOf(context).width;
-    final columns = width >= VynlSpacing.expandedBreakpoint ? 3 : 2;
-
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: columns,
-        crossAxisSpacing: VynlSpacing.sm,
-        mainAxisSpacing: VynlSpacing.sm,
-        childAspectRatio: 0.78,
-      ),
-      itemCount: albums.length,
-      itemBuilder: (context, index) {
-        final album = albums[index];
-        return VynlSurfacePanel(
-          padding: EdgeInsets.zero,
-          child: InkWell(
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => AlbumDetailScreen(album: album),
-                ),
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(VynlSpacing.sm),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => Center(
-                        child: VynlArtwork(
-                          artworkPath: album.artworkPath,
-                          size: constraints.maxHeight,
-                          useEmblemFallback: true,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: VynlSpacing.xs),
-                  Text(
-                    album.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    album.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${album.trackCount} '
-                    '${album.trackCount == 1 ? 'track' : 'tracks'}',
-                    style: VynlTypography.tabular(
-                      textTheme.labelSmall
-                          ?.copyWith(color: colors.inkSecondary),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/library_screen.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/presentation/mini_player.dart';
+import 'package:vynl/features/playlists/application/playlists_controller.dart';
 import 'package:vynl/features/search/presentation/search_screen.dart';
 import 'package:vynl/features/shell/domain/vynl_tab.dart';
 
@@ -31,6 +32,9 @@ class _VynlShellState extends ConsumerState<VynlShell>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(ref.read(libraryControllerProvider.notifier).initialize());
+        unawaited(ref.read(playlistsControllerProvider.notifier).refresh());
+        // Warm AudioService lazily after first frame for instant startup.
+        unawaited(ref.read(audioEngineProvider).initialize());
       }
     });
   }

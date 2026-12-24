@@ -5,7 +5,7 @@ import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_emblem.dart';
 
-/// Displays cached local artwork cleanly with Analog Precision fallback.
+/// Displays cached local artwork with DPR-aware decode sizing and fallback.
 class VynlArtwork extends StatelessWidget {
   const VynlArtwork({
     this.artworkPath,
@@ -29,27 +29,37 @@ class VynlArtwork extends StatelessWidget {
     final colors = context.vynlColors;
     final path = artworkPath;
     final hasFile = path != null && path.isNotEmpty;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final decodePx = (size * dpr).round().clamp(48, 1024);
 
-    return Container(
-      width: size,
-      height: size,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: colors.surfaceMuted,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: colors.border),
+    return RepaintBoundary(
+      child: Container(
+        width: size,
+        height: size,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: colors.surfaceMuted,
+          borderRadius: BorderRadius.circular(borderRadius),
+          border: Border.all(
+            color: isActive ? colors.accent : colors.border,
+            width: isActive ? 1.2 : 1,
+          ),
+        ),
+        child: hasFile
+            ? Image.file(
+                File(path),
+                width: size,
+                height: size,
+                cacheWidth: decodePx,
+                cacheHeight: decodePx,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.low,
+                errorBuilder: (context, error, stackTrace) =>
+                    _buildFallback(colors),
+              )
+            : _buildFallback(colors),
       ),
-      child: hasFile
-          ? Image.file(
-              File(path),
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.medium,
-              errorBuilder: (context, error, stackTrace) =>
-                  _buildFallback(colors),
-            )
-          : _buildFallback(colors),
     );
   }
 
@@ -57,7 +67,7 @@ class VynlArtwork extends StatelessWidget {
     if (useEmblemFallback) {
       return Center(
         child: VynlEmblem(
-          size: (size * 0.6).clamp(24.0, 96.0),
+          size: (size * 0.62).clamp(24.0, 112.0),
           semanticLabel: null,
         ),
       );
@@ -66,8 +76,8 @@ class VynlArtwork extends StatelessWidget {
     return Center(
       child: Icon(
         fallbackIcon,
-        color: isActive ? colors.accent : colors.inkPrimary,
-        size: (size * 0.45).clamp(18.0, 48.0),
+        color: isActive ? colors.accent : colors.inkSecondary,
+        size: (size * 0.44).clamp(18.0, 48.0),
       ),
     );
   }

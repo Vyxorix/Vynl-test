@@ -140,6 +140,20 @@ final class LocalLibraryRepository {
     );
   }
 
+  Future<void> setAllFoldersExcluded(
+    Iterable<String> folderPaths, {
+    required bool excluded,
+  }) {
+    final normalized = folderPaths
+        .map(MetadataSanitizer.normalizeFolderPath)
+        .toSet();
+    return _database.setAllFoldersExcluded(
+      normalized,
+      excluded: excluded,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
   Future<List<AudioFolderInfo>> queryFolders({
     Set<String> discoveredFolders = const <String>{},
   }) async {

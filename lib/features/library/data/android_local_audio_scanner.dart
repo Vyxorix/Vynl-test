@@ -37,6 +37,15 @@ final class AndroidLocalAudioScanner implements LocalAudioScanner {
   }
 
   @override
+  Future<String?> pickPlaylistArtwork() async {
+    try {
+      return await _channel.invokeMethod<String>('pickPlaylistArtwork');
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
   Future<List<RawAudioInventoryItem>> scanInventory({
     int minDurationMs = 5000,
   }) async {

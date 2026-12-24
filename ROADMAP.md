@@ -58,14 +58,17 @@ Every feature uses strictly one of four statuses:
 | Queue & position persistence across restarts + invalid/deleted file error recovery | Implemented | SQLite `queue_snapshots` v2 migration + honest inline errors |
 | Product UI copy cleanup (removed phase/milestone/manifesto/placeholder UI) | Implemented | Clean consumer-ready Home, Search, Library, Settings & Profile |
 
-## Phase 4 — Queue, Playlists & Library Views
+## Phase 4 — Queue, Playlists & Library Management
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Interactive playback queue (reorder, remove, play next, save queue) | Not started | — |
-| Local user playlists (create, rename, reorder, M3U import/export) | Not started | — |
-| Library views (Tracks, Albums, Artists, Folders, Playlists) | Not started | — |
-| Personal Home view (on-device listening history & library shortcuts only) | Not started | Must never include recommendations |
+| Live queue management (play next, add, remove, reorder, clear, restore) | Implemented | SQLite `queue_snapshots` + live `just_audio` mutations + Queue sheet |
+| Playlists CRUD, artwork (picker + 2×2 mosaic), descriptions & folders | Implemented | SQLite v3 (`playlists`, `playlist_folders`, `playlist_entries`) |
+| Duplicate detection, reorder tracks, pin playlists to Home | Implemented | Composite PK prevents duplicates; `ON DELETE CASCADE` integrity |
+| Recently played history (`listening_history`) | Implemented | Deduplicated real play history shelf on Home |
+| Multi-select batch actions & folder Select all / Deselect all | Implemented | Songs/Liked/Playlist multi-select + atomic folder toggle |
+| Flagship product UI redesign & cold-start/scroll optimization | Implemented | Sliver virtualization, DPR artwork cache, lazy `AudioService` init |
+| Mini-player first-tap fix & stop-on-task-removal fix | Implemented | `_isLoadingQueue` idle guard + `onTaskRemoved` halt preserving state |
 
 ## Phase 5 — User-Enabled Search & External Source Providers
 

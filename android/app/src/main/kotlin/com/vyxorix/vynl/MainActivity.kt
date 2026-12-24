@@ -1,5 +1,6 @@
 package com.vyxorix.vynl
 
+import android.content.Intent
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -33,6 +34,23 @@ class MainActivity : AudioServiceActivity() {
             ) == true
         if (!handled) {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
+        val handled =
+            localAudioBridge?.handleActivityResult(
+                requestCode = requestCode,
+                resultCode = resultCode,
+                data = data,
+            ) == true
+        if (!handled) {
+            super.onActivityResult(requestCode, resultCode, data)
         }
     }
 

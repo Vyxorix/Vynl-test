@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:vynl/features/playback/domain/audio_engine.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/domain/playback_queue.dart';
@@ -22,9 +23,15 @@ final class FakeAudioEngine implements AudioEngine {
   int loadQueueCalls = 0;
   Duration? lastInitialPosition;
   bool? lastAutoPlay;
+  VoidCallback? onBeforeTaskRemoved;
 
   @override
   Stream<AudioEngineEvent> get events => _controller.stream;
+
+  @override
+  void setOnBeforeTaskRemoved(VoidCallback? callback) {
+    onBeforeTaskRemoved = callback;
+  }
 
   @override
   Future<void> initialize() async {}
@@ -45,6 +52,60 @@ final class FakeAudioEngine implements AudioEngine {
     bufferedPosition = Duration.zero;
     errorMessage = null;
     status = autoPlay ? PlaybackStatus.playing : PlaybackStatus.paused;
+    _emit();
+  }
+
+  @override
+  Future<void> insertItems(int index, List<PlayableMediaItem> items) async {
+    final safeIndex = index.clamp(0, loadedItems.length);
+    final updated = List<PlayableMediaItem>.of(loadedItems)
+      ..insertAll(safeIndex, items);
+    loadedItems = List<PlayableMediaItem>.unmodifiable(updated);
+    if (currentIndex >= safeIndex) {
+      currentIndex += items.length;
+    }
+    _emit();
+  }
+
+  @override
+  Future<void> removeItemAt(int index) async {
+    if (index < 0 || index >= loadedItems.length) {
+      return;
+    }
+    if (loadedItems.length == 1) {
+      await stop();
+      return;
+    }
+    final updated = List<PlayableMediaItem>.of(loadedItems)..removeAt(index);
+    loadedItems = List<PlayableMediaItem>.unmodifiable(updated);
+    if (index < currentIndex) {
+      currentIndex -= 1;
+    } else if (currentIndex >= loadedItems.length) {
+      currentIndex = loadedItems.length - 1;
+    }
+    _emit();
+  }
+
+  @override
+  Future<void> moveItem(int oldIndex, int newIndex) async {
+    if (oldIndex < 0 ||
+        oldIndex >= loadedItems.length ||
+        newIndex < 0 ||
+        newIndex >= loadedItems.length ||
+        oldIndex == newIndex) {
+      return;
+    }
+    final updated = List<PlayableMediaItem>.of(loadedItems);
+    final moved = updated.removeAt(oldIndex);
+    updated.insert(newIndex, moved);
+    loadedItems = List<PlayableMediaItem>.unmodifiable(updated);
+    if (currentIndex == oldIndex) {
+      currentIndex = newIndex;
+    } else if (oldIndex < currentIndex && newIndex >= currentIndex) {
+      currentIndex -= 1;
+    } else if (oldIndex > currentIndex && newIndex <= currentIndex) {
+      currentIndex += 1;
+    }
     _emit();
   }
 
@@ -177,6 +238,11 @@ final class FakeAudioEngine implements AudioEngine {
 
   void emitPosition(Duration nextPosition) {
     position = nextPosition;
+    _emit();
+  }
+
+  void emitIdle() {
+    status = PlaybackStatus.idle;
     _emit();
   }
 

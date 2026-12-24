@@ -30,6 +30,7 @@ internal class LocalAudioBridge(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingArtworkResult: MethodChannel.Result? = null
 
     fun onMethodCall(
         call: MethodCall,
@@ -43,6 +44,7 @@ internal class LocalAudioBridge(
                 result.success(true)
             }
             "openAppSettings" -> result.success(openApplicationSettings())
+            "pickPlaylistArtwork" -> handlePickPlaylistArtwork(result)
             "scanMediaInventory" -> {
                 val minDurationMs = (call.argument<Number>("minDurationMs")?.toLong()) ?: 5000L
                 runInBackground(result) {
@@ -478,8 +480,64 @@ internal class LocalAudioBridge(
         return if (!parent.isNullOrBlank()) parent else "/"
     }
 
+    private fun handlePickPlaylistArtwork(result: MethodChannel.Result) {
+        if (pendingArtworkResult != null) {
+            result.error("PICKER_IN_PROGRESS", "Artwork picker already active", null)
+            return
+        }
+        try {
+            pendingArtworkResult = result
+            val intent =
+                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                }
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, REQUEST_CODE_ARTWORK_PICKER)
+        } catch (e: Exception) {
+            pendingArtworkResult = null
+            result.error("PICKER_ERROR", e.message ?: "Unable to open image picker", null)
+        }
+    }
+
+    fun handleActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ): Boolean {
+        if (requestCode != REQUEST_CODE_ARTWORK_PICKER) {
+            return false
+        }
+        val pending = pendingArtworkResult ?: return true
+        pendingArtworkResult = null
+
+        val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+        if (uri == null) {
+            pending.success(null)
+            return true
+        }
+        runInBackground(pending) {
+            copyPickedArtwork(uri)
+        }
+        return true
+    }
+
+    private fun copyPickedArtwork(uri: Uri): String? {
+        val context = activity.applicationContext
+        val bytes =
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                stream.readBytes()
+            } ?: return null
+        if (bytes.isEmpty()) return null
+        val targetDir = File(context.filesDir, PLAYLIST_ART_DIR).apply {
+            if (!exists()) mkdirs()
+        }
+        return cacheArtworkBytes(targetDir, bytes)
+    }
+
     fun dispose() {
         pendingPermissionResult = null
+        pendingArtworkResult = null
         executor.shutdownNow()
     }
 
@@ -487,10 +545,12 @@ internal class LocalAudioBridge(
         const val CHANNEL_NAME = "com.vyxorix.vynl/local_audio"
         private const val REQUEST_CODE_AUDIO = 4201
         private const val REQUEST_CODE_NOTIFICATIONS = 4202
+        private const val REQUEST_CODE_ARTWORK_PICKER = 4203
         private const val PREFS_NAME = "vynl_native_permissions"
         private const val KEY_ASKED_PERMISSION = "asked_media_audio_permission"
         private const val KEY_ASKED_NOTIFICATIONS = "asked_notification_permission"
         private const val ARTWORK_CACHE_DIR = "vynl_artwork"
+        private const val PLAYLIST_ART_DIR = "vynl_playlist_art"
         private const val MAX_ARTWORK_PX = 512
 
         private const val STATUS_GRANTED = "granted"

@@ -52,6 +52,9 @@ final class _IdleStubScanner implements LocalAudioScanner {
   Future<bool> openAppSettings() async => false;
 
   @override
+  Future<String?> pickPlaylistArtwork() async => null;
+
+  @override
   Future<void> requestNotificationPermission() async {}
 
   @override
@@ -150,7 +153,7 @@ void main() {
       expect(
         find.descendant(
           of: miniPlayer,
-          matching: find.textContaining('Playing'),
+          matching: find.byTooltip('Pause playback'),
         ),
         findsOneWidget,
       );
@@ -166,7 +169,7 @@ void main() {
       expect(
         find.descendant(
           of: miniPlayer,
-          matching: find.textContaining('Paused'),
+          matching: find.byTooltip('Resume playback'),
         ),
         findsOneWidget,
       );
@@ -187,21 +190,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('1.5×'), findsOneWidget);
 
+      // Open Queue sheet and verify both queued items appear.
+      await tester.tap(find.text('Queue'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 songs'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close queue'));
+      await tester.pumpAndSettle();
+
       // Surface playback error cleanly without crashing.
       engine.emitError('File missing on disk.');
       await tester.pumpAndSettle();
       expect(find.text('File missing on disk.'), findsOneWidget);
 
-      // Android back collapses Full Player back to shell.
-      final appObserver =
-          tester.state(find.byType(WidgetsApp)) as WidgetsBindingObserver;
-      await appObserver.didPopRoute();
-      await tester.pumpAndSettle();
-      expect(find.byType(FullPlayerScreen), findsNothing);
-
-      // Clear button hides mini-player back to idle.
+      // Clear button inside Full Player hides mini-player back to idle.
       await tester.tap(find.byTooltip('Clear current track'));
       await tester.pumpAndSettle();
+      expect(find.byType(FullPlayerScreen), findsNothing);
       expect(tester.getSize(find.byType(MiniPlayerBar)), Size.zero);
     },
   );

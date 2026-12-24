@@ -132,7 +132,7 @@ final class DbTrackRecord {
 final class LibraryDatabase {
   LibraryDatabase._(this._dbPath, {this.singleInstance = true});
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const String defaultFileName = 'vynl_library.db';
   static const String _keyLastScanMs = 'last_scan_ms';
 
@@ -180,10 +180,14 @@ final class LibraryDatabase {
       onCreate: (db, version) async {
         await _createSchemaV1(db);
         await _createQueueTableV2(db);
+        await _createPhase4TablesV3(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await _createQueueTableV2(db);
+        }
+        if (oldVersion < 3) {
+          await _createPhase4TablesV3(db);
         }
       },
     );
@@ -290,6 +294,56 @@ final class LibraryDatabase {
   Future<void> clearQueueSnapshot() async {
     final db = await database;
     await db.delete('queue_snapshots');
+  }
+
+  Future<void> _createPhase4TablesV3(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS playlist_folders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        created_at_ms INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS playlists (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        artwork_path TEXT,
+        folder_id INTEGER REFERENCES playlist_folders(id) ON DELETE SET NULL,
+        is_pinned INTEGER NOT NULL DEFAULT 0,
+        created_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS playlist_entries (
+        playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+        track_source_key TEXT NOT NULL,
+        position_index INTEGER NOT NULL,
+        added_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (playlist_id, track_source_key)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_playlist_entries_order '
+      'ON playlist_entries(playlist_id, position_index)',
+    );
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS listening_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        track_source_key TEXT NOT NULL,
+        played_at_ms INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_listening_history_time '
+      'ON listening_history(played_at_ms DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_listening_history_track '
+      'ON listening_history(track_source_key)',
+    );
   }
 
   Future<Map<String, DbTrackFingerprint>> fetchTrackFingerprints() async {
@@ -555,6 +609,32 @@ final class LibraryDatabase {
         whereArgs: <Object?>[folderPath],
       );
     }
+  }
+
+  Future<void> setAllFoldersExcluded(
+    Iterable<String> folderPaths, {
+    required bool excluded,
+    required int nowMs,
+  }) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      if (!excluded) {
+        await txn.delete('excluded_folders');
+        return;
+      }
+      final batch = txn.batch();
+      for (final folderPath in folderPaths) {
+        batch.insert(
+          'excluded_folders',
+          <String, Object?>{
+            'folder_path': folderPath,
+            'added_at_ms': nowMs,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   Future<int?> getLastScanTimeMs() async {

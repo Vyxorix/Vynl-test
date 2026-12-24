@@ -47,6 +47,9 @@ final class _InteractiveStubScanner implements LocalAudioScanner {
   }
 
   @override
+  Future<String?> pickPlaylistArtwork() async => null;
+
+  @override
   Future<List<RawAudioInventoryItem>> scanInventory({
     int minDurationMs = 5000,
   }) async {
@@ -173,7 +176,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(MiniPlayerBar),
-          matching: find.textContaining('Playing'),
+          matching: find.byTooltip('Pause playback'),
         ),
         findsOneWidget,
       );
@@ -210,6 +213,11 @@ void main() {
       await tester.tap(find.text('Excluded folders'));
       await tester.pumpAndSettle();
       expect(find.text('Recordings'), findsOneWidget);
+      await tester.tap(find.text('Select all'));
+      await tester.pumpAndSettle();
+      expect(find.text('Deselect all'), findsOneWidget);
+      await tester.tap(find.text('Deselect all'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(SwitchListTile, 'Recordings'));
       await tester.pumpAndSettle();
 

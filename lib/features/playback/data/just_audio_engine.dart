@@ -1,15 +1,44 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:vynl/features/playback/data/vynl_audio_handler.dart';
 import 'package:vynl/features/playback/domain/audio_engine.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 
-/// Production [AudioEngine] backed by `audio_service` + `just_audio`.
+/// Lazy [AudioEngine] backed by `audio_service` + `just_audio`.
+///
+/// Initializing `AudioService` lazily after the first frame keeps cold app
+/// launch instantaneous while still guaranteeing a single shared handler.
 final class JustAudioEngine implements AudioEngine {
-  JustAudioEngine._(this._handler);
+  JustAudioEngine();
 
-  final VynlAudioHandler _handler;
+  final StreamController<AudioEngineEvent> _eventsController =
+      StreamController<AudioEngineEvent>.broadcast();
 
-  static Future<JustAudioEngine> create() async {
+  VynlAudioHandler? _handler;
+  StreamSubscription<AudioEngineEvent>? _handlerSub;
+  Future<VynlAudioHandler>? _initFuture;
+  VoidCallback? _onBeforeTaskRemoved;
+
+  @override
+  Stream<AudioEngineEvent> get events => _eventsController.stream;
+
+  @override
+  void setOnBeforeTaskRemoved(VoidCallback? callback) {
+    _onBeforeTaskRemoved = callback;
+    _handler?.onBeforeTaskRemoved = callback;
+  }
+
+  Future<VynlAudioHandler> _ensureHandler() {
+    final existing = _handler;
+    if (existing != null) {
+      return Future<VynlAudioHandler>.value(existing);
+    }
+    return _initFuture ??= _createHandler();
+  }
+
+  Future<VynlAudioHandler> _createHandler() async {
     final handler = await AudioService.init<VynlAudioHandler>(
       builder: VynlAudioHandler.new,
       config: const AudioServiceConfig(
@@ -21,15 +50,21 @@ final class JustAudioEngine implements AudioEngine {
         androidStopForegroundOnPause: true,
       ),
     );
+    handler.onBeforeTaskRemoved = _onBeforeTaskRemoved;
     await handler.initialize();
-    return JustAudioEngine._(handler);
+    _handler = handler;
+    _handlerSub = handler.engineEvents.listen((event) {
+      if (!_eventsController.isClosed) {
+        _eventsController.add(event);
+      }
+    });
+    return handler;
   }
 
   @override
-  Stream<AudioEngineEvent> get events => _handler.engineEvents;
-
-  @override
-  Future<void> initialize() => _handler.initialize();
+  Future<void> initialize() async {
+    await _ensureHandler();
+  }
 
   @override
   Future<void> loadQueue(
@@ -37,8 +72,9 @@ final class JustAudioEngine implements AudioEngine {
     required int initialIndex,
     Duration initialPosition = Duration.zero,
     bool autoPlay = true,
-  }) {
-    return _handler.loadQueue(
+  }) async {
+    final handler = await _ensureHandler();
+    await handler.loadQueue(
       items,
       initialIndex: initialIndex,
       initialPosition: initialPosition,
@@ -47,30 +83,71 @@ final class JustAudioEngine implements AudioEngine {
   }
 
   @override
-  Future<void> play() => _handler.play();
+  Future<void> insertItems(int index, List<PlayableMediaItem> items) async {
+    final handler = await _ensureHandler();
+    await handler.insertItems(index, items);
+  }
 
   @override
-  Future<void> pause() => _handler.pause();
+  Future<void> removeItemAt(int index) async {
+    final handler = await _ensureHandler();
+    await handler.removeItemAt(index);
+  }
 
   @override
-  Future<void> stop() => _handler.stop();
+  Future<void> moveItem(int currentIndex, int newIndex) async {
+    final handler = await _ensureHandler();
+    await handler.moveItem(currentIndex, newIndex);
+  }
 
   @override
-  Future<void> seek(Duration position) => _handler.seek(position);
+  Future<void> play() async {
+    final handler = await _ensureHandler();
+    await handler.play();
+  }
 
   @override
-  Future<void> skipToNext() => _handler.skipToNext();
+  Future<void> pause() async {
+    final handler = _handler;
+    if (handler != null) {
+      await handler.pause();
+    }
+  }
 
   @override
-  Future<void> skipToPrevious() => _handler.skipToPrevious();
+  Future<void> stop() async {
+    final handler = _handler;
+    if (handler != null) {
+      await handler.stop();
+    }
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    final handler = await _ensureHandler();
+    await handler.seek(position);
+  }
+
+  @override
+  Future<void> skipToNext() async {
+    final handler = await _ensureHandler();
+    await handler.skipToNext();
+  }
+
+  @override
+  Future<void> skipToPrevious() async {
+    final handler = await _ensureHandler();
+    await handler.skipToPrevious();
+  }
 
   @override
   Future<void> skipToIndex(
     int index, {
     Duration initialPosition = Duration.zero,
     bool autoPlay = true,
-  }) {
-    return _handler.skipToIndex(
+  }) async {
+    final handler = await _ensureHandler();
+    await handler.skipToIndex(
       index,
       initialPosition: initialPosition,
       autoPlay: autoPlay,
@@ -78,18 +155,32 @@ final class JustAudioEngine implements AudioEngine {
   }
 
   @override
-  Future<void> setSpeed(double speed) => _handler.setSpeed(speed);
-
-  @override
-  Future<void> setRepeatMode(PlaybackRepeatMode mode) {
-    return _handler.setDomainRepeatMode(mode);
+  Future<void> setSpeed(double speed) async {
+    final handler = await _ensureHandler();
+    await handler.setSpeed(speed);
   }
 
   @override
-  Future<void> setShuffleEnabled(bool enabled) {
-    return _handler.setDomainShuffleEnabled(enabled);
+  Future<void> setRepeatMode(PlaybackRepeatMode mode) async {
+    final handler = await _ensureHandler();
+    await handler.setDomainRepeatMode(mode);
   }
 
   @override
-  Future<void> dispose() => _handler.dispose();
+  Future<void> setShuffleEnabled(bool enabled) async {
+    final handler = await _ensureHandler();
+    await handler.setDomainShuffleEnabled(enabled);
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _handlerSub?.cancel();
+    _handlerSub = null;
+    await _eventsController.close();
+    final handler = _handler;
+    _handler = null;
+    if (handler != null) {
+      await handler.dispose();
+    }
+  }
 }
