@@ -34,6 +34,7 @@ final playbackControllerProvider =
 class PlaybackController extends Notifier<PlaybackSessionState> {
   StreamSubscription<AudioEngineEvent>? _engineSub;
   bool _engineHasLoadedQueue = false;
+  bool _engineWasActive = false;
   bool _requestedNotificationPermission = false;
   DateTime _lastPositionPersistAt = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastObservedIndex = -1;
@@ -45,6 +46,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     final restored = repository.load();
 
     _engineHasLoadedQueue = false;
+    _engineWasActive = false;
     _lastObservedIndex = restored.currentIndex;
 
     _engineSub = engine.events.listen(_onEngineEvent);
@@ -123,6 +125,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
         playableItems.map((item) => item.track).toList(growable: false);
 
     _engineHasLoadedQueue = true;
+    _engineWasActive = false;
     _lastObservedIndex = startIdx;
     state = state.copyWith(
       status: PlaybackStatus.loading,
@@ -285,6 +288,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       return;
     }
     _engineHasLoadedQueue = false;
+    _engineWasActive = false;
     _lastObservedIndex = -1;
     state = PlaybackSessionState.idle(
       repeatMode: state.repeatMode,
@@ -306,22 +310,26 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     if (!ref.mounted) {
       return;
     }
-    if (event.status == PlaybackStatus.idle && !_engineHasLoadedQueue) {
+    if (event.status == PlaybackStatus.idle) {
+      if (!_engineHasLoadedQueue || !_engineWasActive) {
+        return;
+      }
+      if (state.hasTrack) {
+        _engineHasLoadedQueue = false;
+        _engineWasActive = false;
+        _lastObservedIndex = -1;
+        state = PlaybackSessionState.idle(
+          repeatMode: state.repeatMode,
+          isShuffleEnabled: state.isShuffleEnabled,
+          speed: state.speed,
+        );
+        unawaited(
+          ref.read(playbackPersistenceRepositoryProvider).clearTrack(state),
+        );
+      }
       return;
     }
-    if (event.status == PlaybackStatus.idle && state.hasTrack) {
-      _engineHasLoadedQueue = false;
-      _lastObservedIndex = -1;
-      state = PlaybackSessionState.idle(
-        repeatMode: state.repeatMode,
-        isShuffleEnabled: state.isShuffleEnabled,
-        speed: state.speed,
-      );
-      unawaited(
-        ref.read(playbackPersistenceRepositoryProvider).clearTrack(state),
-      );
-      return;
-    }
+    _engineWasActive = true;
 
     var queue = state.queue;
     final idx = event.queueIndex >= 0 && event.queueIndex < queue.length
