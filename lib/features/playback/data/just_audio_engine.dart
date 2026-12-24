@@ -19,7 +19,6 @@ final class JustAudioEngine implements AudioEngine {
         androidNotificationIcon: 'drawable/ic_stat_vynl',
         androidNotificationOngoing: true,
         androidStopForegroundOnPause: true,
-        androidNotificationClickOpensActivity: true,
       ),
     );
     await handler.initialize();

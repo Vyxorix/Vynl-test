@@ -311,12 +311,10 @@ class _InfoRow extends StatelessWidget {
   const _InfoRow({
     required this.label,
     required this.value,
-    this.valueColor,
   });
 
   final String label;
   final String value;
-  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -337,7 +335,7 @@ class _InfoRow extends StatelessWidget {
               child: Text(
                 value,
                 textAlign: TextAlign.end,
-                style: textTheme.bodyMedium?.copyWith(color: valueColor),
+                style: textTheme.bodyMedium,
               ),
             ),
           ],

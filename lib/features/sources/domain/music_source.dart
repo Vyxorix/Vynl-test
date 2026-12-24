@@ -39,6 +39,7 @@ class MusicSourceTrack {
     this.artworkPath,
     this.contentUri,
     this.filePath,
+    this.streamUri,
   });
 
   final String sourceId;
