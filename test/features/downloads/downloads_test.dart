@@ -577,19 +577,16 @@ void main() {
     expect(find.text('No network connection'), findsOneWidget);
     expect(find.text('Downloads & offline'), findsOneWidget);
 
+    // Enable Offline mode switch and confirm banner updates cleanly.
+    await tester.tap(find.text('Offline mode'));
+    await tester.pumpAndSettle();
+    expect(find.text('Offline mode is on'), findsOneWidget);
+
+    // Scroll to bottom to verify honest empty queue state.
     await tester.scrollUntilVisible(
       find.text('No downloads'),
       200,
     );
     expect(find.text('No downloads'), findsOneWidget);
-
-    // Enable Offline mode switch and confirm banner updates cleanly.
-    await tester.scrollUntilVisible(
-      find.text('Offline mode'),
-      -200,
-    );
-    await tester.tap(find.text('Offline mode'));
-    await tester.pumpAndSettle();
-    expect(find.text('Offline mode is on'), findsOneWidget);
   });
 }
