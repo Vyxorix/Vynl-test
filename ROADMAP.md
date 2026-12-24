@@ -62,32 +62,36 @@ Every feature uses strictly one of four statuses:
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Live queue management (play next, add, remove, reorder, clear, restore) | Implemented | SQLite `queue_snapshots` + live `just_audio` mutations + Queue sheet |
-| Playlists CRUD, artwork (picker + 2×2 mosaic), descriptions & folders | Implemented | SQLite v3 (`playlists`, `playlist_folders`, `playlist_entries`) |
-| Duplicate detection, reorder tracks, pin playlists to Home | Implemented | Composite PK prevents duplicates; `ON DELETE CASCADE` integrity |
-| Recently played history (`listening_history`) | Implemented | Deduplicated real play history shelf on Home |
-| Multi-select batch actions & folder Select all / Deselect all | Implemented | Songs/Liked/Playlist multi-select + atomic folder toggle |
-| Flagship product UI redesign & cold-start/scroll optimization | Implemented | Sliver virtualization, DPR artwork cache, lazy `AudioService` init |
-| Mini-player first-tap fix & stop-on-task-removal fix | Implemented | `_isLoadingQueue` idle guard + `onTaskRemoved` halt preserving state |
+| Live queue management (play next, add, remove, reorder, clear, restore) | Verified | Confirmed working on device |
+| Playlists CRUD, artwork (picker + 2×2 mosaic), descriptions & folders | Verified | Confirmed working on device |
+| Duplicate detection, reorder tracks, pin playlists to Home | Verified | Confirmed working on device |
+| Recently played history (`listening_history`) | Verified | Confirmed working on device |
+| Multi-select batch actions & folder Select all / Deselect all | Verified | Confirmed working on device |
+| Flagship product UI redesign & cold-start/scroll optimization | Verified | Confirmed working; full visual redesign planned with owner mockups |
+| Mini-player first-tap fix & stop-on-task-removal fix | Verified | Confirmed working on device |
 
 ## Phase 5 — Downloads, Cache & Offline Management
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Explicit provider capability declarations (`MusicSourceCapabilities`) | Implemented | `LocalMusicSourceProvider` declares `supportsDownloads: false`, `requiresNetwork: false` |
-| Persistent download queue (`downloads` table v4) & duplicate prevention | Implemented | `UNIQUE(source_id, track_id)` + lossless `v1 → v4` SQLite migration |
-| Pause/resume (capability-gated), cancel, retry & progress reporting | Implemented | Verified via isolated `DownloadAdapter` automated tests; zero fake production jobs |
-| File integrity checks (byte count & SHA-256) & atomic `.part` promotion | Implemented | Corrupt temporary files deleted on mismatch; safe root confinement |
-| Storage usage breakdown, cache cleanup & Android-permitted locations | Implemented | `LocalAudioBridge` inspects app-managed directories & `StatFs` free space |
-| Offline mode, no-network banners, Wi-Fi-only gating & offline indicators | Implemented | `ACCESS_NETWORK_STATE` only (zero `INTERNET` permission); user music never deleted |
+| Explicit provider capability declarations (`MusicSourceCapabilities`) | Verified | Confirmed working on device |
+| Persistent download queue (`downloads` table v4) & duplicate prevention | Verified | Confirmed working on device |
+| Pause/resume (capability-gated), cancel, retry & progress reporting | Verified | Verified via isolated automated tests; zero fake production jobs |
+| File integrity checks (byte count & SHA-256) & atomic `.part` promotion | Verified | Confirmed working on device |
+| Storage usage breakdown, cache cleanup & Android-permitted locations | Verified | Confirmed working on device |
+| Offline mode, no-network banners, Wi-Fi-only gating & offline indicators | Verified | Confirmed working on device |
 
-## Phase 6 — User-Enabled Search & External Source Providers
+## Phase 6 — Source Providers & Unified Search Framework
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Instant local library search | Implemented | Wired in Phase 2 via `LocalMusicSourceProvider` |
-| `MusicSourceProvider` plugin registry (opt-in only, disabled by default) | Not started | — |
-| First explicitly user-enabled external source provider(s) | Not started | Must document endpoints in `PRIVACY.md` |
+| Extensible `MusicSourceProvider` contract & all 8 capability flags | Implemented | Search, Streaming, Metadata, Artwork, Downloads, Playlists, Albums, Artist info |
+| Runtime provider registration & removal (local source protected) | Implemented | `SourceRegistryController` + persisted enable toggles & search filters |
+| Normalized Track, Album & Artist models + collision-safe `SourceEntityId` | Implemented | URI-encoded composite IDs prevent collisions across sources |
+| Multi-source duplicate awareness (non-destructive) | Implemented | Flags `hasDuplicateAcrossSources` without merging/dropping entries |
+| Concurrent unified search with error & timeout isolation | Implemented | `UnifiedSearchService` isolates failures/timeouts per provider |
+| Music sources UI, Search source filter chips & compact bottom navigation bar | Implemented | Slimmer `56dp` nav bar; `PROVIDERS.md` developer guide added |
+| First explicitly user-enabled external source provider(s) | Not started | Intentionally deferred; no YouTube/Spotify or fake providers added |
 
 ## Phase 7 — Polish, Accessibility, Privacy Audit & Production Migration
 

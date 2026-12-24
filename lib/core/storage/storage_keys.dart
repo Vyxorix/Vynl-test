@@ -6,6 +6,9 @@ abstract final class StorageKeys {
   static const String offlineMode = 'vynl.offline_mode';
   static const String wifiOnlyDownloads = 'vynl.wifi_only_downloads';
   static const String downloadLocationPath = 'vynl.download_location_path';
+  static const String disabledSourceIds = 'vynl.disabled_source_ids';
+  static const String selectedSearchSourceIds =
+      'vynl.selected_search_source_ids';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -14,5 +17,7 @@ abstract final class StorageKeys {
     offlineMode,
     wifiOnlyDownloads,
     downloadLocationPath,
+    disabledSourceIds,
+    selectedSearchSourceIds,
   };
 }

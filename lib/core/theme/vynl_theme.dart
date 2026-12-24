@@ -127,13 +127,15 @@ abstract final class VynlTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: colors.surface,
-        indicatorColor: colors.surfaceMuted,
+        indicatorColor: Colors.transparent,
         elevation: 0,
-        height: 68,
+        height: 56,
         labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>((states) {
           final isSelected = states.contains(WidgetState.selected);
-          return textTheme.labelMedium?.copyWith(
-            color: isSelected ? colors.inkPrimary : colors.inkSecondary,
+          return textTheme.labelSmall?.copyWith(
+            fontSize: 11,
+            height: 1.0,
+            color: isSelected ? colors.accent : colors.inkSecondary,
             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
           );
         }),
@@ -141,23 +143,26 @@ abstract final class VynlTheme {
           final isSelected = states.contains(WidgetState.selected);
           return IconThemeData(
             color: isSelected ? colors.accent : colors.inkSecondary,
-            size: 24,
+            size: 22,
           );
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: colors.surface,
-        indicatorColor: colors.surfaceMuted,
-        selectedIconTheme: IconThemeData(color: colors.accent, size: 24),
+        indicatorColor: Colors.transparent,
+        minWidth: 64,
+        selectedIconTheme: IconThemeData(color: colors.accent, size: 22),
         unselectedIconTheme: IconThemeData(
           color: colors.inkSecondary,
-          size: 24,
+          size: 22,
         ),
-        selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
-          color: colors.inkPrimary,
+        selectedLabelTextStyle: textTheme.labelSmall?.copyWith(
+          fontSize: 11,
+          color: colors.accent,
           fontWeight: FontWeight.w600,
         ),
-        unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+        unselectedLabelTextStyle: textTheme.labelSmall?.copyWith(
+          fontSize: 11,
           color: colors.inkSecondary,
         ),
       ),

@@ -54,9 +54,12 @@ lib/
     settings/                                # Theme persistence, excluded folders, privacy & about
     shell/                                   # Adaptive 3-tab shell & Android back history
     sources/
-      domain/music_source.dart               # Uniform MusicSourceProvider abstraction
-      data/local_music_source_provider.dart  # Local library source provider
-      application/sources_providers.dart     # Enabled MusicSourceProvider registry
+      domain/music_source.dart               # SourceEntityId, capabilities, normalized Track/Album/Artist & provider contract
+      data/local_music_source_provider.dart  # Protected first-class local library source provider
+      application/
+        unified_search_service.dart          # Concurrent fault-isolated search, timeout & duplicate awareness
+        sources_providers.dart               # Runtime provider registry, enable toggles & search source filter
+      presentation/sources_screen.dart       # Music sources management UI (availability, toggles, removal)
 ```
 
 Planned feature modules as later milestones are implemented:
@@ -89,17 +92,18 @@ Planned feature modules as later milestones are implemented:
 
 ## 6. Source-Provider Abstraction
 
-All music retrieval goes through a uniform `MusicSourceProvider` domain contract:
+All music retrieval goes through the uniform `MusicSourceProvider` domain contract (see [PROVIDERS.md](PROVIDERS.md) for the community implementation guide):
 ```text
 MusicSourceProvider
- ├── id, displayName, kind (local | userExternal)
- ├── capabilities (supportsOfflinePlayback, supportsDownloads, supportsPauseResume, requiresNetwork, supportsSearch)
- ├── isEnabled (explicit opt-in; local enabled only after user grants permission; network sources hidden when Offline mode is on)
- ├── loadTracks() -> List<MusicSourceTrack>
- └── search(query) -> List<MusicSourceTrack>
+ ├── id, displayName, description, kind (local | userExternal)
+ ├── capabilities (search, streaming, metadata, artwork, downloads, playlists, albums, artistInfo, offlinePlayback, pauseResume, requiresNetwork)
+ ├── SourceEntityId (URI-encoded composite key preventing cross-source ID collisions)
+ ├── loadTracks(), search(query), searchAlbums(query), searchArtists(query)
+ └── UnifiedSearchService (concurrent queries, per-provider timeout, error isolation, non-destructive duplicate flagging)
 ```
-- **Local storage provider** is first-class and works completely offline.
-- **External providers** (added only in Milestone 5+) are **disabled by default**, require explicit user activation, perform zero background discovery/trending queries, and must be documented in [PRIVACY.md](PRIVACY.md).
+- **Local storage provider** (`local_device`) is protected, first-class, cannot be removed or overridden, and works completely offline.
+- **External providers** are **disabled/off by default**, require explicit user enablement, are hidden when `Offline mode` is on if `requiresNetwork == true`, perform zero background discovery/trending queries, and must be documented in [PRIVACY.md](PRIVACY.md).
+- **Playback isolation**: Providers return normalized models and playable URIs only; core playback never imports provider implementations.
 
 ## 7. Dependency & License Management
 

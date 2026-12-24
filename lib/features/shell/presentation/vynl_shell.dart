@@ -157,22 +157,27 @@ class _VynlShellState extends ConsumerState<VynlShell>
               ),
               bottomNavigationBar: DecoratedBox(
                 decoration: BoxDecoration(
+                  color: colors.surface,
                   border: Border(top: BorderSide(color: colors.border)),
                 ),
-                child: NavigationBar(
-                  selectedIndex: _selectedTab.index,
-                  onDestinationSelected: (index) {
-                    _selectTab(VynlTab.values[index]);
-                  },
-                  destinations: VynlTab.values
-                      .map(
-                        (tab) => NavigationDestination(
-                          icon: Icon(tab.icon),
-                          selectedIcon: Icon(tab.selectedIcon),
-                          label: tab.label,
-                        ),
-                      )
-                      .toList(growable: false),
+                child: SafeArea(
+                  top: false,
+                  child: NavigationBar(
+                    height: 56,
+                    selectedIndex: _selectedTab.index,
+                    onDestinationSelected: (index) {
+                      _selectTab(VynlTab.values[index]);
+                    },
+                    destinations: VynlTab.values
+                        .map(
+                          (tab) => NavigationDestination(
+                            icon: Icon(tab.icon),
+                            selectedIcon: Icon(tab.selectedIcon),
+                            label: tab.label,
+                          ),
+                        )
+                        .toList(growable: false),
+                  ),
                 ),
               ),
             ),

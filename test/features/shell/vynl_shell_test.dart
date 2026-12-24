@@ -93,6 +93,7 @@ void main() {
 
       final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
       expect(navBar.destinations.length, 3);
+      expect(navBar.height, 56);
       expect(find.text('Home'), findsWidgets);
       expect(find.text('Search'), findsOneWidget);
       expect(find.text('Library'), findsOneWidget);

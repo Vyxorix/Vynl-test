@@ -14,6 +14,8 @@ import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
 import 'package:vynl/features/settings/application/theme_controller.dart';
 import 'package:vynl/features/settings/domain/theme_preferences.dart';
+import 'package:vynl/features/sources/application/sources_providers.dart';
+import 'package:vynl/features/sources/presentation/sources_screen.dart';
 
 /// Application settings screen for appearance, library storage, and app info.
 class SettingsScreen extends ConsumerWidget {
@@ -28,6 +30,9 @@ class SettingsScreen extends ConsumerWidget {
     final library = ref.watch(libraryControllerProvider);
     final libraryController = ref.read(libraryControllerProvider.notifier);
     final downloads = ref.watch(downloadsControllerProvider);
+    final sourceCount = ref.watch(
+      sourceRegistryProvider.select((s) => s.providers.length),
+    );
     final downloadsSubtitle = downloads.offlineMode
         ? 'Offline mode on'
         : downloads.storageUsage.totalAppManagedBytes > 0
@@ -225,32 +230,66 @@ class SettingsScreen extends ConsumerWidget {
                 const SizedBox(height: VynlSpacing.sm),
                 VynlSurfacePanel(
                   padding: EdgeInsets.zero,
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.download_for_offline_outlined,
-                      color: colors.inkPrimary,
-                    ),
-                    title: Text(
-                      'Downloads & offline',
-                      style: textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    subtitle: Text(
-                      downloadsSubtitle,
-                      style: textTheme.bodySmall,
-                    ),
-                    trailing: Icon(
-                      Icons.chevron_right_rounded,
-                      color: colors.inkSecondary,
-                    ),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const DownloadsScreen(),
+                  child: Column(
+                    children: <Widget>[
+                      ListTile(
+                        leading: Icon(
+                          Icons.download_for_offline_outlined,
+                          color: colors.inkPrimary,
                         ),
-                      );
-                    },
+                        title: Text(
+                          'Downloads & offline',
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: Text(
+                          downloadsSubtitle,
+                          style: textTheme.bodySmall,
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: colors.inkSecondary,
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const DownloadsScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: Icon(
+                          Icons.library_music_outlined,
+                          color: colors.inkPrimary,
+                        ),
+                        title: Text(
+                          'Music sources',
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: Text(
+                          sourceCount == 1
+                              ? 'Local library active'
+                              : '$sourceCount sources registered',
+                          style: textTheme.bodySmall,
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: colors.inkSecondary,
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const SourcesScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: VynlSpacing.lg),

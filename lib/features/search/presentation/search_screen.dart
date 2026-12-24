@@ -17,9 +17,10 @@ import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/settings/presentation/profile_summary_sheet.dart';
 import 'package:vynl/features/sources/application/sources_providers.dart';
-import 'package:vynl/features/sources/domain/music_source.dart';
+import 'package:vynl/features/sources/application/unified_search_service.dart';
+import 'package:vynl/features/sources/data/local_music_source_provider.dart';
 
-/// Fast, virtualized search screen across local library and enabled sources.
+/// Unified, fault-isolated search screen across enabled music sources.
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
@@ -31,7 +32,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   final TextEditingController _queryController = TextEditingController();
   String _query = '';
   bool _isSearching = false;
-  List<MusicSourceTrack> _results = const <MusicSourceTrack>[];
+  UnifiedSearchResult _result = const UnifiedSearchResult();
   int _searchTicket = 0;
 
   @override
@@ -46,7 +47,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     setState(() {
       _query = '';
       _isSearching = false;
-      _results = const <MusicSourceTrack>[];
+      _result = const UnifiedSearchResult();
     });
   }
 
@@ -60,28 +61,32 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     if (trimmed.isEmpty) {
       setState(() {
-        _results = const <MusicSourceTrack>[];
+        _result = const UnifiedSearchResult();
         _isSearching = false;
       });
       return;
     }
 
-    final providers = ref.read(enabledMusicSourcesProvider);
-    final aggregated = <MusicSourceTrack>[];
-    for (final provider in providers) {
-      if (!provider.descriptor.isEnabled) {
-        continue;
-      }
-      final matches = await provider.search(trimmed);
-      aggregated.addAll(matches);
-    }
+    final providers = ref.read(activeSearchSourcesProvider);
+    final offlineMode = ref.read(downloadsControllerProvider).offlineMode;
+    final searchService = ref.read(unifiedSearchServiceProvider);
+
+    final aggregated = await searchService.search(
+      query: trimmed,
+      providers: providers,
+      offlineMode: offlineMode,
+    );
 
     if (!mounted || ticket != _searchTicket) {
       return;
     }
 
+    ref
+        .read(sourceRegistryProvider.notifier)
+        .recordSearchOutcomes(aggregated.outcomes);
+
     setState(() {
-      _results = aggregated;
+      _result = aggregated;
       _isSearching = false;
     });
   }
@@ -90,13 +95,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget build(BuildContext context) {
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
-    final sources = ref.watch(enabledMusicSourcesProvider);
+    final enabledSources = ref.watch(enabledMusicSourcesProvider);
+    final selectedFilterIds = ref.watch(
+      sourceRegistryProvider.select((s) => s.selectedSearchSourceIds),
+    );
     final downloadsState = ref.watch(downloadsControllerProvider);
     final activeTrackId = ref.watch(playbackControllerProvider).track?.id;
     final horizontalPadding = VynlSpacing.pageHorizontalPadding(
       MediaQuery.sizeOf(context).width,
     );
     final trimmed = _query.trim();
+    final showSourceBadges = enabledSources.length > 1;
+    final failures = _result.failures;
 
     return Scaffold(
       appBar: AppBar(
@@ -163,31 +173,83 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             ],
                           ),
                         ],
-                        if (sources.length > 1) ...<Widget>[
+                        if (enabledSources.length > 1) ...<Widget>[
                           const SizedBox(height: VynlSpacing.sm),
-                          Wrap(
-                            spacing: VynlSpacing.xs,
-                            children: <Widget>[
-                              for (final source in sources)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: VynlSpacing.sm,
-                                    vertical: VynlSpacing.xxs,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.surfaceMuted,
-                                    borderRadius: BorderRadius.circular(
-                                      VynlSpacing.artworkRadius,
-                                    ),
-                                    border: Border.all(color: colors.border),
-                                  ),
-                                  child: Text(
-                                    source.descriptor.displayName,
-                                    style: textTheme.labelSmall,
-                                  ),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: <Widget>[
+                                FilterChip(
+                                  label: const Text('All'),
+                                  selected: selectedFilterIds.isEmpty,
+                                  onSelected: (_) {
+                                    unawaited(
+                                      ref
+                                          .read(sourceRegistryProvider.notifier)
+                                          .clearSearchSourceFilter()
+                                          .then(
+                                            (_) => _onQueryChanged(_query),
+                                          ),
+                                    );
+                                  },
                                 ),
-                            ],
+                                for (final source
+                                    in enabledSources) ...<Widget>[
+                                  const SizedBox(width: VynlSpacing.xs),
+                                  FilterChip(
+                                    label: Text(source.descriptor.displayName),
+                                    selected: selectedFilterIds
+                                        .contains(source.descriptor.id),
+                                    onSelected: (_) {
+                                      unawaited(
+                                        ref
+                                            .read(
+                                              sourceRegistryProvider.notifier,
+                                            )
+                                            .toggleSearchSourceFilter(
+                                              source.descriptor.id,
+                                            )
+                                            .then(
+                                              (_) => _onQueryChanged(_query),
+                                            ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
+                        ],
+                        if (failures.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: VynlSpacing.xs),
+                          for (final failure in failures)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Row(
+                                children: <Widget>[
+                                  Icon(
+                                    failure.status ==
+                                            ProviderSearchStatus.timeout
+                                        ? Icons.timer_off_outlined
+                                        : Icons.error_outline_rounded,
+                                    size: 14,
+                                    color: colors.error,
+                                  ),
+                                  const SizedBox(width: VynlSpacing.xxs),
+                                  Expanded(
+                                    child: Text(
+                                      '${failure.displayName}: '
+                                      '${failure.errorMessage ?? 'Unavailable'}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: colors.error,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                         ],
                       ],
                     ),
@@ -213,7 +275,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       child: Center(child: CircularProgressIndicator()),
                     ),
                   )
-                else if (_results.isEmpty)
+                else if (_result.isEmpty)
                   SliverPadding(
                     padding:
                         EdgeInsets.symmetric(horizontal: horizontalPadding),
@@ -221,8 +283,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       child: VynlEmptyState(
                         icon: Icons.search_off_rounded,
                         title: 'No matches for "$trimmed"',
-                        message:
-                            'No indexed tracks in your local library matched your query.',
+                        message: failures.isNotEmpty
+                            ? 'Some sources could not be reached. Try again.'
+                            : 'No matching tracks, albums, or artists found.',
                         action: OutlinedButton.icon(
                           onPressed: _clearQuery,
                           icon: const Icon(Icons.close_rounded),
@@ -232,152 +295,245 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ),
                   )
                 else ...<Widget>[
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      horizontalPadding,
-                      0,
-                      horizontalPadding,
-                      VynlSpacing.xs,
-                    ),
-                    sliver: SliverToBoxAdapter(
-                      child: VynlSectionHeader(
-                        title: 'Results',
-                        trailing: Text(
-                          '${_results.length} '
-                          '${_results.length == 1 ? 'match' : 'matches'}',
-                          style: VynlTypography.tabular(textTheme.labelSmall),
+                  if (_result.tracks.isNotEmpty) ...<Widget>[
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPadding,
+                        0,
+                        horizontalPadding,
+                        VynlSpacing.xs,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: VynlSectionHeader(
+                          title: 'Songs',
+                          trailing: Text(
+                            '${_result.tracks.length} '
+                            '${_result.tracks.length == 1 ? 'match' : 'matches'}',
+                            style: VynlTypography.tabular(textTheme.labelSmall),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  SliverList.separated(
-                    itemCount: _results.length,
-                    separatorBuilder: (context, index) => const Divider(),
-                    itemBuilder: (context, i) {
-                      final item = _results[i];
-                      final isActive = item.trackId == activeTrackId;
-                      return InkWell(
-                        onTap: () {
-                          unawaited(
-                            ref
-                                .read(playbackControllerProvider.notifier)
-                                .playQueue(
-                                  _results
-                                      .map((t) => t.toTrackSummary())
-                                      .toList(growable: false),
-                                  initialIndex: i,
+                    SliverList.separated(
+                      itemCount: _result.tracks.length,
+                      separatorBuilder: (context, index) => const Divider(),
+                      itemBuilder: (context, i) {
+                        final match = _result.tracks[i];
+                        final item = match.track;
+                        final isActive = item.trackId == activeTrackId;
+                        final showLabel = showSourceBadges ||
+                            item.sourceId != LocalMusicSourceProvider.sourceId;
+                        final subtitle = showLabel
+                            ? '${item.artist} · ${item.sourceLabel}'
+                                '${match.hasDuplicateAcrossSources ? ' · Multiple sources' : ''}'
+                            : '${item.artist} · ${item.album}';
+
+                        return InkWell(
+                          onTap: () {
+                            unawaited(
+                              ref
+                                  .read(playbackControllerProvider.notifier)
+                                  .playQueue(
+                                    _result.tracks
+                                        .map((m) => m.track.toTrackSummary())
+                                        .toList(growable: false),
+                                    initialIndex: i,
+                                  ),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: VynlSpacing.md,
+                              vertical: VynlSpacing.xs,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                VynlArtwork(
+                                  artworkPath: item.artworkPath,
+                                  size: 48,
+                                  isActive: isActive,
                                 ),
-                          );
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: VynlSpacing.md,
-                            vertical: VynlSpacing.xs,
-                          ),
-                          child: Row(
-                            children: <Widget>[
-                              VynlArtwork(
-                                artworkPath: item.artworkPath,
-                                size: 48,
-                                isActive: isActive,
-                              ),
-                              const SizedBox(width: VynlSpacing.sm),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Text(
-                                      item.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: textTheme.bodyMedium?.copyWith(
-                                        fontWeight: isActive
-                                            ? FontWeight.w600
-                                            : FontWeight.w500,
-                                        color: isActive
-                                            ? colors.accent
-                                            : colors.inkPrimary,
+                                const SizedBox(width: VynlSpacing.sm),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Text(
+                                        item.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          fontWeight: isActive
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: isActive
+                                              ? colors.accent
+                                              : colors.inkPrimary,
+                                        ),
                                       ),
-                                    ),
-                                    Text(
-                                      '${item.artist} · ${item.album}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: textTheme.bodySmall,
-                                    ),
-                                  ],
+                                      Text(
+                                        subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.bodySmall,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: VynlSpacing.xs),
-                              if (downloadsState.completedTrackKeys.contains(
-                                DownloadRecord.composeTrackKey(
-                                  item.sourceId,
-                                  item.trackId,
+                                const SizedBox(width: VynlSpacing.xs),
+                                if (downloadsState.completedTrackKeys.contains(
+                                  DownloadRecord.composeTrackKey(
+                                    item.sourceId,
+                                    item.trackId,
+                                  ),
+                                )) ...<Widget>[
+                                  Semantics(
+                                    label: 'Available offline',
+                                    child: Icon(
+                                      Icons.offline_pin_outlined,
+                                      size: 16,
+                                      color: colors.inkSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: VynlSpacing.xxs),
+                                ],
+                                Text(
+                                  formatPlaybackDuration(item.duration),
+                                  style: VynlTypography.tabular(
+                                    textTheme.labelSmall,
+                                  ),
                                 ),
-                              )) ...<Widget>[
-                                Semantics(
-                                  label: 'Available offline',
-                                  child: Icon(
-                                    Icons.offline_pin_outlined,
-                                    size: 16,
+                                IconButton(
+                                  tooltip: 'More actions for ${item.title}',
+                                  onPressed: () {
+                                    final libraryMatch = ref
+                                        .read(libraryControllerProvider)
+                                        .tracks
+                                        .where(
+                                          (t) => t.sourceKey == item.trackId,
+                                        )
+                                        .firstOrNull;
+                                    final track = libraryMatch ??
+                                        LibraryTrack(
+                                          sourceKey: item.trackId,
+                                          contentUri: item.contentUri ?? '',
+                                          filePath: item.filePath ?? '',
+                                          folderPath: '/',
+                                          title: item.title,
+                                          artist: item.artist,
+                                          album: item.album,
+                                          duration: item.duration,
+                                          artworkPath: item.artworkPath,
+                                          dateAddedMs: 0,
+                                          dateModifiedMs: 0,
+                                          fileSizeBytes: 0,
+                                        );
+                                    unawaited(
+                                      showTrackActionsSheet(
+                                        context,
+                                        track: track,
+                                        onToggleLike: () => ref
+                                            .read(
+                                              libraryControllerProvider
+                                                  .notifier,
+                                            )
+                                            .toggleTrackLiked(track),
+                                      ),
+                                    );
+                                  },
+                                  icon: Icon(
+                                    Icons.more_vert_rounded,
+                                    size: 20,
                                     color: colors.inkSecondary,
                                   ),
                                 ),
-                                const SizedBox(width: VynlSpacing.xxs),
                               ],
-                              Text(
-                                formatPlaybackDuration(item.duration),
-                                style: VynlTypography.tabular(
-                                  textTheme.labelSmall,
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'More actions for ${item.title}',
-                                onPressed: () {
-                                  final libraryMatch = ref
-                                      .read(libraryControllerProvider)
-                                      .tracks
-                                      .where((t) => t.sourceKey == item.trackId)
-                                      .firstOrNull;
-                                  final track = libraryMatch ??
-                                      LibraryTrack(
-                                        sourceKey: item.trackId,
-                                        contentUri: item.contentUri ?? '',
-                                        filePath: item.filePath ?? '',
-                                        folderPath: '/',
-                                        title: item.title,
-                                        artist: item.artist,
-                                        album: item.album,
-                                        duration: item.duration,
-                                        artworkPath: item.artworkPath,
-                                        dateAddedMs: 0,
-                                        dateModifiedMs: 0,
-                                        fileSizeBytes: 0,
-                                      );
-                                  unawaited(
-                                    showTrackActionsSheet(
-                                      context,
-                                      track: track,
-                                      onToggleLike: () => ref
-                                          .read(
-                                            libraryControllerProvider.notifier,
-                                          )
-                                          .toggleTrackLiked(track),
-                                    ),
-                                  );
-                                },
-                                icon: Icon(
-                                  Icons.more_vert_rounded,
-                                  size: 20,
-                                  color: colors.inkSecondary,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
+                  ],
+                  if (_result.albums.isNotEmpty) ...<Widget>[
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPadding,
+                        VynlSpacing.md,
+                        horizontalPadding,
+                        VynlSpacing.xs,
+                      ),
+                      sliver: const SliverToBoxAdapter(
+                        child: VynlSectionHeader(title: 'Albums'),
+                      ),
+                    ),
+                    SliverList.separated(
+                      itemCount: _result.albums.length,
+                      separatorBuilder: (context, index) => const Divider(),
+                      itemBuilder: (context, i) {
+                        final album = _result.albums[i];
+                        return ListTile(
+                          leading: VynlArtwork(
+                            artworkPath: album.artworkPath,
+                            size: 44,
+                          ),
+                          title: Text(
+                            album.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            showSourceBadges
+                                ? '${album.artist} · ${album.sourceLabel}'
+                                : album.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  if (_result.artists.isNotEmpty) ...<Widget>[
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPadding,
+                        VynlSpacing.md,
+                        horizontalPadding,
+                        VynlSpacing.xs,
+                      ),
+                      sliver: const SliverToBoxAdapter(
+                        child: VynlSectionHeader(title: 'Artists'),
+                      ),
+                    ),
+                    SliverList.separated(
+                      itemCount: _result.artists.length,
+                      separatorBuilder: (context, index) => const Divider(),
+                      itemBuilder: (context, i) {
+                        final artist = _result.artists[i];
+                        return ListTile(
+                          leading: VynlArtwork(
+                            artworkPath: artist.artworkPath,
+                            size: 44,
+                          ),
+                          title: Text(
+                            artist.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            showSourceBadges
+                                ? '${artist.trackCount} '
+                                    '${artist.trackCount == 1 ? 'song' : 'songs'} · '
+                                    '${artist.sourceLabel}'
+                                : '${artist.trackCount} '
+                                    '${artist.trackCount == 1 ? 'song' : 'songs'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ],
                 const SliverToBoxAdapter(
                   child: SizedBox(height: VynlSpacing.xl),
