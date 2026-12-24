@@ -156,7 +156,12 @@ void main() {
       );
 
       // Pause via mini-player control.
-      await tester.tap(find.byTooltip('Pause playback'));
+      await tester.tap(
+        find.descendant(
+          of: miniPlayer,
+          matching: find.byTooltip('Pause playback'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(
         find.descendant(
