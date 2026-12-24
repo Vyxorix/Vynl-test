@@ -30,9 +30,10 @@ class MiniPlayerBar extends ConsumerWidget {
     final (IconData actionIcon, String actionTooltip) = switch (state.status) {
       PlaybackStatus.playing => (Icons.pause_rounded, 'Pause playback'),
       PlaybackStatus.loading => (Icons.hourglass_top_rounded, 'Loading'),
-      PlaybackStatus.ready ||
-      PlaybackStatus.paused =>
-        (Icons.play_arrow_rounded, 'Resume playback'),
+      PlaybackStatus.ready || PlaybackStatus.paused => (
+          Icons.play_arrow_rounded,
+          'Resume playback'
+        ),
       PlaybackStatus.completed => (Icons.replay_rounded, 'Replay track'),
       PlaybackStatus.error => (Icons.refresh_rounded, 'Retry playback'),
       PlaybackStatus.idle => (Icons.play_arrow_rounded, 'Play'),

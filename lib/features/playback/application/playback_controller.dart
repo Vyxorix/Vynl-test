@@ -171,8 +171,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       return;
     }
 
-    final insertIndex =
-        (state.currentIndex + 1).clamp(0, state.queue.length);
+    final insertIndex = (state.currentIndex + 1).clamp(0, state.queue.length);
     final updatedQueue = List<TrackSummary>.of(state.queue)
       ..insertAll(insertIndex, playable.map((e) => e.track));
     state = state.copyWith(queue: updatedQueue);
@@ -221,7 +220,8 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     var nextIndex = state.currentIndex;
     if (index < state.currentIndex) {
       nextIndex -= 1;
-    } else if (index == state.currentIndex && nextIndex >= updatedQueue.length) {
+    } else if (index == state.currentIndex &&
+        nextIndex >= updatedQueue.length) {
       nextIndex = updatedQueue.length - 1;
     }
     state = state.copyWith(
@@ -547,9 +547,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     }
     _requestedNotificationPermission = true;
     try {
-      await ref
-          .read(localAudioScannerProvider)
-          .requestNotificationPermission();
+      await ref.read(localAudioScannerProvider).requestNotificationPermission();
     } on Object {
       // Optional permission request must never block audio playback.
     }

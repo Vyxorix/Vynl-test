@@ -101,8 +101,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final isTrackSection = state.selectedSection == LibrarySection.songs ||
         state.selectedSection == LibrarySection.liked;
     final visibleTracks = _visibleTrackList(state);
-    final allSelected =
-        visibleTracks.isNotEmpty && _selectedKeys.length == visibleTracks.length;
+    final allSelected = visibleTracks.isNotEmpty &&
+        _selectedKeys.length == visibleTracks.length;
 
     return Scaffold(
       appBar: _selectionMode && isTrackSection
@@ -900,8 +900,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       ChoiceChip(
                         label: const Text('All'),
                         selected: playlistsState.selectedFolderId == null,
-                        onSelected: (_) =>
-                            controller.selectFolderFilter(null),
+                        onSelected: (_) => controller.selectFolderFilter(null),
                       ),
                       const SizedBox(width: VynlSpacing.xs),
                       for (final folder in playlistsState.folders) ...<Widget>[
@@ -1164,7 +1163,8 @@ class _FilterAndSortBar extends StatelessWidget {
                 onChanged: onQueryChanged,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Filter ${state.selectedSection.label.toLowerCase()}',
+                  hintText:
+                      'Filter ${state.selectedSection.label.toLowerCase()}',
                   prefixIcon: Icon(
                     Icons.filter_list_rounded,
                     color: colors.inkSecondary,

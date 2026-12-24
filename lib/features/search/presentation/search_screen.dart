@@ -175,7 +175,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
                 if (trimmed.isEmpty)
                   SliverPadding(
-                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                    padding:
+                        EdgeInsets.symmetric(horizontal: horizontalPadding),
                     sliver: const SliverToBoxAdapter(
                       child: VynlEmptyState(
                         icon: Icons.manage_search_rounded,
@@ -194,7 +195,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   )
                 else if (_results.isEmpty)
                   SliverPadding(
-                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                    padding:
+                        EdgeInsets.symmetric(horizontal: horizontalPadding),
                     sliver: SliverToBoxAdapter(
                       child: VynlEmptyState(
                         icon: Icons.search_off_rounded,

@@ -162,7 +162,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
               title: Text(playlist.name),
               actions: <Widget>[
                 IconButton(
-                  tooltip: playlist.isPinned ? 'Unpin from Home' : 'Pin to Home',
+                  tooltip:
+                      playlist.isPinned ? 'Unpin from Home' : 'Pin to Home',
                   onPressed: () {
                     unawaited(
                       ref
@@ -410,8 +411,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                         child: VynlEmptyState(
                           icon: Icons.queue_music_rounded,
                           title: 'Empty playlist',
-                          message:
-                              'Use the menu on any song to add it here.',
+                          message: 'Use the menu on any song to add it here.',
                         ),
                       ),
                   ],
@@ -489,8 +489,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                                   onRemoveFromPlaylist: () async {
                                     await ref
                                         .read(
-                                          playlistsControllerProvider.notifier,
-                                        )
+                                      playlistsControllerProvider.notifier,
+                                    )
                                         .removeTracksFromPlaylist(
                                       playlist.id,
                                       <String>[track.sourceKey],

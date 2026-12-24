@@ -61,13 +61,16 @@ class PlaylistArtwork extends StatelessWidget {
           Row(
             children: <Widget>[
               _tile(previewArtPaths[0], half),
-              _tile(previewArtPaths.length > 1 ? previewArtPaths[1] : null, half),
+              _tile(
+                  previewArtPaths.length > 1 ? previewArtPaths[1] : null, half),
             ],
           ),
           Row(
             children: <Widget>[
-              _tile(previewArtPaths.length > 2 ? previewArtPaths[2] : null, half),
-              _tile(previewArtPaths.length > 3 ? previewArtPaths[3] : null, half),
+              _tile(
+                  previewArtPaths.length > 2 ? previewArtPaths[2] : null, half),
+              _tile(
+                  previewArtPaths.length > 3 ? previewArtPaths[3] : null, half),
             ],
           ),
         ],

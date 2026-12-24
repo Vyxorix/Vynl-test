@@ -144,9 +144,8 @@ final class LocalLibraryRepository {
     Iterable<String> folderPaths, {
     required bool excluded,
   }) {
-    final normalized = folderPaths
-        .map(MetadataSanitizer.normalizeFolderPath)
-        .toSet();
+    final normalized =
+        folderPaths.map(MetadataSanitizer.normalizeFolderPath).toSet();
     return _database.setAllFoldersExcluded(
       normalized,
       excluded: excluded,

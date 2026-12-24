@@ -229,8 +229,9 @@ class _PlaylistEditorSheetState extends ConsumerState<_PlaylistEditorSheet> {
               children: <Widget>[
                 Expanded(
                   child: DropdownButtonFormField<int?>(
-                    initialValue:
-                        folders.any((f) => f.id == _folderId) ? _folderId : null,
+                    initialValue: folders.any((f) => f.id == _folderId)
+                        ? _folderId
+                        : null,
                     decoration: const InputDecoration(labelText: 'Folder'),
                     items: <DropdownMenuItem<int?>>[
                       const DropdownMenuItem<int?>(
@@ -263,9 +264,8 @@ class _PlaylistEditorSheetState extends ConsumerState<_PlaylistEditorSheet> {
             ),
             const SizedBox(height: VynlSpacing.md),
             FilledButton(
-              onPressed: _nameController.text.trim().isEmpty || _saving
-                  ? null
-                  : _save,
+              onPressed:
+                  _nameController.text.trim().isEmpty || _saving ? null : _save,
               child: Text(isEditing ? 'Save changes' : 'Create playlist'),
             ),
           ],
