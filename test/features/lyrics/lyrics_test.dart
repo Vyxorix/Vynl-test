@@ -446,6 +446,9 @@ void main() {
 
     // Verify MetadataEditorSheet leaves user-edited fields unchecked by default.
     await container
+        .read(downloadsControllerProvider.notifier)
+        .refreshEnvironment();
+    await container
         .read(lyricsControllerProvider.notifier)
         .setOnlineLyricsEnabled(true);
     await container.read(localLibraryRepositoryProvider).applySyncDelta(
