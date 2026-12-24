@@ -24,6 +24,7 @@ class EqualizerScreen extends ConsumerStatefulWidget {
 
 class _EqualizerScreenState extends ConsumerState<EqualizerScreen>
     with WidgetsBindingObserver {
+  AudioEffectsController? _effectsController;
   StreamSubscription<List<double>>? _visualizerSub;
   List<double> _bars = const <double>[];
 
@@ -31,13 +32,16 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _effectsController = ref.read(audioEffectsControllerProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
       }
-      final controller = ref.read(audioEffectsControllerProvider.notifier);
-      unawaited(controller.refreshEnvironment());
-      unawaited(controller.syncVisualizerForScreen(visible: true));
+      final controller = _effectsController;
+      if (controller != null) {
+        unawaited(controller.refreshEnvironment());
+        unawaited(controller.syncVisualizerForScreen(visible: true));
+      }
       _visualizerSub =
           ref.read(audioEffectsBridgeProvider).visualizerBars.listen((bars) {
         if (mounted) {
@@ -50,11 +54,10 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final visible = state == AppLifecycleState.resumed;
-    unawaited(
-      ref
-          .read(audioEffectsControllerProvider.notifier)
-          .syncVisualizerForScreen(visible: visible),
-    );
+    final controller = _effectsController;
+    if (controller != null) {
+      unawaited(controller.syncVisualizerForScreen(visible: visible));
+    }
     if (!visible && mounted) {
       setState(() => _bars = const <double>[]);
     }
@@ -65,11 +68,11 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen>
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_visualizerSub?.cancel());
     _visualizerSub = null;
-    unawaited(
-      ref
-          .read(audioEffectsControllerProvider.notifier)
-          .syncVisualizerForScreen(visible: false),
-    );
+    final controller = _effectsController;
+    _effectsController = null;
+    if (controller != null) {
+      unawaited(controller.syncVisualizerForScreen(visible: false));
+    }
     super.dispose();
   }
 

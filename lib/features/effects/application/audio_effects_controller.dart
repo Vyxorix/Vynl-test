@@ -288,6 +288,9 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
   }
 
   Future<void> syncVisualizerForScreen({required bool visible}) async {
+    if (!ref.mounted) {
+      return;
+    }
     final bridge = ref.read(audioEffectsBridgeProvider);
     if (!visible || !state.config.visualizerEnabled) {
       await bridge.setVisualizerEnabled(false);
