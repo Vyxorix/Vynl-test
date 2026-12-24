@@ -71,9 +71,7 @@ final class _FakeLrcPicker implements LrcFilePicker {
 }
 
 final class _FakeStorageBridge implements DeviceStorageBridge {
-  _FakeStorageBridge({this.networkType = NetworkConnectionType.wifi});
-
-  NetworkConnectionType networkType;
+  NetworkConnectionType networkType = NetworkConnectionType.wifi;
 
   @override
   Future<int> clearArtworkCache() async => 0;
