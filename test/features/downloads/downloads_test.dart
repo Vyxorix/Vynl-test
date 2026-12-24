@@ -393,7 +393,8 @@ void main() {
     // Safety guard refuses deleting user-owned files outside managed root.
     const integrity = DownloadIntegrityService();
     expect(
-      integrity.isStrictlyWithinRoots(userTrackFile.path, <String>[tempDir.path]),
+      integrity
+          .isStrictlyWithinRoots(userTrackFile.path, <String>[tempDir.path]),
       isFalse,
     );
     expect(
@@ -524,7 +525,10 @@ void main() {
     expect(bridge.clearArtworkCalls, 1);
     expect(bridge.clearPartialCalls, 1);
     expect(
-      container.read(downloadsControllerProvider).storageUsage.artworkCacheBytes,
+      container
+          .read(downloadsControllerProvider)
+          .storageUsage
+          .artworkCacheBytes,
       0,
     );
     expect(

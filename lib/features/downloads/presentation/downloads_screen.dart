@@ -155,7 +155,8 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                     child: _ConnectivityBanner(
                       icon: Icons.cloud_off_rounded,
                       title: 'Offline mode is on',
-                      subtitle: 'Only device music and saved downloads are used.',
+                      subtitle:
+                          'Only device music and saved downloads are used.',
                     ),
                   )
                 else if (state.networkType == NetworkConnectionType.none)
@@ -690,9 +691,8 @@ class _DownloadQueueTile extends StatelessWidget {
             record.status == DownloadStatus.waitingForNetwork ||
             record.status == DownloadStatus.waitingForWifi);
     final canResume = record.status == DownloadStatus.paused;
-    final canRetry =
-        record.status == DownloadStatus.failed ||
-            record.status == DownloadStatus.cancelled;
+    final canRetry = record.status == DownloadStatus.failed ||
+        record.status == DownloadStatus.cancelled;
     final bytesText = record.totalBytes != null && record.totalBytes! > 0
         ? '${formatStorageBytes(record.bytesDownloaded)} / '
             '${formatStorageBytes(record.totalBytes!)}'

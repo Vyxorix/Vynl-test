@@ -158,9 +158,8 @@ class DownloadRecord {
       destinationPath: destinationPath ?? this.destinationPath,
       tempPath: tempPath ?? this.tempPath,
       bytesDownloaded: bytesDownloaded ?? this.bytesDownloaded,
-      totalBytes: identical(totalBytes, _unset)
-          ? this.totalBytes
-          : totalBytes as int?,
+      totalBytes:
+          identical(totalBytes, _unset) ? this.totalBytes : totalBytes as int?,
       expectedSha256: identical(expectedSha256, _unset)
           ? this.expectedSha256
           : expectedSha256 as String?,

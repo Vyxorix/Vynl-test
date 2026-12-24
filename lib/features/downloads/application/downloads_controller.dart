@@ -442,9 +442,8 @@ class DownloadsController extends Notifier<DownloadsState> {
         record: updated,
         request: _requestFromRecord(updated),
         adapter: adapter,
-        resumeFromBytes: updated.supportsPauseResume
-            ? updated.bytesDownloaded
-            : 0,
+        resumeFromBytes:
+            updated.supportsPauseResume ? updated.bytesDownloaded : 0,
       );
     }
     return updated;
