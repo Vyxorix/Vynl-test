@@ -12,6 +12,7 @@ import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/downloads/presentation/downloads_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
+import 'package:vynl/features/lyrics/application/lyrics_controller.dart';
 import 'package:vynl/features/settings/application/theme_controller.dart';
 import 'package:vynl/features/settings/domain/theme_preferences.dart';
 import 'package:vynl/features/sources/application/sources_providers.dart';
@@ -32,6 +33,9 @@ class SettingsScreen extends ConsumerWidget {
     final downloads = ref.watch(downloadsControllerProvider);
     final sourceCount = ref.watch(
       sourceRegistryProvider.select((s) => s.providers.length),
+    );
+    final onlineLyricsEnabled = ref.watch(
+      lyricsControllerProvider.select((s) => s.onlineLyricsEnabled),
     );
     final downloadsSubtitle = downloads.offlineMode
         ? 'Offline mode on'
@@ -288,6 +292,31 @@ class SettingsScreen extends ConsumerWidget {
                             ),
                           );
                         },
+                      ),
+                      const Divider(),
+                      SwitchListTile(
+                        value: onlineLyricsEnabled,
+                        onChanged: (enabled) {
+                          unawaited(
+                            ref
+                                .read(lyricsControllerProvider.notifier)
+                                .setOnlineLyricsEnabled(enabled),
+                          );
+                        },
+                        title: Text(
+                          'Online lyrics (LRCLIB)',
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Search LRCLIB only when you tap search; cached offline',
+                          style: textTheme.bodySmall,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: VynlSpacing.md,
+                          vertical: VynlSpacing.xxs,
+                        ),
                       ),
                     ],
                   ),

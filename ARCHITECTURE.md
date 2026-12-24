@@ -60,6 +60,16 @@ lib/
         unified_search_service.dart          # Concurrent fault-isolated search, timeout & duplicate awareness
         sources_providers.dart               # Runtime provider registry, enable toggles & search source filter
       presentation/sources_screen.dart       # Music sources management UI (availability, toggles, removal)
+    lyrics/
+      domain/lyrics_models.dart              # LrcParser, LyricsDocument, lookup & file picker contracts
+      data/
+        lrclib_client.dart                   # Pure dart:io LRCLIB HTTPS client (User-Agent, rate-limit backoff)
+        lyrics_repository.dart               # SQLite v5 cached & user-edited lyrics repository
+        android_lrc_file_picker.dart         # ACTION_OPEN_DOCUMENT .lrc/.txt picker bridge
+      application/lyrics_controller.dart     # Opt-in lookup, cache, offsets, translations & manual editing
+      presentation/
+        lyrics_screen.dart                   # Full-screen synced/plain lyrics view
+        metadata_editor_sheet.dart           # Protected metadata editor & LRCLIB consent review sheet
 ```
 
 Planned feature modules as later milestones are implemented:
@@ -76,7 +86,7 @@ Planned feature modules as later milestones are implemented:
 ## 4. Data Persistence Strategy
 
 - **Relational Local Library & Playback State**: **`sqflite` (SQLite)** (`BSD-2-Clause`, tested via `sqflite_common_ffi` in-memory SQLite; chosen for zero codegen overhead, AGP 9.3.1 compatibility, and Android built-in SQLite without native C++/NDK bloat).
-  - Active tables (`schemaVersion = 4`): `tracks`, `excluded_folders`, `scan_state`, `queue_snapshots` (v2), `playlist_folders`, `playlists`, `playlist_entries` (`PRIMARY KEY (playlist_id, track_source_key)` with `ON DELETE CASCADE`), `listening_history` (v3), and `downloads` (v4, `UNIQUE(source_id, track_id)` duplicate prevention, added via lossless `onUpgrade` migrations).
+  - Active tables (`schemaVersion = 5`): `tracks` (with `user_edited_fields` protecting manual edits from rescans), `excluded_folders`, `scan_state`, `queue_snapshots` (v2), `playlist_folders`, `playlists`, `playlist_entries` (`PRIMARY KEY (playlist_id, track_source_key)` with `ON DELETE CASCADE`), `listening_history` (v3), `downloads` (v4, `UNIQUE(source_id, track_id)`), and `lyrics` (v5, offline cache, offsets, genuine optional translations, `is_user_edited` protection, added via lossless `onUpgrade` migrations).
   - Startup opens `SharedPreferences` and `LibraryDatabase` in parallel (`Future.wait`), initializes `AudioService` lazily after the first frame, and runs repository reload queries concurrently. List views use `SliverList.separated` / `SliverGrid` virtualization with DPR-aware `VynlArtwork` decode caching (`cacheWidth`/`cacheHeight`) and `RepaintBoundary` isolation.
 - **Lightweight User Preferences & Mini-Player Snapshot**: **`shared_preferences` (`SharedPreferencesWithCache`)** (active in Phase 1).
   - Stores non-sensitive appearance preferences (`system` / `light` / `dark` / `amoled` plus `useAmoledForSystemDark`) and the last loaded track/mini-player session metadata (`PlaybackPersistenceRepository`, always restoring `playing` state as `paused` on restart so audio never auto-resumes).
@@ -125,8 +135,8 @@ MusicSourceProvider
 - **Release Optimization**: R8 code shrinking (`isMinifyEnabled = true`) and resource shrinking (`isShrinkResources = true`) enabled on `release` builds with explicit keep rules in `android/app/proguard-rules.pro`.
 - **Permissions & Service Boundary**:
   - Local audio read permissions: `READ_MEDIA_AUDIO` (API 33+) and `READ_EXTERNAL_STORAGE` (`android:maxSdkVersion="32"`), handled natively in `LocalAudioBridge.kt`.
-  - Connectivity check permission (Phase 5): `ACCESS_NETWORK_STATE` (no runtime prompt; used strictly via `ConnectivityManager.getNetworkCapabilities` for offline & Wi-Fi-only download gating). No `INTERNET` permission is declared in Vynl's manifest.
-  - Managed storage & integrity methods in `LocalAudioBridge.kt`: `getNetworkStatus`, `getStorageInfo`, `clearArtworkCache`, `clearPartialDownloads`, `computeFileSha256`, and `deleteManagedFile` (enforcing canonical-path confinement to Vynl-managed download directories so user-owned music files can never be deleted).
+  - Connectivity & opt-in network permissions: `ACCESS_NETWORK_STATE` (offline & Wi-Fi-only gating) and `INTERNET` (Phase 7, strictly for opt-in user-triggered LRCLIB HTTPS lookups; off by default with zero background traffic).
+  - Managed storage, integrity & file picker methods in `LocalAudioBridge.kt`: `getNetworkStatus`, `getStorageInfo`, `clearArtworkCache`, `clearPartialDownloads`, `computeFileSha256`, `deleteManagedFile` (canonical-path confinement to Vynl-managed directories), and `pickLrcFile` (`ACTION_OPEN_DOCUMENT` reading UTF-8 text up to 512 KB).
   - Background playback permissions & components (Phase 3): `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS` (requested lazily once on API 33+ when playback starts; non-blocking if denied), plus `com.ryanheise.audioservice.AudioService` (`foregroundServiceType="mediaPlayback"`), `MediaButtonReceiver`, monochrome notification icon `drawable/ic_stat_vynl`, and `MainActivity : AudioServiceActivity()`.
   - R8 keep rules in `android/app/proguard-rules.pro` preserve `com.ryanheise.audioservice.**`, `com.ryanheise.just_audio.**`, and `androidx.media3.**` under release minification.
 - **Signing Boundary**:

@@ -35,6 +35,7 @@ internal class LocalAudioBridge(
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingArtworkResult: MethodChannel.Result? = null
+    private var pendingLrcResult: MethodChannel.Result? = null
 
     fun onMethodCall(
         call: MethodCall,
@@ -49,6 +50,7 @@ internal class LocalAudioBridge(
             }
             "openAppSettings" -> result.success(openApplicationSettings())
             "pickPlaylistArtwork" -> handlePickPlaylistArtwork(result)
+            "pickLrcFile" -> handlePickLrcFile(result)
             "getNetworkStatus" -> result.success(evaluateNetworkStatus())
             "getStorageInfo" -> {
                 val downloadDir = call.argument<String>("downloadDir")
@@ -522,11 +524,48 @@ internal class LocalAudioBridge(
         }
     }
 
+    private fun handlePickLrcFile(result: MethodChannel.Result) {
+        if (pendingLrcResult != null) {
+            result.error("PICKER_IN_PROGRESS", "Lyrics picker already active", null)
+            return
+        }
+        try {
+            pendingLrcResult = result
+            val intent =
+                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(
+                        Intent.EXTRA_MIME_TYPES,
+                        arrayOf("text/plain", "application/octet-stream", "*/*"),
+                    )
+                }
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, REQUEST_CODE_LRC_PICKER)
+        } catch (e: Exception) {
+            pendingLrcResult = null
+            result.error("PICKER_ERROR", e.message ?: "Unable to open file picker", null)
+        }
+    }
+
     fun handleActivityResult(
         requestCode: Int,
         resultCode: Int,
         data: Intent?,
     ): Boolean {
+        if (requestCode == REQUEST_CODE_LRC_PICKER) {
+            val pending = pendingLrcResult ?: return true
+            pendingLrcResult = null
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri == null) {
+                pending.success(null)
+                return true
+            }
+            runInBackground(pending) {
+                readPickedLrcFile(uri)
+            }
+            return true
+        }
         if (requestCode != REQUEST_CODE_ARTWORK_PICKER) {
             return false
         }
@@ -542,6 +581,49 @@ internal class LocalAudioBridge(
             copyPickedArtwork(uri)
         }
         return true
+    }
+
+    private fun readPickedLrcFile(uri: Uri): Map<String, Any?>? {
+        val context = activity.applicationContext
+        val maxBytes = 512 * 1024
+        val content =
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8 * 1024)
+                var total = 0
+                while (true) {
+                    val read = stream.read(buf)
+                    if (read <= 0) break
+                    val remaining = maxBytes - total
+                    if (remaining <= 0) break
+                    val toWrite = minOf(read, remaining)
+                    out.write(buf, 0, toWrite)
+                    total += toWrite
+                }
+                out.toString(Charsets.UTF_8.name())
+            } ?: return null
+        if (content.isBlank()) return null
+
+        var displayName = "imported.lrc"
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val raw = cursor.getString(0)
+                    if (!raw.isNullOrBlank()) displayName = raw
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return mapOf(
+            "name" to displayName,
+            "content" to content,
+        )
     }
 
     private fun copyPickedArtwork(uri: Uri): String? {
@@ -785,6 +867,7 @@ internal class LocalAudioBridge(
     fun dispose() {
         pendingPermissionResult = null
         pendingArtworkResult = null
+        pendingLrcResult = null
         executor.shutdownNow()
     }
 
@@ -793,6 +876,7 @@ internal class LocalAudioBridge(
         private const val REQUEST_CODE_AUDIO = 4201
         private const val REQUEST_CODE_NOTIFICATIONS = 4202
         private const val REQUEST_CODE_ARTWORK_PICKER = 4203
+        private const val REQUEST_CODE_LRC_PICKER = 4204
         private const val PREFS_NAME = "vynl_native_permissions"
         private const val KEY_ASKED_PERMISSION = "asked_media_audio_permission"
         private const val KEY_ASKED_NOTIFICATIONS = "asked_notification_permission"

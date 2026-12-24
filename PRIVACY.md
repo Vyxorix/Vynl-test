@@ -13,23 +13,24 @@ Vynl is built on a simple principle: **a music player should play your music wit
 
 ## 2. Network & External Service Policy
 
-- **Phase 5 status**: Vynl makes **zero runtime network requests** and declares no `INTERNET` permission in its manifest. Connectivity status (`ACCESS_NETWORK_STATE`) is read locally solely to show offline / no-network states and enforce Wi-Fi-only download rules. All MediaStore scanning, tag extraction, artwork caching, SQLite indexing, queue persistence, storage inspection, and local audio playback run strictly on-device.
-- **Explicit user opt-in rule**: Any future external music source or metadata lookup must be disabled by default and triggered solely by explicit user configuration or action.
+- **Phase 7 status**: Vynl performs **zero background network requests**. The only integrated online service is **LRCLIB** (`https://lrclib.net`), which is **disabled by default** (`Online lyrics (LRCLIB)` in Settings) and invoked strictly when the user enables it and explicitly taps Search. All MediaStore scanning, tag extraction, artwork caching, SQLite indexing, queue persistence, cached lyrics, manual LRC imports, storage inspection, and local audio playback work offline.
+- **Explicit user opt-in rule**: Any external music source or metadata/lyrics lookup must be disabled by default and triggered solely by explicit user configuration or action.
 - **Service disclosure**: Every external endpoint or service integrated into Vynl must be documented below before shipping:
 
 | Service / Endpoint | Purpose | Opt-in Required | Data Sent | Status |
 | --- | --- | --- | --- | --- |
-| *None* | No runtime network services integrated | N/A | None | Active (Phase 5) |
+| LRCLIB (`https://lrclib.net/api/get`, `/api/search`) | User-triggered lyrics & optional track metadata lookup | Yes (off by default) | Track title, artist, album, duration, `User-Agent` (`Vynl/<version>` + repo URL) | Active (Phase 7) |
 
-*(Note: GitHub Actions runs purely at build time on source code to compile and ephemerally sign experimental APKs; it has no runtime presence inside the application.)*
+*(LRCLIB licensing/rate-limit compliance: Vynl sends custom `User-Agent` / `X-User-Agent` headers, caches responses locally for offline reuse, spaces requests >= 500 ms apart, honors HTTP `429 Retry-After`, and always attributes LRCLIB in the UI. GitHub Actions runs purely at build time on source code to compile and ephemerally sign experimental APKs; it has no runtime presence inside the application.)*
 
 ## 3. Android Permissions Transparency
 
 Vynl follows least-privilege Android permissions:
-- **Current permissions (Phase 5)**:
+- **Current permissions (Phase 7)**:
   - `READ_MEDIA_AUDIO` (Android 13 / API 33+) — read local audio library files and metadata on-device.
   - `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`, Android 12L and older) — read local audio library files on older Android releases.
-  - `ACCESS_NETWORK_STATE` — read local Wi-Fi / mobile / offline status for no-network states and Wi-Fi-only download gating (grants zero network access; no `INTERNET` permission is declared).
+  - `ACCESS_NETWORK_STATE` — read local Wi-Fi / mobile / offline status for no-network states and Wi-Fi-only download gating.
+  - `INTERNET` — used strictly for opt-in, user-initiated HTTPS lookups to LRCLIB (`https://lrclib.net`) when enabled in Settings. Zero background traffic or telemetry.
   - `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` — keep local audio playback alive in the background with system media controls.
   - `POST_NOTIFICATIONS` (Android 13 / API 33+) — display media playback notification controls (requested lazily on playback; audio still plays if declined).
 

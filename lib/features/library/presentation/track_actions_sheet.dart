@@ -6,6 +6,8 @@ import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
+import 'package:vynl/features/lyrics/presentation/lyrics_screen.dart';
+import 'package:vynl/features/lyrics/presentation/metadata_editor_sheet.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playlists/presentation/playlist_picker_sheet.dart';
@@ -107,6 +109,28 @@ class _TrackActionsSheet extends ConsumerWidget {
                   trackSourceKeys: <String>[track.sourceKey],
                 ),
               );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.lyrics_outlined),
+            title: const Text('Lyrics'),
+            onTap: () {
+              Navigator.of(context).pop();
+              unawaited(
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => FullLyricsScreen(track: summary),
+                  ),
+                ),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('Edit metadata'),
+            onTap: () {
+              Navigator.of(context).pop();
+              unawaited(showMetadataEditorSheet(context, track: summary));
             },
           ),
           if (onToggleLike != null)

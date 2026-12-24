@@ -17,12 +17,58 @@ final class LocalLibraryRepository {
     required List<LibraryTrack> updates,
     required List<String> removals,
     required int scanTimeMs,
+    Map<String, Set<String>> protectedFieldsByPath =
+        const <String, Set<String>>{},
   }) {
     return _database.applySyncDelta(
       inserts: inserts.map(_toDbRecord).toList(growable: false),
       updates: updates.map(_toDbRecord).toList(growable: false),
       removals: removals,
       scanTimeMs: scanTimeMs,
+      protectedFieldsByPath: protectedFieldsByPath,
+    );
+  }
+
+  Future<Set<String>> getUserEditedFields(String sourceKey) {
+    return _database.getUserEditedFields(sourceKey);
+  }
+
+  Future<void> updateTrackMetadata({
+    required String sourceKey,
+    String? title,
+    String? artist,
+    String? album,
+    String? genre,
+    required Set<String> editedFields,
+  }) async {
+    String? computedAlbumKey;
+    if (album != null || artist != null) {
+      final current = await _database.database.then(
+        (db) => db.query(
+          'tracks',
+          columns: <String>['album', 'artist'],
+          where: 'source_key = ?',
+          whereArgs: <Object?>[sourceKey],
+          limit: 1,
+        ),
+      );
+      if (current.isNotEmpty) {
+        final effectiveAlbum =
+            album ?? (current.first['album'] as String?) ?? '';
+        final effectiveArtist =
+            artist ?? (current.first['artist'] as String?) ?? '';
+        computedAlbumKey =
+            MetadataSanitizer.albumGroupKey(effectiveAlbum, effectiveArtist);
+      }
+    }
+    await _database.updateTrackMetadataFields(
+      sourceKey: sourceKey,
+      title: title,
+      artist: artist,
+      album: album,
+      albumKey: computedAlbumKey,
+      genre: genre,
+      markEditedFields: editedFields,
     );
   }
 

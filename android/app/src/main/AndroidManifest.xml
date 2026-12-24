@@ -11,8 +11,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Connectivity state check for offline mode and Wi-Fi-only download gating (no INTERNET permission) -->
+    <!-- Connectivity state check for offline mode and Wi-Fi-only download gating -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Strictly for opt-in user-initiated lyrics and metadata lookup (LRCLIB, off by default) -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:label="Vynl"

@@ -184,12 +184,22 @@ final class LibrarySyncService {
       );
     }).toList(growable: false);
 
+    final protectedFieldsByPath = <String, Set<String>>{};
+    for (final item in toUpdateItems) {
+      final path = MetadataSanitizer.normalizePath(item.filePath);
+      final edited = existingByPath[path]?.userEditedFields;
+      if (edited != null && edited.isNotEmpty) {
+        protectedFieldsByPath[path] = edited;
+      }
+    }
+
     final scanMs = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     await _repository.applySyncDelta(
       inserts: inserts,
       updates: updates,
       removals: removals,
       scanTimeMs: scanMs,
+      protectedFieldsByPath: protectedFieldsByPath,
     );
 
     onProgress?.call(const LibraryScanProgress(isScanning: false));

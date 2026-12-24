@@ -93,7 +93,19 @@ Every feature uses strictly one of four statuses:
 | Music sources UI, Search source filter chips & compact bottom navigation bar | Implemented | Slimmer `56dp` nav bar; `PROVIDERS.md` developer guide added |
 | First explicitly user-enabled external source provider(s) | Not started | Intentionally deferred; no YouTube/Spotify or fake providers added |
 
-## Phase 7 — Polish, Accessibility, Privacy Audit & Production Migration
+## Phase 7 — Lyrics & Metadata Enrichment
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Opt-in LRCLIB integration (`User-Agent`, rate limits, `429 Retry-After`, attribution) | Implemented | Off by default (`Online lyrics (LRCLIB)` in Settings); documented in `PRIVACY.md` |
+| Synced & unsynchronized lyrics, LRC parser & live playback synchronization | Implemented | Tap-to-seek, `[mm:ss.xx]` / multi-tag parsing, `[offset:]` support |
+| Manual lyric timing offset adjustment (`±0.5s`, persisted per track) | Implemented | Stored in SQLite `lyrics` table (`schema v5`) |
+| Offline lyrics cache & graceful missing/instrumental states | Implemented | Zero fabricated lyrics; zero background network requests |
+| Manual `.lrc` file import (`ACTION_OPEN_DOCUMENT`) & in-app LRC editor | Implemented | Marks `is_user_edited = 1` so external lookups never overwrite |
+| Genuine optional translations (dual-timestamp or attached translation `.lrc`) | Implemented | Toggle shown only when real translation lines exist |
+| Full-screen lyrics view & consent-based metadata editor | Implemented | `user_edited_fields` protects user edits during rescans & lookups |
+
+## Phase 8 — Polish, Accessibility, Privacy Audit & Production Migration
 
 | Item | Status | Notes |
 | --- | --- | --- |

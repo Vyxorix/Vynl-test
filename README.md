@@ -3,7 +3,7 @@
 **Vynl** is an independent, privacy-first, open-source Android music player crafted by **Vyxorix** with Flutter.
 
 > [!NOTE]
-> **Experimental Design-Testing Stage**: Vynl is currently in **Phase 6 (Source Providers & Unified Search Framework)** inside its temporary experimental repository (`Vyxorix/Vynl-test`) while visual design, architecture, and core UX are finalized before migrating to the permanent repository (`https://github.com/Vyxorix/Vynl`).
+> **Experimental Design-Testing Stage**: Vynl is currently in **Phase 7 (Lyrics & Metadata Enrichment)** inside its temporary experimental repository (`Vyxorix/Vynl-test`) while visual design, architecture, and core UX are finalized before migrating to the permanent repository (`https://github.com/Vyxorix/Vynl`).
 
 ---
 

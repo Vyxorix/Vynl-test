@@ -9,6 +9,7 @@ final class DbTrackFingerprint {
     required this.fileSizeBytes,
     required this.artworkPath,
     required this.isLiked,
+    this.userEditedFields = const <String>{},
   });
 
   final String filePath;
@@ -16,6 +17,7 @@ final class DbTrackFingerprint {
   final int fileSizeBytes;
   final String? artworkPath;
   final bool isLiked;
+  final Set<String> userEditedFields;
 }
 
 /// Internal database row representation kept isolated inside `data/`.
@@ -132,7 +134,7 @@ final class DbTrackRecord {
 final class LibraryDatabase {
   LibraryDatabase._(this._dbPath, {this.singleInstance = true});
 
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
   static const String defaultFileName = 'vynl_library.db';
   static const String _keyLastScanMs = 'last_scan_ms';
 
@@ -182,6 +184,7 @@ final class LibraryDatabase {
         await _createQueueTableV2(db);
         await _createPhase4TablesV3(db);
         await _createDownloadsTableV4(db);
+        await _createLyricsAndMetadataV5(db, includeColumn: false);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -192,6 +195,9 @@ final class LibraryDatabase {
         }
         if (oldVersion < 4) {
           await _createDownloadsTableV4(db);
+        }
+        if (oldVersion < 5) {
+          await _createLyricsAndMetadataV5(db, includeColumn: true);
         }
       },
     );
@@ -220,7 +226,8 @@ final class LibraryDatabase {
         date_modified_ms INTEGER NOT NULL,
         file_size_bytes INTEGER NOT NULL,
         is_liked INTEGER NOT NULL DEFAULT 0,
-        last_scanned_ms INTEGER NOT NULL
+        last_scanned_ms INTEGER NOT NULL,
+        user_edited_fields TEXT NOT NULL DEFAULT ''
       )
     ''');
     await db.execute('''
@@ -381,6 +388,99 @@ final class LibraryDatabase {
     );
   }
 
+  Future<void> _createLyricsAndMetadataV5(
+    Database db, {
+    required bool includeColumn,
+  }) async {
+    if (includeColumn) {
+      await db.execute(
+        "ALTER TABLE tracks ADD COLUMN user_edited_fields TEXT NOT NULL DEFAULT ''",
+      );
+    }
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS lyrics (
+        track_source_key TEXT PRIMARY KEY,
+        source_name TEXT NOT NULL,
+        source_id TEXT,
+        synced_lrc TEXT,
+        plain_lyrics TEXT,
+        translation_lrc TEXT,
+        translation_label TEXT,
+        is_instrumental INTEGER NOT NULL DEFAULT 0,
+        is_user_edited INTEGER NOT NULL DEFAULT 0,
+        offset_ms INTEGER NOT NULL DEFAULT 0,
+        fetched_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  static Set<String> parseEditedFields(String? raw) {
+    if (raw == null || raw.trim().isEmpty) {
+      return const <String>{};
+    }
+    return raw
+        .split(',')
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toSet();
+  }
+
+  Future<Set<String>> getUserEditedFields(String sourceKey) async {
+    final db = await database;
+    final rows = await db.query(
+      'tracks',
+      columns: <String>['user_edited_fields'],
+      where: 'source_key = ?',
+      whereArgs: <Object?>[sourceKey],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      return const <String>{};
+    }
+    return parseEditedFields(rows.first['user_edited_fields'] as String?);
+  }
+
+  Future<void> updateTrackMetadataFields({
+    required String sourceKey,
+    String? title,
+    String? artist,
+    String? album,
+    String? albumKey,
+    String? genre,
+    required Set<String> markEditedFields,
+  }) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'tracks',
+        columns: <String>['user_edited_fields'],
+        where: 'source_key = ?',
+        whereArgs: <Object?>[sourceKey],
+        limit: 1,
+      );
+      final existing = rows.isEmpty
+          ? const <String>{}
+          : parseEditedFields(rows.first['user_edited_fields'] as String?);
+      final merged = <String>{...existing, ...markEditedFields}.toList()
+        ..sort();
+      final values = <String, Object?>{
+        'user_edited_fields': merged.join(','),
+        if (title != null) 'title': title,
+        if (artist != null) 'artist': artist,
+        if (album != null) 'album': album,
+        if (albumKey != null) 'album_key': albumKey,
+        if (genre != null) 'genre': genre,
+      };
+      await txn.update(
+        'tracks',
+        values,
+        where: 'source_key = ?',
+        whereArgs: <Object?>[sourceKey],
+      );
+    });
+  }
+
   Future<Map<String, DbTrackFingerprint>> fetchTrackFingerprints() async {
     final db = await database;
     final rows = await db.query(
@@ -391,6 +491,7 @@ final class LibraryDatabase {
         'file_size_bytes',
         'artwork_path',
         'is_liked',
+        'user_edited_fields',
       ],
     );
 
@@ -406,6 +507,9 @@ final class LibraryDatabase {
         fileSizeBytes: (row['file_size_bytes'] as int?) ?? 0,
         artworkPath: row['artwork_path'] as String?,
         isLiked: ((row['is_liked'] as int?) ?? 0) == 1,
+        userEditedFields: parseEditedFields(
+          row['user_edited_fields'] as String?,
+        ),
       );
     }
     return result;
@@ -416,6 +520,8 @@ final class LibraryDatabase {
     required List<DbTrackRecord> updates,
     required List<String> removals,
     required int scanTimeMs,
+    Map<String, Set<String>> protectedFieldsByPath =
+        const <String, Set<String>>{},
   }) async {
     final db = await database;
     await db.transaction((txn) async {
@@ -428,9 +534,19 @@ final class LibraryDatabase {
         );
       }
       for (final record in updates) {
+        final updateMap = record.toUpdateMap(scanTimeMs);
+        final protected = protectedFieldsByPath[record.filePath];
+        if (protected != null && protected.isNotEmpty) {
+          for (final field in protected) {
+            updateMap.remove(field);
+          }
+          if (protected.contains('album') || protected.contains('artist')) {
+            updateMap.remove('album_key');
+          }
+        }
         batch.update(
           'tracks',
-          record.toUpdateMap(scanTimeMs),
+          updateMap,
           where: 'file_path = ?',
           whereArgs: <Object?>[record.filePath],
         );

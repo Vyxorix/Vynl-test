@@ -9,6 +9,7 @@ abstract final class StorageKeys {
   static const String disabledSourceIds = 'vynl.disabled_source_ids';
   static const String selectedSearchSourceIds =
       'vynl.selected_search_source_ids';
+  static const String onlineLyricsEnabled = 'vynl.online_lyrics_enabled';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -19,5 +20,6 @@ abstract final class StorageKeys {
     downloadLocationPath,
     disabledSourceIds,
     selectedSearchSourceIds,
+    onlineLyricsEnabled,
   };
 }
