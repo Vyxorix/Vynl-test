@@ -321,8 +321,12 @@ void main() {
       );
 
       // Also insert a legacy listening_history row to verify reset clears both.
-      await db.recordListeningHistory('real-1', playedAtMs: 1000);
-      expect(await db.getRecentHistoryTrackKeys(), <String>['real-1']);
+      final rawDb = await db.database;
+      await rawDb.insert('listening_history', <String, Object?>{
+        'track_source_key': 'real-1',
+        'played_at_ms': 1000,
+      });
+      expect(await rawDb.query('listening_history'), hasLength(1));
 
       // Profile updates and avatar picker persist.
       await controller.updateProfile(
@@ -356,7 +360,7 @@ void main() {
         await container.read(statsRepositoryProvider).listAllEvents(),
         isEmpty,
       );
-      expect(await db.getRecentHistoryTrackKeys(), isEmpty);
+      expect(await rawDb.query('listening_history'), isEmpty);
     },
   );
 
