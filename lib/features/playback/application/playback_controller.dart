@@ -8,6 +8,8 @@ import 'package:vynl/features/playback/domain/audio_engine.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/domain/playback_queue.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
+import 'package:vynl/features/stats/application/stats_controller.dart';
+import 'package:vynl/features/stats/domain/stats_models.dart';
 
 final audioEngineProvider = Provider<AudioEngine>((ref) {
   throw UnimplementedError(
@@ -40,6 +42,12 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
   DateTime _lastPositionPersistAt = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastObservedIndex = -1;
   String? _lastRecordedHistoryTrackId;
+  TrackSummary? _activeStatTrack;
+  int _activeStatStartedAtMs = 0;
+  int _activeStatListenedMs = 0;
+  DateTime? _activeStatTickAt;
+  String _activeStatSessionId = '';
+  int _lastStatEndedAtMs = 0;
 
   @override
   PlaybackSessionState build() {
@@ -424,6 +432,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     if (state.isIdle) {
       return;
     }
+    _flushActiveStatEvent(completed: false, allowSkip: true);
     _engineHasLoadedQueue = false;
     _engineWasActive = false;
     _lastObservedIndex = -1;
@@ -440,6 +449,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
   /// Flushes the latest playback position on background or task removal.
   void persistPositionNow() {
     if (state.hasTrack) {
+      _flushActiveStatEvent(completed: false, allowSkip: false);
       _persistState(saveQueue: true);
     }
   }
@@ -508,12 +518,23 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
         activeTrack != null &&
         activeTrack.id != _lastRecordedHistoryTrackId) {
       _lastRecordedHistoryTrackId = activeTrack.id;
-      unawaited(
-        ref
-            .read(playlistsControllerProvider.notifier)
-            .recordPlayedTrack(activeTrack.id),
-      );
+      final isPrivate =
+          ref.read(statsControllerProvider).privateSessionEnabled;
+      if (!isPrivate) {
+        unawaited(
+          ref
+              .read(playlistsControllerProvider.notifier)
+              .recordPlayedTrack(activeTrack.id),
+        );
+      }
     }
+
+    _updateStatTracker(
+      previousStatus: previousStatus,
+      nextStatus: event.status,
+      activeTrack: activeTrack,
+      indexChanged: indexChanged,
+    );
 
     final statusChanged = previousStatus != event.status;
     final now = DateTime.now();
@@ -548,6 +569,115 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     } on Object {
       // Optional permission request must never block audio playback.
     }
+  }
+
+  void _updateStatTracker({
+    required PlaybackStatus previousStatus,
+    required PlaybackStatus nextStatus,
+    required TrackSummary? activeTrack,
+    required bool indexChanged,
+  }) {
+    final now = DateTime.now();
+    final nowMs = now.millisecondsSinceEpoch;
+    final tracked = _activeStatTrack;
+
+    if (previousStatus == PlaybackStatus.playing && _activeStatTickAt != null) {
+      final delta = now.difference(_activeStatTickAt!).inMilliseconds;
+      if (delta > 0 && delta < 30000) {
+        _activeStatListenedMs += delta;
+      }
+      _activeStatTickAt = null;
+    }
+
+    final trackChanged = tracked != null &&
+        (activeTrack == null || tracked.id != activeTrack.id);
+    if (trackChanged || (indexChanged && tracked != null)) {
+      _flushActiveStatEvent(completed: false, allowSkip: true);
+    } else if (nextStatus == PlaybackStatus.completed && tracked != null) {
+      _flushActiveStatEvent(completed: true, allowSkip: false);
+    } else if (nextStatus == PlaybackStatus.paused &&
+        tracked != null &&
+        previousStatus == PlaybackStatus.playing) {
+      _activeStatTickAt = null;
+      return;
+    }
+
+    if (nextStatus == PlaybackStatus.playing && activeTrack != null) {
+      if (_activeStatTrack == null || _activeStatTrack!.id != activeTrack.id) {
+        const sessionGapMs = 30 * 60 * 1000;
+        if (_activeStatSessionId.isEmpty ||
+            nowMs - _lastStatEndedAtMs > sessionGapMs) {
+          _activeStatSessionId = 'session_$nowMs';
+        }
+        _activeStatTrack = activeTrack;
+        _activeStatStartedAtMs = nowMs;
+        _activeStatListenedMs = 0;
+      }
+      _activeStatTickAt = now;
+    } else {
+      _activeStatTickAt = null;
+    }
+  }
+
+  void _flushActiveStatEvent({
+    required bool completed,
+    required bool allowSkip,
+  }) {
+    final tracked = _activeStatTrack;
+    if (tracked == null) {
+      return;
+    }
+    final now = DateTime.now();
+    final nowMs = now.millisecondsSinceEpoch;
+    if (_activeStatTickAt != null) {
+      final delta = now.difference(_activeStatTickAt!).inMilliseconds;
+      if (delta > 0 && delta < 30000) {
+        _activeStatListenedMs += delta;
+      }
+    }
+    final listenedMs = _activeStatListenedMs;
+    final startedAtMs = _activeStatStartedAtMs;
+    final sessionId = _activeStatSessionId;
+
+    _activeStatTrack = null;
+    _activeStatStartedAtMs = 0;
+    _activeStatListenedMs = 0;
+    _activeStatTickAt = null;
+    _lastStatEndedAtMs = nowMs;
+
+    if (listenedMs < 1000 || !ref.mounted) {
+      return;
+    }
+    final durationMs = tracked.duration.inMilliseconds;
+    final wasSkipped = allowSkip &&
+        !completed &&
+        (durationMs > 0 ? listenedMs < durationMs * 0.5 : listenedMs < 30000);
+    final genre = ref
+        .read(libraryControllerProvider)
+        .tracks
+        .where((t) => t.sourceKey == tracked.id)
+        .firstOrNull
+        ?.genre;
+
+    unawaited(
+      ref.read(statsControllerProvider.notifier).recordEvent(
+            ListeningEvent(
+              sessionId: sessionId,
+              trackSourceKey: tracked.id,
+              title: tracked.title,
+              artist: tracked.artist,
+              album: tracked.album,
+              genre: genre,
+              sourceLabel: tracked.sourceLabel,
+              listenedMs: listenedMs,
+              trackDurationMs: durationMs,
+              wasSkipped: wasSkipped,
+              completed: completed,
+              startedAtMs: startedAtMs,
+              endedAtMs: nowMs,
+            ),
+          ),
+    );
   }
 
   void _persistState({bool saveQueue = false}) {

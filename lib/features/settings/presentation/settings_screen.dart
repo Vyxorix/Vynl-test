@@ -19,6 +19,7 @@ import 'package:vynl/features/settings/application/theme_controller.dart';
 import 'package:vynl/features/settings/domain/theme_preferences.dart';
 import 'package:vynl/features/sources/application/sources_providers.dart';
 import 'package:vynl/features/sources/presentation/sources_screen.dart';
+import 'package:vynl/features/stats/presentation/stats_screen.dart';
 
 /// Application settings screen for appearance, library storage, and app info.
 class SettingsScreen extends ConsumerWidget {
@@ -349,6 +350,34 @@ class SettingsScreen extends ConsumerWidget {
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => const EqualizerScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: Icon(
+                          Icons.bar_chart_rounded,
+                          color: colors.inkPrimary,
+                        ),
+                        title: Text(
+                          'Listening stats & profile',
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Private on-device history, recaps, and profile',
+                          style: textTheme.bodySmall,
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: colors.inkSecondary,
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const StatsScreen(),
                             ),
                           );
                         },

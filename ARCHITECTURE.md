@@ -75,6 +75,13 @@ lib/
       data/android_audio_effects_bridge.dart # MethodChannel/EventChannel bridge to AudioEffectsBridge.kt
       application/audio_effects_controller.dart # Session attachment, preset CRUD & foreground-only visualizer
       presentation/equalizer_screen.dart     # Equalizer, preamp, bass boost, virtualizer & real FFT visualizer
+    stats/
+      domain/stats_models.dart               # ListeningEvent, LocalProfile, MonthlyRecap & pure StatsAggregator
+      data/stats_repository.dart             # SQLite v6 listening_events CRUD & atomic stats reset
+      application/stats_controller.dart      # Profile, private session toggle, event recording & snapshot state
+      presentation/
+        stats_screen.dart                    # On-device stats, 12-week heatmap, first-time listens & MonthlyRecapScreen
+        profile_editor_sheet.dart            # Local display name, username, avatar picker, goal & favorites editor
 ```
 
 Planned feature modules as later milestones are implemented:
@@ -91,7 +98,7 @@ Planned feature modules as later milestones are implemented:
 ## 4. Data Persistence Strategy
 
 - **Relational Local Library & Playback State**: **`sqflite` (SQLite)** (`BSD-2-Clause`, tested via `sqflite_common_ffi` in-memory SQLite; chosen for zero codegen overhead, AGP 9.3.1 compatibility, and Android built-in SQLite without native C++/NDK bloat).
-  - Active tables (`schemaVersion = 5`): `tracks` (with `user_edited_fields` protecting manual edits from rescans), `excluded_folders`, `scan_state`, `queue_snapshots` (v2), `playlist_folders`, `playlists`, `playlist_entries` (`PRIMARY KEY (playlist_id, track_source_key)` with `ON DELETE CASCADE`), `listening_history` (v3), `downloads` (v4, `UNIQUE(source_id, track_id)`), and `lyrics` (v5, offline cache, offsets, genuine optional translations, `is_user_edited` protection, added via lossless `onUpgrade` migrations).
+  - Active tables (`schemaVersion = 6`): `tracks` (with `user_edited_fields` protecting manual edits from rescans), `excluded_folders`, `scan_state`, `queue_snapshots` (v2), `playlist_folders`, `playlists`, `playlist_entries` (`PRIMARY KEY (playlist_id, track_source_key)` with `ON DELETE CASCADE`), `listening_history` (v3), `downloads` (v4, `UNIQUE(source_id, track_id)`), `lyrics` (v5, offline cache, offsets, genuine optional translations, `is_user_edited` protection), and `listening_events` (v6, real playback duration, session ID, source label, skip/completion flags for on-device statistics, blocked when Private session is enabled, all added via lossless `onUpgrade` migrations).
   - Startup opens `SharedPreferences` and `LibraryDatabase` in parallel (`Future.wait`), initializes `AudioService` lazily after the first frame, and runs repository reload queries concurrently. List views use `SliverList.separated` / `SliverGrid` virtualization with DPR-aware `VynlArtwork` decode caching (`cacheWidth`/`cacheHeight`) and `RepaintBoundary` isolation.
 - **Lightweight User Preferences & Mini-Player Snapshot**: **`shared_preferences` (`SharedPreferencesWithCache`)** (active in Phase 1).
   - Stores non-sensitive appearance preferences (`system` / `light` / `dark` / `amoled` plus `useAmoledForSystemDark`) and the last loaded track/mini-player session metadata (`PlaybackPersistenceRepository`, always restoring `playing` state as `paused` on restart so audio never auto-resumes).

@@ -11,6 +11,8 @@ abstract final class StorageKeys {
       'vynl.selected_search_source_ids';
   static const String onlineLyricsEnabled = 'vynl.online_lyrics_enabled';
   static const String audioEffectsConfig = 'vynl.audio_effects_config';
+  static const String localProfile = 'vynl.local_profile';
+  static const String privateSessionEnabled = 'vynl.private_session_enabled';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -23,5 +25,7 @@ abstract final class StorageKeys {
     selectedSearchSourceIds,
     onlineLyricsEnabled,
     audioEffectsConfig,
+    localProfile,
+    privateSessionEnabled,
   };
 }

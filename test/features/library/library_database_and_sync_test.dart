@@ -305,7 +305,7 @@ void main() {
     expect(matches.single.title, 'Zeta');
   });
 
-  test('upgrades schema v1 database to v5 preserving tracks and queue state',
+  test('upgrades schema v1 database to v6 preserving tracks and queue state',
       () async {
     const dbPath = 'vynl_migration_test.db';
     await databaseFactory.deleteDatabase(dbPath);
@@ -395,7 +395,7 @@ void main() {
     );
     expect(await repo.getExcludedFolders(), isEmpty);
 
-    // Verify v4 downloads table and v5 lyrics table / column exist after upgrade.
+    // Verify v4 downloads, v5 lyrics, and v6 listening_events exist.
     final rawUpgraded = await upgraded.database;
     final downloadTables = await rawUpgraded.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'downloads'",
@@ -407,5 +407,10 @@ void main() {
     );
     expect(lyricsTables, hasLength(1));
     expect(await repo.getUserEditedFields('legacy-1'), isEmpty);
+
+    final statsTables = await rawUpgraded.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'listening_events'",
+    );
+    expect(statsTables, hasLength(1));
   });
 }

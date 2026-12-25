@@ -9,7 +9,7 @@ Vynl is built on a simple principle: **a music player should play your music wit
 - **No crash-reporting SDKs**: Vynl includes no third-party crash reporters that automatically transmit device logs or stack traces.
 - **No advertising or tracking SDKs**: Zero ad networks, attribution SDKs, or cross-app identifiers are permitted in the codebase.
 - **No discovery or recommendation network traffic**: Because Vynl intentionally excludes music discovery and algorithmic recommendations, it never phones home to fetch trends, suggestions, or personalized feeds.
-- **On-device storage by default**: Track indexes, playlists, queues, listening activity (shown on Home), and preferences remain strictly on your Android device.
+- **On-device storage by default**: Track indexes, playlists, queues, listening activity (shown on Home), listening statistics (`listening_events`), local profile fields, and preferences remain strictly on your Android device. Users can pause event and history recording at any time via **Private listening session** or permanently wipe all statistics and listening history from **Listening stats**.
 
 ## 2. Network & External Service Policy
 

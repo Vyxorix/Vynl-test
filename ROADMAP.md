@@ -116,7 +116,19 @@ Every feature uses strictly one of four statuses:
 | Foreground-only live FFT Visualizer (`Visualizer` API) | Implemented | Lazy `RECORD_AUDIO` request; paused on background/screen exit for battery |
 | Clear hardware/Android limitation notices | Implemented | Linked from Full Player and Settings |
 
-## Phase 9 — Polish, Accessibility, Privacy Audit & Production Migration
+## Phase 9 — Statistics & Local Profile
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| On-device listening event tracking (`listening_events` schema v6) | Implemented | Real elapsed time, 30-min session grouping & skip detection; zero fake data |
+| Listening time, top songs/artists/albums/genres, source & monthly/yearly totals | Implemented | Computed locally by pure `StatsAggregator` from real plays |
+| Listening history, skip patterns, sessions & 12-week calendar heatmap | Implemented | Honest empty state until real events are recorded |
+| First-time listens & monthly Vynl Recap (`MonthlyRecapScreen`) | Implemented | Strictly historical counts in user's own history; zero recommendations |
+| Optional monthly listening goal & data-backed personality summary | Implemented | Personality requires >= 3 real plays; returns null otherwise |
+| Local profile (display name, optional username, avatar, favorites) | Implemented | Reuses local photo picker; zero remote accounts or profile sync |
+| Private listening session & full statistics/history reset | Implemented | Blocks writes to both `listening_events` and `listening_history` |
+
+## Phase 10 — Polish, Accessibility, Privacy Audit & Production Migration
 
 | Item | Status | Notes |
 | --- | --- | --- |

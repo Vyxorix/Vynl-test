@@ -134,7 +134,7 @@ final class DbTrackRecord {
 final class LibraryDatabase {
   LibraryDatabase._(this._dbPath, {this.singleInstance = true});
 
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
   static const String defaultFileName = 'vynl_library.db';
   static const String _keyLastScanMs = 'last_scan_ms';
 
@@ -185,6 +185,7 @@ final class LibraryDatabase {
         await _createPhase4TablesV3(db);
         await _createDownloadsTableV4(db);
         await _createLyricsAndMetadataV5(db, includeColumn: false);
+        await _createListeningEventsV6(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -198,6 +199,9 @@ final class LibraryDatabase {
         }
         if (oldVersion < 5) {
           await _createLyricsAndMetadataV5(db, includeColumn: true);
+        }
+        if (oldVersion < 6) {
+          await _createListeningEventsV6(db);
         }
       },
     );
@@ -413,6 +417,39 @@ final class LibraryDatabase {
         updated_at_ms INTEGER NOT NULL
       )
     ''');
+  }
+
+  Future<void> _createListeningEventsV6(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS listening_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        track_source_key TEXT NOT NULL,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        album TEXT NOT NULL DEFAULT '',
+        genre TEXT,
+        source_label TEXT NOT NULL DEFAULT 'Local',
+        listened_ms INTEGER NOT NULL DEFAULT 0,
+        track_duration_ms INTEGER NOT NULL DEFAULT 0,
+        was_skipped INTEGER NOT NULL DEFAULT 0,
+        completed INTEGER NOT NULL DEFAULT 0,
+        started_at_ms INTEGER NOT NULL,
+        ended_at_ms INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_listening_events_started '
+      'ON listening_events(started_at_ms DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_listening_events_track '
+      'ON listening_events(track_source_key)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_listening_events_session '
+      'ON listening_events(session_id)',
+    );
   }
 
   static Set<String> parseEditedFields(String? raw) {
