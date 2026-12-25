@@ -84,9 +84,11 @@ class HomeScreen extends ConsumerWidget {
                 if (restoredTrack != null && !playback.isIdle) ...<Widget>[
                   const VynlSectionHeader(title: 'Continue listening'),
                   const SizedBox(height: VynlSpacing.xs),
-                  _ContinueListeningPanel(
-                    playback: playback,
-                    track: restoredTrack,
+                  RepaintBoundary(
+                    child: _ContinueListeningPanel(
+                      playback: playback,
+                      track: restoredTrack,
+                    ),
                   ),
                   const SizedBox(height: VynlSpacing.lg),
                 ],

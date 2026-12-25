@@ -3,7 +3,7 @@
 **Vynl** is an independent, privacy-first, open-source Android music player crafted by **Vyxorix** with Flutter.
 
 > [!NOTE]
-> **Experimental Design-Testing Stage**: Vynl is currently in **Phase 10 (Settings, Privacy, Backup & Accessibility)** inside its temporary experimental repository (`Vyxorix/Vynl-test`) while visual design, architecture, and core UX are finalized before migrating to the permanent repository (`https://github.com/Vyxorix/Vynl`).
+> **Experimental Design-Testing Stage**: Vynl is currently in **Phase 11 (Platform Integrations & Release Preparation)** inside its temporary experimental repository (`Vyxorix/Vynl-test`) while visual design is finalized before migrating to the permanent repository (`https://github.com/Vyxorix/Vynl`). See [RELEASE_READINESS.md](RELEASE_READINESS.md) for the full audit and production migration guide.
 
 ---
 
@@ -34,6 +34,8 @@
 - [DESIGN.md](DESIGN.md) — Vynl visual identity, color tokens, typography, and layout rules
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Flutter modularity, Riverpod/SQLite/`just_audio` stack, and Android boundaries
 - [PROVIDERS.md](PROVIDERS.md) — Community guide for implementing compatible `MusicSourceProvider` plugins
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — Accurate direct dependency & service license notices
+- [RELEASE_READINESS.md](RELEASE_READINESS.md) — Phase 11 audit, known limitations, draft release notes & signing migration guide
 - [ROADMAP.md](ROADMAP.md) — Phased implementation tracker
 - [PRIVACY.md](PRIVACY.md) — Privacy commitments and external service ledger
 - [CONTRIBUTING.md](CONTRIBUTING.md) — Contribution guidelines and verification checks

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_vynl"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.vyxorix.vynl"
+            android:targetClass="com.vyxorix.vynl.MainActivity"
+            android:data="vynl://search" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="library"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_vynl"
+        android:shortcutShortLabel="@string/shortcut_library">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.vyxorix.vynl"
+            android:targetClass="com.vyxorix.vynl.MainActivity"
+            android:data="vynl://library" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="player"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_vynl"
+        android:shortcutShortLabel="@string/shortcut_player">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.vyxorix.vynl"
+            android:targetClass="com.vyxorix.vynl.MainActivity"
+            android:data="vynl://player" />
+    </shortcut>
+</shortcuts>

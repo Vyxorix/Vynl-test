@@ -10,6 +10,7 @@ class MainActivity : AudioServiceActivity() {
     private var localAudioBridge: LocalAudioBridge? = null
     private var audioEffectsBridge: AudioEffectsBridge? = null
     private var appSecurityBridge: AppSecurityBridge? = null
+    private var platformActionsBridge: PlatformActionsBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -43,6 +44,26 @@ class MainActivity : AudioServiceActivity() {
         ).setMethodCallHandler { call, result ->
             securityBridge.onMethodCall(call, result)
         }
+
+        val actionsBridge = PlatformActionsBridge()
+        actionsBridge.recordLaunchIntent(intent)
+        platformActionsBridge = actionsBridge
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            PlatformActionsBridge.METHOD_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            actionsBridge.onMethodCall(call, result)
+        }
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            PlatformActionsBridge.EVENT_CHANNEL,
+        ).setStreamHandler(actionsBridge)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        platformActionsBridge?.handleNewIntent(intent)
     }
 
     override fun onPause() {
@@ -92,6 +113,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        platformActionsBridge?.dispose()
+        platformActionsBridge = null
         appSecurityBridge?.dispose()
         appSecurityBridge = null
         audioEffectsBridge?.dispose()

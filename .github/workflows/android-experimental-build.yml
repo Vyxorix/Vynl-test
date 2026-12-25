@@ -176,7 +176,11 @@ jobs:
 
           ARTIFACT_DIR="${{ runner.temp }}/vynl-apk-artifact"
           mkdir -p "$ARTIFACT_DIR"
-          cp "$APK_PATH" "$ARTIFACT_DIR/vynl-experimental-b${{ github.run_number }}-${{ env.SHORT_SHA }}.apk"
+          APK_NAME="vynl-experimental-b${{ github.run_number }}-${{ env.SHORT_SHA }}.apk"
+          cp "$APK_PATH" "$ARTIFACT_DIR/$APK_NAME"
+          (cd "$ARTIFACT_DIR" && sha256sum "$APK_NAME" > "$APK_NAME.sha256")
+          echo "=== SHA-256 Checksum ==="
+          cat "$ARTIFACT_DIR/$APK_NAME.sha256"
 
       - name: Delete temporary signing material
         if: always()
@@ -191,6 +195,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vynl-android-experimental-b${{ github.run_number }}-${{ env.SHORT_SHA }}
-          path: ${{ runner.temp }}/vynl-apk-artifact/*.apk
+          path: ${{ runner.temp }}/vynl-apk-artifact/*
           retention-days: 14
           if-no-files-found: error

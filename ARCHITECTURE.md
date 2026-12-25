@@ -30,6 +30,12 @@ lib/
     theme/                                   # Light, Dark, AMOLED colors, spacing, typography
     widgets/                                 # Reusable surface, empty, emblem, and artwork widgets
   features/
+    shell/
+      domain/
+        vynl_tab.dart                        # Three-tab enum (Home, Search, Library)
+        platform_action.dart                 # Strict vynl:// deep-link & shortcut parser
+      data/android_platform_actions_bridge.dart # MethodChannel/EventChannel bridge to PlatformActionsBridge.kt
+      presentation/vynl_shell.dart           # Adaptive NavigationBar/NavigationRail shell + deep-link router
     home/presentation/home_screen.dart       # Home screen (real session & indexed library data)
     library/
       domain/
@@ -53,7 +59,6 @@ lib/
       application/downloads_controller.dart  # Offline mode, Wi-Fi-only gating, queue & cleanup controller
       presentation/downloads_screen.dart     # Consumer offline, storage & download queue screen
     settings/                                # Theme persistence, excluded folders, privacy & about
-    shell/                                   # Adaptive 3-tab shell & Android back history
     sources/
       domain/music_source.dart               # SourceEntityId, capabilities, normalized Track/Album/Artist & provider contract
       data/local_music_source_provider.dart  # Protected first-class local library source provider
@@ -165,6 +170,7 @@ MusicSourceProvider
   - Connectivity & opt-in network permissions: `ACCESS_NETWORK_STATE` (offline & Wi-Fi-only gating) and `INTERNET` (Phase 7, strictly for opt-in user-triggered LRCLIB HTTPS lookups; off by default with zero background traffic).
   - Managed storage, integrity & file picker methods in `LocalAudioBridge.kt`: `getNetworkStatus`, `getStorageInfo`, `clearArtworkCache`, `clearPartialDownloads`, `computeFileSha256`, `deleteManagedFile` (canonical-path confinement to Vynl-managed directories), `pickLrcFile` (`ACTION_OPEN_DOCUMENT`, UTF-8 up to 512 KB), and `saveBackupFile` / `pickBackupFile` (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`, UTF-8 up to 10 MB).
   - Native biometric lock (Phase 10) in `AppSecurityBridge.kt`: `com.vyxorix.vynl/app_security` invoking Android's built-in `BiometricPrompt` (API 28+) with `USE_BIOMETRIC` and zero third-party SDKs.
+  - Platform integrations (Phase 11): `VynlQuickTileService` (`BIND_QUICK_SETTINGS_TILE`), static app shortcuts (`res/xml/shortcuts.xml`), `vynl://` deep links via `PlatformActionsBridge.kt` (`com.vyxorix.vynl/platform_actions`), and Android 13+ `<monochrome>` adaptive icon layer.
   - Native audio processing (Phase 8) in `AudioEffectsBridge.kt`: attaches to `just_audio`'s real `audioSessionId` using `DynamicsProcessing` (API 28+ 10-band post-EQ + preamp) with honest `Equalizer` fallback (API 24–27 or OEM fallback), `BassBoost`, `Virtualizer`, `AudioManager.getDevices` active output detection, and foreground-only `Visualizer` FFT capture (paused in `MainActivity.onPause()`, released in `onDestroy()`, requiring lazily requested `RECORD_AUDIO` + normal `MODIFY_AUDIO_SETTINGS`).
   - Background playback permissions & components (Phase 3): `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS` (requested lazily once on API 33+ when playback starts; non-blocking if denied), plus `com.ryanheise.audioservice.AudioService` (`foregroundServiceType="mediaPlayback"`), `MediaButtonReceiver`, monochrome notification icon `drawable/ic_stat_vynl`, and `MainActivity : AudioServiceActivity()`.
   - R8 keep rules in `android/app/proguard-rules.pro` preserve `com.ryanheise.audioservice.**`, `com.ryanheise.just_audio.**`, and `androidx.media3.**` under release minification.

@@ -205,9 +205,11 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
     final textTheme = Theme.of(context).textTheme;
     final controller = ref.read(playbackControllerProvider.notifier);
 
-    final libraryTracks = ref.watch(libraryControllerProvider).tracks;
-    final match = libraryTracks.where((t) => t.sourceKey == track.id);
-    final isLiked = match.isNotEmpty && match.first.isLiked;
+    final isLiked = ref.watch(
+      libraryControllerProvider.select(
+        (lib) => lib.tracks.any((t) => t.sourceKey == track.id && t.isLiked),
+      ),
+    );
 
     final totalMs = track.duration.inMilliseconds;
     final sliderMax = totalMs > 0 ? totalMs.toDouble() : 1.0;

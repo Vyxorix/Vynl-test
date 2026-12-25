@@ -143,3 +143,17 @@ Every feature uses strictly one of four statuses:
 | Automated CI dependency telemetry & APK permission audit | Implemented | `pubspec.lock` audit & `aapt2 dump permissions` run on every CI build |
 | Owner sign-off on finalized design & UX | Not started | Gate before permanent migration (pending owner UI mockups) |
 | Permanent repository (`Vyxorix/Vynl`) & persistent release signing setup | Not started | Deferred until design is finalized |
+
+## Phase 11 — Platform Integrations & Release Preparation
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Quick Settings tile (`VynlQuickTileService`) | Implemented | Opens Now Playing honestly without faking playback state |
+| App shortcuts (`res/xml/shortcuts.xml`) | Implemented | Static shortcuts for Search, Library & Now Playing |
+| Deep links (`vynl://` scheme) | Implemented | Verified pure-Dart router wired through `VynlShell` |
+| Adaptive + monochrome launcher icon (Android 13+) | Implemented | Added `<monochrome>` layer to `mipmap-anydpi-v26/ic_launcher.xml` |
+| Bluetooth / headset controls & becoming-noisy pause | Implemented | `MediaSession` + `audio_session` active; awaits BT device test |
+| Tablet & foldable layouts | Implemented | `NavigationRail` (`>= 600dp`), 2-col player (`>= 840dp`), tested at `960×800` |
+| Android Auto, Home-screen widgets, Cast/DLNA, Android TV | Not started | Honestly deferred; not claimed supported |
+| Codebase dead-code check, `.select` & `RepaintBoundary` optimizations | Implemented | `0` unreferenced Dart files; eliminated 200ms tick rebuilds in Library |
+| Release docs (`THIRD_PARTY_NOTICES.md`, `RELEASE_READINESS.md`) & `.sha256` CI output | Implemented | Ephemeral signing kept until migration to `Vyxorix/Vynl` |

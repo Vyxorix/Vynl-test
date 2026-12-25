@@ -34,6 +34,7 @@ Vynl follows least-privilege Android permissions:
   - `MODIFY_AUDIO_SETTINGS` — normal install-time permission for routing Vynl's equalizer, bass boost, and virtualizer effects.
   - `RECORD_AUDIO` — requested **lazily only if the user explicitly toggles the live playback Visualizer ON** inside **Equalizer & effects**. Used strictly to read real-time FFT magnitudes from Vynl's own playback session while the Visualizer screen is visible in the foreground. Zero microphone recording, audio saving, or network upload ever occurs.
   - `USE_BIOMETRIC` — normal install-time permission used strictly when the user explicitly enables biometric unlock inside **Settings → App lock** via Android's native `BiometricPrompt`.
+  - *(Phase 11 Quick Settings tile `VynlQuickTileService`, static app shortcuts, and `vynl://` deep links add **zero** additional `<uses-permission>` entries and **zero** network behavior.)*
   - `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` — keep local audio playback alive in the background with system media controls.
   - `POST_NOTIFICATIONS` (Android 13 / API 33+) — display media playback notification controls (requested lazily on playback; audio still plays if declined).
 

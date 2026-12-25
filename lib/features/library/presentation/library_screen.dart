@@ -94,7 +94,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final state = ref.watch(libraryControllerProvider);
     final controller = ref.read(libraryControllerProvider.notifier);
     final playlistsState = ref.watch(playlistsControllerProvider);
-    final activeTrackId = ref.watch(playbackControllerProvider).track?.id;
+    final activeTrackId = ref.watch(
+      playbackControllerProvider.select((s) => s.track?.id),
+    );
     final horizontalPadding = VynlSpacing.pageHorizontalPadding(
       MediaQuery.sizeOf(context).width,
     );
