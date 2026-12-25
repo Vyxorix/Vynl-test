@@ -300,7 +300,10 @@ void main() {
           theme: VynlTheme.light(),
           locale: const Locale('ar'),
           supportedLocales: VynlLocalizations.supportedLocales,
-          localizationsDelegates: const [VynlLocalizations.delegate],
+          localizationsDelegates: [
+            VynlLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
           home: const MediaQuery(
             data: MediaQueryData(
               size: Size(412, 915),

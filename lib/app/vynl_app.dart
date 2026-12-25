@@ -1,5 +1,3 @@
-import 'package:flutter_localizations/flutter_localizations.dart'
-    show GlobalWidgetsLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/config/app_info.dart';
@@ -38,9 +36,9 @@ class VynlApp extends ConsumerWidget {
       themeMode: prefs.materialThemeMode,
       locale: localePref.locale,
       supportedLocales: VynlLocalizations.supportedLocales,
-      localizationsDelegates: const [
+      localizationsDelegates: [
         VynlLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ],
       home: const AppLockGate(child: VynlShell()),
     );

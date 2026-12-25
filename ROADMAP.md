@@ -138,7 +138,7 @@ Every feature uses strictly one of four statuses:
 | Privacy & permissions screen (`PrivacyScreen`) | Implemented | Factual permission & endpoint ledger (`LRCLIB` only, off by default) |
 | Local JSON export/import & real encrypted backup (`.vynlbackup`) | Implemented | AES-256-GCM + PBKDF2-HMAC-SHA256 (`120k` iter) via `cryptography ^2.9.0` |
 | Optional PIN & biometric app lock (`AppLockGate`) | Implemented | Salted PBKDF2 (`60k` iter) + native `BiometricPrompt` (API 28+); audio stays alive |
-| Accessibility, semantics, dynamic font scaling (`2.0x`), RTL & localization | Implemented | `VynlLocalizations` (`en`, `ar` RTL), `GlobalWidgetsLocalizations`, WCAG AA tests |
+| Accessibility, semantics, dynamic font scaling (`2.0x`), RTL & localization | Implemented | `VynlLocalizations` (`en`, `ar` RTL), `GlobalMaterialLocalizations.delegates`, WCAG AA tests |
 | Accurate licenses & acknowledgements (`LicensesScreen`) | Implemented | `GPL-3.0-only`, LRCLIB credit, and Flutter `showLicensePage` package registry |
 | Automated CI dependency telemetry & APK permission audit | Implemented | `pubspec.lock` audit & `aapt2 dump permissions` run on every CI build |
 | Owner sign-off on finalized design & UX | Not started | Gate before permanent migration (pending owner UI mockups) |

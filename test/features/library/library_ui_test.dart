@@ -209,6 +209,11 @@ void main() {
       expect(find.text('Stage'), findsNothing);
       expect(find.textContaining('Phase '), findsNothing);
 
+      await tester.scrollUntilVisible(
+        find.text('Excluded folders'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.ensureVisible(find.text('Excluded folders'));
       await tester.tap(find.text('Excluded folders'));
       await tester.pumpAndSettle();

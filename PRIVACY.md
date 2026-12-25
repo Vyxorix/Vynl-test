@@ -46,4 +46,4 @@ Vynl follows least-privilege Android permissions:
 
 ## 5. Verifying Privacy Compliance
 
-Every pull request adding dependencies, permissions, or network logic must satisfy `.agents/skills/privacy-audit/SKILL.md` before merging. Automated CI runs a `pubspec.lock` telemetry/ad-SDK check and dumps compiled APK permissions (`aapt2 dump permissions`) on every build. Direct runtime dependencies are limited to `audio_service`, `audio_session`, `cryptography`, `flutter`, `flutter_localizations`, `flutter_riverpod`, `just_audio`, `material_ui`, `path`, `shared_preferences`, and `sqflite`.
+Every pull request adding dependencies, permissions, or network logic must satisfy `.agents/skills/privacy-audit/SKILL.md` before merging. Automated CI runs a `pubspec.lock` telemetry/ad-SDK check and dumps compiled APK permissions (`aapt2 dump permissions`) on every build. Direct runtime dependencies are limited to `audio_service`, `audio_session`, `cryptography`, `flutter`, `flutter_riverpod`, `just_audio`, `material_ui`, `path`, `shared_preferences`, and `sqflite`.
