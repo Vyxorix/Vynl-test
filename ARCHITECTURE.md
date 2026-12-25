@@ -23,6 +23,7 @@ lib/
     vynl_app.dart                            # Root MaterialApp wired to Riverpod theme state
   core/
     config/app_info.dart                     # App identity, package ID, license identifier
+    localization/vynl_localizations.dart     # LTR/RTL localization delegate (en, ar) & locale controller
     storage/
       local_key_value_store.dart             # Key-value persistence contract & SharedPreferences impl
       storage_keys.dart                      # Centralized preference & session allowList keys
@@ -82,6 +83,20 @@ lib/
       presentation/
         stats_screen.dart                    # On-device stats, 12-week heatmap, first-time listens & MonthlyRecapScreen
         profile_editor_sheet.dart            # Local display name, username, avatar picker, goal & favorites editor
+    backup/
+      domain/backup_models.dart              # Portable backup schema & AES-256-GCM / PBKDF2 crypto service
+      data/
+        android_backup_file_bridge.dart      # SAF document save/pick bridge (LocalAudioBridge.kt)
+        backup_repository.dart               # Secret-free SQLite & allowlisted preference export/restore
+      application/backup_controller.dart     # Export, decrypt/restore & provider invalidation
+      presentation/backup_screen.dart        # Plain JSON / encrypted backup & restore UI
+    security/
+      domain/app_lock_models.dart            # AppLockState, timeout options & salted PBKDF2 PinHasher
+      data/android_biometric_bridge.dart     # MethodChannel bridge to AppSecurityBridge.kt
+      application/app_lock_controller.dart   # PIN/biometric state, lifecycle grace period & cooldown
+      presentation/
+        app_lock_gate.dart                   # Root lock screen overlay preserving background playback
+        app_lock_screen.dart                 # PIN setup, biometric toggle & auto-lock delay UI
 ```
 
 Planned feature modules as later milestones are implemented:
@@ -148,7 +163,8 @@ MusicSourceProvider
 - **Permissions & Service Boundary**:
   - Local audio read permissions: `READ_MEDIA_AUDIO` (API 33+) and `READ_EXTERNAL_STORAGE` (`android:maxSdkVersion="32"`), handled natively in `LocalAudioBridge.kt`.
   - Connectivity & opt-in network permissions: `ACCESS_NETWORK_STATE` (offline & Wi-Fi-only gating) and `INTERNET` (Phase 7, strictly for opt-in user-triggered LRCLIB HTTPS lookups; off by default with zero background traffic).
-  - Managed storage, integrity & file picker methods in `LocalAudioBridge.kt`: `getNetworkStatus`, `getStorageInfo`, `clearArtworkCache`, `clearPartialDownloads`, `computeFileSha256`, `deleteManagedFile` (canonical-path confinement to Vynl-managed directories), and `pickLrcFile` (`ACTION_OPEN_DOCUMENT` reading UTF-8 text up to 512 KB).
+  - Managed storage, integrity & file picker methods in `LocalAudioBridge.kt`: `getNetworkStatus`, `getStorageInfo`, `clearArtworkCache`, `clearPartialDownloads`, `computeFileSha256`, `deleteManagedFile` (canonical-path confinement to Vynl-managed directories), `pickLrcFile` (`ACTION_OPEN_DOCUMENT`, UTF-8 up to 512 KB), and `saveBackupFile` / `pickBackupFile` (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`, UTF-8 up to 10 MB).
+  - Native biometric lock (Phase 10) in `AppSecurityBridge.kt`: `com.vyxorix.vynl/app_security` invoking Android's built-in `BiometricPrompt` (API 28+) with `USE_BIOMETRIC` and zero third-party SDKs.
   - Native audio processing (Phase 8) in `AudioEffectsBridge.kt`: attaches to `just_audio`'s real `audioSessionId` using `DynamicsProcessing` (API 28+ 10-band post-EQ + preamp) with honest `Equalizer` fallback (API 24–27 or OEM fallback), `BassBoost`, `Virtualizer`, `AudioManager.getDevices` active output detection, and foreground-only `Visualizer` FFT capture (paused in `MainActivity.onPause()`, released in `onDestroy()`, requiring lazily requested `RECORD_AUDIO` + normal `MODIFY_AUDIO_SETTINGS`).
   - Background playback permissions & components (Phase 3): `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS` (requested lazily once on API 33+ when playback starts; non-blocking if denied), plus `com.ryanheise.audioservice.AudioService` (`foregroundServiceType="mediaPlayback"`), `MediaButtonReceiver`, monochrome notification icon `drawable/ic_stat_vynl`, and `MainActivity : AudioServiceActivity()`.
   - R8 keep rules in `android/app/proguard-rules.pro` preserve `com.ryanheise.audioservice.**`, `com.ryanheise.just_audio.**`, and `androidx.media3.**` under release minification.

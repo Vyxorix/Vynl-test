@@ -36,6 +36,9 @@ internal class LocalAudioBridge(
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingArtworkResult: MethodChannel.Result? = null
     private var pendingLrcResult: MethodChannel.Result? = null
+    private var pendingBackupSaveResult: MethodChannel.Result? = null
+    private var pendingBackupSaveContent: String? = null
+    private var pendingBackupPickResult: MethodChannel.Result? = null
 
     fun onMethodCall(
         call: MethodCall,
@@ -51,6 +54,12 @@ internal class LocalAudioBridge(
             "openAppSettings" -> result.success(openApplicationSettings())
             "pickPlaylistArtwork" -> handlePickPlaylistArtwork(result)
             "pickLrcFile" -> handlePickLrcFile(result)
+            "saveBackupFile" -> {
+                val fileName = call.argument<String>("fileName") ?: "vynl_backup.json"
+                val content = call.argument<String>("content").orEmpty()
+                handleSaveBackupFile(fileName, content, result)
+            }
+            "pickBackupFile" -> handlePickBackupFile(result)
             "getNetworkStatus" -> result.success(evaluateNetworkStatus())
             "getStorageInfo" -> {
                 val downloadDir = call.argument<String>("downloadDir")
@@ -548,11 +557,86 @@ internal class LocalAudioBridge(
         }
     }
 
+    private fun handleSaveBackupFile(
+        fileName: String,
+        content: String,
+        result: MethodChannel.Result,
+    ) {
+        if (pendingBackupSaveResult != null) {
+            result.error("PICKER_IN_PROGRESS", "Backup save already active", null)
+            return
+        }
+        try {
+            pendingBackupSaveResult = result
+            pendingBackupSaveContent = content
+            val intent =
+                Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_TITLE, fileName)
+                }
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, REQUEST_CODE_BACKUP_SAVE)
+        } catch (e: Exception) {
+            pendingBackupSaveResult = null
+            pendingBackupSaveContent = null
+            result.error("BACKUP_ERROR", e.message ?: "Unable to save backup", null)
+        }
+    }
+
+    private fun handlePickBackupFile(result: MethodChannel.Result) {
+        if (pendingBackupPickResult != null) {
+            result.error("PICKER_IN_PROGRESS", "Backup picker already active", null)
+            return
+        }
+        try {
+            pendingBackupPickResult = result
+            val intent =
+                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, REQUEST_CODE_BACKUP_PICK)
+        } catch (e: Exception) {
+            pendingBackupPickResult = null
+            result.error("BACKUP_ERROR", e.message ?: "Unable to open backup picker", null)
+        }
+    }
+
     fun handleActivityResult(
         requestCode: Int,
         resultCode: Int,
         data: Intent?,
     ): Boolean {
+        if (requestCode == REQUEST_CODE_BACKUP_SAVE) {
+            val pending = pendingBackupSaveResult ?: return true
+            val content = pendingBackupSaveContent.orEmpty()
+            pendingBackupSaveResult = null
+            pendingBackupSaveContent = null
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri == null) {
+                pending.success(null)
+                return true
+            }
+            runInBackground(pending) {
+                writeBackupFile(uri, content)
+            }
+            return true
+        }
+        if (requestCode == REQUEST_CODE_BACKUP_PICK) {
+            val pending = pendingBackupPickResult ?: return true
+            pendingBackupPickResult = null
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri == null) {
+                pending.success(null)
+                return true
+            }
+            runInBackground(pending) {
+                readPickedBackupFile(uri)
+            }
+            return true
+        }
         if (requestCode == REQUEST_CODE_LRC_PICKER) {
             val pending = pendingLrcResult ?: return true
             pendingLrcResult = null
@@ -581,6 +665,57 @@ internal class LocalAudioBridge(
             copyPickedArtwork(uri)
         }
         return true
+    }
+
+    private fun writeBackupFile(uri: Uri, content: String): String {
+        val context = activity.applicationContext
+        context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+            out.write(content.toByteArray(Charsets.UTF_8))
+            out.flush()
+        } ?: throw IllegalStateException("Could not open backup destination")
+        return queryDisplayName(uri) ?: "vynl_backup"
+    }
+
+    private fun readPickedBackupFile(uri: Uri): Map<String, Any?>? {
+        val context = activity.applicationContext
+        val maxBytes = 10 * 1024 * 1024
+        val content =
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val read = stream.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > maxBytes) {
+                        throw IllegalArgumentException("Backup file exceeds 10 MB limit")
+                    }
+                    out.write(buf, 0, read)
+                }
+                out.toString(Charsets.UTF_8.name())
+            } ?: return null
+        if (content.isBlank()) return null
+        return mapOf(
+            "name" to (queryDisplayName(uri) ?: "vynl_backup"),
+            "content" to content,
+        )
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            activity.applicationContext.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun readPickedLrcFile(uri: Uri): Map<String, Any?>? {
@@ -868,6 +1003,9 @@ internal class LocalAudioBridge(
         pendingPermissionResult = null
         pendingArtworkResult = null
         pendingLrcResult = null
+        pendingBackupSaveResult = null
+        pendingBackupSaveContent = null
+        pendingBackupPickResult = null
         executor.shutdownNow()
     }
 
@@ -877,6 +1015,8 @@ internal class LocalAudioBridge(
         private const val REQUEST_CODE_NOTIFICATIONS = 4202
         private const val REQUEST_CODE_ARTWORK_PICKER = 4203
         private const val REQUEST_CODE_LRC_PICKER = 4204
+        private const val REQUEST_CODE_BACKUP_SAVE = 4205
+        private const val REQUEST_CODE_BACKUP_PICK = 4206
         private const val PREFS_NAME = "vynl_native_permissions"
         private const val KEY_ASKED_PERMISSION = "asked_media_audio_permission"
         private const val KEY_ASKED_NOTIFICATIONS = "asked_notification_permission"

@@ -128,11 +128,18 @@ Every feature uses strictly one of four statuses:
 | Local profile (display name, optional username, avatar, favorites) | Implemented | Reuses local photo picker; zero remote accounts or profile sync |
 | Private listening session & full statistics/history reset | Implemented | Blocks writes to both `listening_events` and `listening_history` |
 
-## Phase 10 — Polish, Accessibility, Privacy Audit & Production Migration
+## Phase 10 — Settings, Privacy, Backup & Accessibility
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Full WCAG contrast, TalkBack semantics & reduced-motion audit | Not started | — |
-| Full privacy & dependency license audit (`PRIVACY.md` verification) | Not started | — |
-| Owner sign-off on finalized design & UX | Not started | Gate before permanent migration |
+| Searchable settings, themes, playback, sources & storage controls | Implemented | Live filter across all sections with empty state; real playback controls |
+| Recommendation controls | N/A | Excluded by permanent No-Discovery policy (`AGENTS.md` §3); no fake toggle |
+| Live network/offline status & network controls | Implemented | Shows Wi-Fi/Mobile/Offline/Offline mode + toggles for offline/Wi-Fi/LRCLIB |
+| Privacy & permissions screen (`PrivacyScreen`) | Implemented | Factual permission & endpoint ledger (`LRCLIB` only, off by default) |
+| Local JSON export/import & real encrypted backup (`.vynlbackup`) | Implemented | AES-256-GCM + PBKDF2-HMAC-SHA256 (`120k` iter) via `cryptography ^2.9.0` |
+| Optional PIN & biometric app lock (`AppLockGate`) | Implemented | Salted PBKDF2 (`60k` iter) + native `BiometricPrompt` (API 28+); audio stays alive |
+| Accessibility, semantics, dynamic font scaling (`2.0x`), RTL & localization | Implemented | `VynlLocalizations` (`en`, `ar` RTL), `GlobalWidgetsLocalizations`, WCAG AA tests |
+| Accurate licenses & acknowledgements (`LicensesScreen`) | Implemented | `GPL-3.0-only`, LRCLIB credit, and Flutter `showLicensePage` package registry |
+| Automated CI dependency telemetry & APK permission audit | Implemented | `pubspec.lock` audit & `aapt2 dump permissions` run on every CI build |
+| Owner sign-off on finalized design & UX | Not started | Gate before permanent migration (pending owner UI mockups) |
 | Permanent repository (`Vyxorix/Vynl`) & persistent release signing setup | Not started | Deferred until design is finalized |

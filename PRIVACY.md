@@ -26,16 +26,24 @@ Vynl is built on a simple principle: **a music player should play your music wit
 ## 3. Android Permissions Transparency
 
 Vynl follows least-privilege Android permissions:
-- **Current permissions (Phase 8)**:
+- **Current permissions (Phase 10)**:
   - `READ_MEDIA_AUDIO` (Android 13 / API 33+) — read local audio library files and metadata on-device.
   - `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`, Android 12L and older) — read local audio library files on older Android releases.
   - `ACCESS_NETWORK_STATE` — read local Wi-Fi / mobile / offline status for no-network states and Wi-Fi-only download gating.
   - `INTERNET` — used strictly for opt-in, user-initiated HTTPS lookups to LRCLIB (`https://lrclib.net`) when enabled in Settings. Zero background traffic or telemetry.
   - `MODIFY_AUDIO_SETTINGS` — normal install-time permission for routing Vynl's equalizer, bass boost, and virtualizer effects.
   - `RECORD_AUDIO` — requested **lazily only if the user explicitly toggles the live playback Visualizer ON** inside **Equalizer & effects**. Used strictly to read real-time FFT magnitudes from Vynl's own playback session while the Visualizer screen is visible in the foreground. Zero microphone recording, audio saving, or network upload ever occurs.
+  - `USE_BIOMETRIC` — normal install-time permission used strictly when the user explicitly enables biometric unlock inside **Settings → App lock** via Android's native `BiometricPrompt`.
   - `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` — keep local audio playback alive in the background with system media controls.
   - `POST_NOTIFICATIONS` (Android 13 / API 33+) — display media playback notification controls (requested lazily on playback; audio still plays if declined).
 
-## 4. Verifying Privacy Compliance
+## 4. Backup Encryption & Local Security (Phase 10)
 
-Every pull request adding dependencies, permissions, or network logic must satisfy `.agents/skills/privacy-audit/SKILL.md` before merging.
+- **Portable export/import**: Exports allowlisted non-secret preferences, excluded folders, playlists, playlist folders, cached/edited lyrics, listening history, listening events, and liked/edited track metadata via Android Storage Access Framework (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`).
+- **Real optional encryption**: Encrypted `.vynlbackup` exports use **AES-256-GCM** with **PBKDF2-HMAC-SHA256** (`120,000` iterations, random 16-byte salt, random 12-byte nonce, authenticated GCM tag) via the pure-Dart `cryptography` package (`Apache-2.0`). Wrong passphrases or modified ciphertexts fail authentication cleanly.
+- **Secret exclusion**: App lock PIN hashes, salts, and lock toggles are never written to backups.
+- **Optional App Lock**: PINs are hashed locally with salted PBKDF2-HMAC-SHA256 (`60,000` iterations) with rate-limited cooldown after 5 failed attempts; biometric unlock uses Android's built-in `BiometricPrompt` (API 28+) with zero third-party SDKs.
+
+## 5. Verifying Privacy Compliance
+
+Every pull request adding dependencies, permissions, or network logic must satisfy `.agents/skills/privacy-audit/SKILL.md` before merging. Automated CI runs a `pubspec.lock` telemetry/ad-SDK check and dumps compiled APK permissions (`aapt2 dump permissions`) on every build. Direct runtime dependencies are limited to `audio_service`, `audio_session`, `cryptography`, `flutter`, `flutter_localizations`, `flutter_riverpod`, `just_audio`, `material_ui`, `path`, `shared_preferences`, and `sqflite`.

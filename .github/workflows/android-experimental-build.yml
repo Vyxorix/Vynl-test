@@ -48,6 +48,36 @@ jobs:
       - name: Fetch Dart dependencies
         run: flutter pub get
 
+      - name: Audit dependencies (privacy & telemetry)
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          text = pathlib.Path('pubspec.lock').read_text()
+          pkgs, cur = [], None
+          for line in text.splitlines():
+              m = re.match(r'^  ([a-z0-9_]+):$', line)
+              if m:
+                  cur = {'name': m.group(1), 'dep': '', 'version': ''}
+                  pkgs.append(cur)
+              elif cur and line.startswith('    dependency: '):
+                  cur['dep'] = line.split(': ', 1)[1].strip()
+              elif cur and line.startswith('    version: '):
+                  cur['version'] = line.split(': ', 1)[1].strip().strip('"')
+          direct = [p for p in pkgs if 'direct main' in p['dep']]
+          print(f'Audited pubspec.lock: {len(pkgs)} total packages, {len(direct)} direct main')
+          for p in direct:
+              print(f"  - {p['name']} {p['version']}")
+          banned = (
+              'firebase', 'sentry', 'crashlytics', 'analytic', 'admob',
+              'facebook', 'mixpanel', 'amplitude', 'telemetry', 'bugsnag',
+              'datadog', 'appsflyer', 'onesignal', 'branch_io',
+          )
+          flagged = [p['name'] for p in pkgs if any(b in p['name'] for b in banned)]
+          if flagged:
+              raise SystemExit(f'ERROR: Banned telemetry/ad packages found: {flagged}')
+          print('Dependency telemetry audit passed (0 flagged packages).')
+          PY
+
       - name: Verify formatting
         run: |
           if ! dart format --output=none --set-exit-if-changed .; then
@@ -133,6 +163,8 @@ jobs:
           fi
 
           BADGING_INFO="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_PATH")"
+          echo "=== APK Permissions ==="
+          "$BUILD_TOOLS_DIR/aapt2" dump permissions "$APK_PATH"
           if ! echo "$BADGING_INFO" | grep -q "package: name='com.vyxorix.vynl'"; then
             echo "ERROR: Unexpected Android package name in APK."
             exit 1

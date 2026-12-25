@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/config/app_info.dart';
+import 'package:vynl/core/localization/vynl_localizations.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
+import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/features/backup/presentation/backup_screen.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/downloads/presentation/downloads_screen.dart';
@@ -15,25 +18,72 @@ import 'package:vynl/features/effects/presentation/equalizer_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
 import 'package:vynl/features/lyrics/application/lyrics_controller.dart';
+import 'package:vynl/features/playback/application/playback_controller.dart';
+import 'package:vynl/features/playback/domain/playback_models.dart';
+import 'package:vynl/features/security/application/app_lock_controller.dart';
+import 'package:vynl/features/security/presentation/app_lock_screen.dart';
 import 'package:vynl/features/settings/application/theme_controller.dart';
 import 'package:vynl/features/settings/domain/theme_preferences.dart';
+import 'package:vynl/features/settings/presentation/licenses_screen.dart';
+import 'package:vynl/features/settings/presentation/privacy_screen.dart';
 import 'package:vynl/features/sources/application/sources_providers.dart';
 import 'package:vynl/features/sources/presentation/sources_screen.dart';
 import 'package:vynl/features/stats/presentation/stats_screen.dart';
 
-/// Application settings screen for appearance, library storage, and app info.
-class SettingsScreen extends ConsumerWidget {
+/// Searchable application settings screen for appearance, playback, network,
+/// storage, backup, security, privacy, and licensing.
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(
+          ref.read(downloadsControllerProvider.notifier).refreshEnvironment(),
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _matches(List<String> keywords) {
+    final trimmed = _query.trim().toLowerCase();
+    if (trimmed.isEmpty) {
+      return true;
+    }
+    return keywords.any((word) => word.toLowerCase().contains(trimmed));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
+    final l10n = VynlLocalizations.of(context);
     final prefs = ref.watch(themeControllerProvider);
-    final controller = ref.read(themeControllerProvider.notifier);
+    final themeController = ref.read(themeControllerProvider.notifier);
+    final localePref = ref.watch(localeControllerProvider);
+    final localeController = ref.read(localeControllerProvider.notifier);
+    final playback = ref.watch(playbackControllerProvider);
+    final playbackController = ref.read(playbackControllerProvider.notifier);
     final library = ref.watch(libraryControllerProvider);
     final libraryController = ref.read(libraryControllerProvider.notifier);
     final downloads = ref.watch(downloadsControllerProvider);
+    final downloadsController = ref.read(downloadsControllerProvider.notifier);
     final sourceCount = ref.watch(
       sourceRegistryProvider.select((s) => s.providers.length),
     );
@@ -43,20 +93,636 @@ class SettingsScreen extends ConsumerWidget {
     final effectsEnabled = ref.watch(
       audioEffectsControllerProvider.select((s) => s.activeProfile.enabled),
     );
+    final appLockEnabled = ref.watch(
+      appLockControllerProvider.select((s) => s.enabled),
+    );
+
+    final networkStatusLabel = downloads.offlineMode
+        ? 'Offline mode enabled'
+        : switch (downloads.networkType) {
+            NetworkConnectionType.wifi => 'Connected · Wi-Fi',
+            NetworkConnectionType.cellular => 'Connected · Mobile data',
+            NetworkConnectionType.other => 'Connected',
+            NetworkConnectionType.none => 'Offline · No network',
+          };
     final downloadsSubtitle = downloads.offlineMode
         ? 'Offline mode on'
         : downloads.storageUsage.totalAppManagedBytes > 0
             ? '${downloads.wifiOnlyDownloads ? 'Wi-Fi only' : 'Any network'} · '
-                '${formatStorageBytes(downloads.storageUsage.totalAppManagedBytes)}'
+                '${formatStorageBytes(
+                  downloads.storageUsage.totalAppManagedBytes,
+                )}'
             : downloads.wifiOnlyDownloads
                 ? 'Wi-Fi only downloads'
                 : 'Manage storage and offline mode';
+
     final horizontalPadding = VynlSpacing.pageHorizontalPadding(
       MediaQuery.sizeOf(context).width,
     );
 
+    final sections = <Widget>[];
+
+    // Live network & offline status chip.
+    if (_matches(const <String>['network', 'offline', 'wifi', 'status'])) {
+      sections.addAll(<Widget>[
+        VynlSurfacePanel(
+          child: Row(
+            children: <Widget>[
+              Icon(
+                downloads.offlineMode ||
+                        downloads.networkType == NetworkConnectionType.none
+                    ? Icons.cloud_off_rounded
+                    : Icons.wifi_rounded,
+                color: colors.accent,
+                size: 20,
+              ),
+              const SizedBox(width: VynlSpacing.sm),
+              Expanded(
+                child: Text(
+                  networkStatusLabel,
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: VynlSpacing.lg),
+      ]);
+    }
+
+    // Appearance.
+    if (_matches(const <String>[
+      'appearance',
+      'theme',
+      'system',
+      'light',
+      'dark',
+      'amoled',
+      'black',
+    ])) {
+      sections.addAll(<Widget>[
+        VynlSectionHeader(title: l10n.text('appearance')),
+        const SizedBox(height: VynlSpacing.sm),
+        VynlSurfacePanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: <Widget>[
+              _ThemeOptionTile(
+                title: 'System',
+                subtitle: 'Follow device light or dark appearance',
+                value: VynlThemePreference.system,
+                groupValue: prefs.preference,
+                onSelected: (value) =>
+                    unawaited(themeController.setPreference(value)),
+              ),
+              const Divider(),
+              _ThemeOptionTile(
+                title: 'Light',
+                subtitle: 'Warm Paper daylight canvas',
+                value: VynlThemePreference.light,
+                groupValue: prefs.preference,
+                onSelected: (value) =>
+                    unawaited(themeController.setPreference(value)),
+              ),
+              const Divider(),
+              _ThemeOptionTile(
+                title: 'Dark',
+                subtitle: 'Slate Charcoal low-glare canvas',
+                value: VynlThemePreference.dark,
+                groupValue: prefs.preference,
+                onSelected: (value) =>
+                    unawaited(themeController.setPreference(value)),
+              ),
+              const Divider(),
+              _ThemeOptionTile(
+                title: 'AMOLED',
+                subtitle: 'True #000000 black canvas',
+                value: VynlThemePreference.amoled,
+                groupValue: prefs.preference,
+                onSelected: (value) =>
+                    unawaited(themeController.setPreference(value)),
+              ),
+              const Divider(),
+              SwitchListTile(
+                value: prefs.useAmoledForSystemDark,
+                onChanged: (enabled) => unawaited(
+                  themeController.setUseAmoledForSystemDark(enabled),
+                ),
+                title: Text(
+                  'Use AMOLED for System dark mode',
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                subtitle: Text(
+                  'Switch System dark appearance to pure #000000',
+                  style: textTheme.bodySmall,
+                ),
+                contentPadding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.xxs,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: VynlSpacing.lg),
+      ]);
+    }
+
+    // Language & RTL layout.
+    if (_matches(const <String>[
+      'language',
+      'locale',
+      'rtl',
+      'arabic',
+      'english',
+      'layout',
+    ])) {
+      sections.addAll(<Widget>[
+        VynlSectionHeader(title: l10n.text('language')),
+        const SizedBox(height: VynlSpacing.sm),
+        VynlSurfacePanel(
+          padding: const EdgeInsetsDirectional.all(VynlSpacing.sm),
+          child: Wrap(
+            spacing: VynlSpacing.xs,
+            runSpacing: VynlSpacing.xs,
+            children: <Widget>[
+              for (final option in VynlLocalePreference.values)
+                ChoiceChip(
+                  label: Text(option.label),
+                  selected: localePref == option,
+                  onSelected: (_) =>
+                      unawaited(localeController.setPreference(option)),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: VynlSpacing.lg),
+      ]);
+    }
+
+    // Playback.
+    if (_matches(const <String>[
+      'playback',
+      'speed',
+      'shuffle',
+      'repeat',
+      'equalizer',
+      'effects',
+      'audio',
+    ])) {
+      sections.addAll(<Widget>[
+        VynlSectionHeader(title: l10n.text('playback')),
+        const SizedBox(height: VynlSpacing.sm),
+        VynlSurfacePanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: <Widget>[
+              SwitchListTile(
+                value: playback.isShuffleEnabled,
+                onChanged: (_) => unawaited(playbackController.toggleShuffle()),
+                title: const Text('Shuffle queue'),
+                contentPadding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.xxs,
+                ),
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(Icons.repeat_rounded, color: colors.inkPrimary),
+                title: const Text('Repeat mode'),
+                subtitle: Text(
+                  switch (playback.repeatMode) {
+                    PlaybackRepeatMode.off => 'Off',
+                    PlaybackRepeatMode.all => 'Repeat queue',
+                    PlaybackRepeatMode.one => 'Repeat track',
+                  },
+                ),
+                onTap: () => unawaited(playbackController.cycleRepeatMode()),
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(Icons.speed_rounded, color: colors.inkPrimary),
+                title: const Text('Playback speed'),
+                subtitle: Text(formatPlaybackSpeed(playback.speed)),
+                onTap: () {
+                  final next = switch (playback.speed) {
+                    < 1.0 => 1.0,
+                    < 1.25 => 1.25,
+                    < 1.5 => 1.5,
+                    < 2.0 => 2.0,
+                    _ => 0.75,
+                  };
+                  unawaited(playbackController.setSpeed(next));
+                },
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(Icons.tune_rounded, color: colors.inkPrimary),
+                title: const Text('Equalizer & effects'),
+                subtitle: Text(
+                  effectsEnabled
+                      ? 'Audio processing active'
+                      : 'Equalizer, bass boost, and visualizer',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.inkSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const EqualizerScreen(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: VynlSpacing.lg),
+      ]);
+    }
+
+    // Library.
+    if (_matches(const <String>[
+      'library',
+      'folders',
+      'excluded',
+      'rescan',
+      'refresh',
+      'metadata',
+    ])) {
+      sections.addAll(<Widget>[
+        VynlSectionHeader(title: l10n.text('library')),
+        const SizedBox(height: VynlSpacing.sm),
+        VynlSurfacePanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: <Widget>[
+              ListTile(
+                leading: Icon(
+                  Icons.folder_off_outlined,
+                  color: colors.inkPrimary,
+                ),
+                title: const Text('Excluded folders'),
+                subtitle: Text(
+                  library.excludedFolders.isEmpty
+                      ? 'No folders excluded'
+                      : '${library.excludedFolders.length} '
+                          '${library.excludedFolders.length == 1 ? 'folder' : 'folders'} excluded',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.inkSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ExcludedFoldersScreen(),
+                    ),
+                  );
+                },
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(Icons.sync_rounded, color: colors.inkPrimary),
+                title: const Text('Refresh local library'),
+                subtitle: Text(
+                  library.scanProgress.isScanning
+                      ? library.scanProgress.phaseLabel
+                      : '${library.totalTrackCount} '
+                          '${library.totalTrackCount == 1 ? 'song' : 'songs'} indexed',
+                ),
+                onTap: library.scanProgress.isScanning
+                    ? null
+                    : () => unawaited(
+                          libraryController.refresh(forceFullRescan: false),
+                        ),
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(
+                  Icons.manage_search_rounded,
+                  color: colors.inkPrimary,
+                ),
+                title: const Text('Full metadata rescan'),
+                subtitle: const Text('Re-read audio tags and cover art'),
+                onTap: library.scanProgress.isScanning
+                    ? null
+                    : () => unawaited(
+                          libraryController.refresh(forceFullRescan: true),
+                        ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: VynlSpacing.lg),
+      ]);
+    }
+
+    // Sources & network controls.
+    if (_matches(const <String>[
+      'sources',
+      'network',
+      'offline',
+      'wifi',
+      'lyrics',
+      'lrclib',
+      'downloads',
+      'storage',
+      'cache',
+    ])) {
+      sections.addAll(<Widget>[
+        VynlSectionHeader(title: l10n.text('network_sources')),
+        const SizedBox(height: VynlSpacing.sm),
+        VynlSurfacePanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: <Widget>[
+              SwitchListTile(
+                value: downloads.offlineMode,
+                onChanged: (enabled) =>
+                    unawaited(downloadsController.setOfflineMode(enabled)),
+                title: const Text('Offline mode'),
+                subtitle: const Text('Block optional network features'),
+                contentPadding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.xxs,
+                ),
+              ),
+              const Divider(),
+              SwitchListTile(
+                value: downloads.wifiOnlyDownloads,
+                onChanged: (enabled) => unawaited(
+                  downloadsController.setWifiOnlyDownloads(enabled),
+                ),
+                title: const Text('Wi-Fi only downloads'),
+                contentPadding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.xxs,
+                ),
+              ),
+              const Divider(),
+              SwitchListTile(
+                value: onlineLyricsEnabled,
+                onChanged: (enabled) => unawaited(
+                  ref
+                      .read(lyricsControllerProvider.notifier)
+                      .setOnlineLyricsEnabled(enabled),
+                ),
+                title: const Text('Online lyrics (LRCLIB)'),
+                subtitle: const Text(
+                  'Search LRCLIB only when you tap search; cached offline',
+                ),
+                contentPadding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.xxs,
+                ),
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(
+                  Icons.library_music_outlined,
+                  color: colors.inkPrimary,
+                ),
+                title: const Text('Music sources'),
+                subtitle: Text(
+                  sourceCount == 1
+                      ? 'Local library active'
+                      : '$sourceCount sources registered',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.inkSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SourcesScreen(),
+                    ),
+                  );
+                },
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(
+                  Icons.download_for_offline_outlined,
+                  color: colors.inkPrimary,
+                ),
+                title: const Text('Downloads & storage'),
+                subtitle: Text(downloadsSubtitle),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.inkSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DownloadsScreen(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: VynlSpacing.lg),
+      ]);
+    }
+
+    // Data, backup & stats.
+    if (_matches(const <String>[
+      'backup',
+      'export',
+      'import',
+      'restore',
+      'encrypted',
+      'stats',
+      'profile',
+      'history',
+    ])) {
+      sections.addAll(<Widget>[
+        VynlSectionHeader(title: l10n.text('backup')),
+        const SizedBox(height: VynlSpacing.sm),
+        VynlSurfacePanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: <Widget>[
+              ListTile(
+                leading: Icon(Icons.backup_outlined, color: colors.inkPrimary),
+                title: const Text('Backup & restore'),
+                subtitle: const Text(
+                  'Export JSON or encrypted backup and restore',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.inkSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const BackupScreen(),
+                    ),
+                  );
+                },
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(
+                  Icons.bar_chart_rounded,
+                  color: colors.inkPrimary,
+                ),
+                title: const Text('Listening stats & profile'),
+                subtitle: const Text(
+                  'Private on-device history, recaps, and profile',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.inkSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const StatsScreen(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: VynlSpacing.lg),
+      ]);
+    }
+
+    // Security & privacy.
+    if (_matches(const <String>[
+      'security',
+      'lock',
+      'pin',
+      'biometric',
+      'privacy',
+      'permissions',
+    ])) {
+      sections.addAll(<Widget>[
+        VynlSectionHeader(title: l10n.text('security')),
+        const SizedBox(height: VynlSpacing.sm),
+        VynlSurfacePanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: <Widget>[
+              ListTile(
+                leading: Icon(
+                  Icons.lock_outline_rounded,
+                  color: colors.inkPrimary,
+                ),
+                title: const Text('App lock'),
+                subtitle: Text(
+                  appLockEnabled
+                      ? 'PIN lock enabled'
+                      : 'Optional PIN and biometric lock',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.inkSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AppLockScreen(),
+                    ),
+                  );
+                },
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(
+                  Icons.privacy_tip_outlined,
+                  color: colors.inkPrimary,
+                ),
+                title: const Text('Privacy & permissions'),
+                subtitle: const Text(
+                  'Active permissions and external services',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.inkSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PrivacyScreen(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: VynlSpacing.lg),
+      ]);
+    }
+
+    // About & licenses.
+    if (_matches(const <String>[
+      'about',
+      'version',
+      'license',
+      'licenses',
+      'acknowledgements',
+      'open source',
+    ])) {
+      sections.addAll(<Widget>[
+        VynlSectionHeader(title: l10n.text('about')),
+        const SizedBox(height: VynlSpacing.sm),
+        VynlSurfacePanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: <Widget>[
+              const Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.sm,
+                ),
+                child: Column(
+                  children: <Widget>[
+                    _InfoRow(label: 'Version', value: AppInfo.version),
+                    Divider(),
+                    _InfoRow(label: 'License', value: AppInfo.licenseId),
+                  ],
+                ),
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(
+                  Icons.description_outlined,
+                  color: colors.inkPrimary,
+                ),
+                title: const Text('Licenses & acknowledgements'),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.inkSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const LicensesScreen(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ]);
+    }
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(l10n.text('settings'))),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -64,345 +730,39 @@ class SettingsScreen extends ConsumerWidget {
               maxWidth: VynlSpacing.maxContentWidth,
             ),
             child: ListView(
-              padding: EdgeInsets.symmetric(
+              padding: EdgeInsetsDirectional.symmetric(
                 horizontal: horizontalPadding,
                 vertical: VynlSpacing.md,
               ),
               children: <Widget>[
-                const VynlSectionHeader(title: 'Appearance'),
-                const SizedBox(height: VynlSpacing.sm),
-                VynlSurfacePanel(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: <Widget>[
-                      _ThemeOptionTile(
-                        title: 'System',
-                        subtitle: 'Follow device light or dark appearance',
-                        value: VynlThemePreference.system,
-                        groupValue: prefs.preference,
-                        onSelected: (value) {
-                          unawaited(controller.setPreference(value));
-                        },
-                      ),
-                      const Divider(),
-                      _ThemeOptionTile(
-                        title: 'Light',
-                        subtitle: 'Warm Paper daylight canvas',
-                        value: VynlThemePreference.light,
-                        groupValue: prefs.preference,
-                        onSelected: (value) {
-                          unawaited(controller.setPreference(value));
-                        },
-                      ),
-                      const Divider(),
-                      _ThemeOptionTile(
-                        title: 'Dark',
-                        subtitle: 'Slate Charcoal low-glare canvas',
-                        value: VynlThemePreference.dark,
-                        groupValue: prefs.preference,
-                        onSelected: (value) {
-                          unawaited(controller.setPreference(value));
-                        },
-                      ),
-                      const Divider(),
-                      _ThemeOptionTile(
-                        title: 'AMOLED',
-                        subtitle: 'True #000000 black canvas',
-                        value: VynlThemePreference.amoled,
-                        groupValue: prefs.preference,
-                        onSelected: (value) {
-                          unawaited(controller.setPreference(value));
-                        },
-                      ),
-                      const Divider(),
-                      SwitchListTile(
-                        value: prefs.useAmoledForSystemDark,
-                        onChanged: (enabled) {
-                          unawaited(
-                            controller.setUseAmoledForSystemDark(enabled),
-                          );
-                        },
-                        title: Text(
-                          'Use AMOLED for System dark mode',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Switch System dark appearance to pure #000000',
-                          style: textTheme.bodySmall,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: VynlSpacing.md,
-                          vertical: VynlSpacing.xxs,
-                        ),
-                      ),
-                    ],
+                TextField(
+                  controller: _searchController,
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    hintText: l10n.text('search_settings'),
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: _query.isNotEmpty
+                        ? IconButton(
+                            tooltip: 'Clear search',
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _query = '');
+                            },
+                            icon: const Icon(Icons.close_rounded),
+                          )
+                        : null,
                   ),
                 ),
-                const SizedBox(height: VynlSpacing.lg),
-                const VynlSectionHeader(title: 'Library'),
-                const SizedBox(height: VynlSpacing.sm),
-                VynlSurfacePanel(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: <Widget>[
-                      ListTile(
-                        leading: Icon(
-                          Icons.folder_off_outlined,
-                          color: colors.inkPrimary,
-                        ),
-                        title: Text(
-                          'Excluded folders',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        subtitle: Text(
-                          library.excludedFolders.isEmpty
-                              ? 'No folders excluded'
-                              : '${library.excludedFolders.length} '
-                                  '${library.excludedFolders.length == 1 ? 'folder' : 'folders'} excluded',
-                          style: textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: colors.inkSecondary,
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const ExcludedFoldersScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      const Divider(),
-                      ListTile(
-                        leading: Icon(
-                          Icons.sync_rounded,
-                          color: colors.inkPrimary,
-                        ),
-                        title: Text(
-                          'Refresh local library',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        subtitle: Text(
-                          library.scanProgress.isScanning
-                              ? library.scanProgress.phaseLabel
-                              : '${library.totalTrackCount} '
-                                  '${library.totalTrackCount == 1 ? 'song' : 'songs'} indexed',
-                          style: textTheme.bodySmall,
-                        ),
-                        onTap: library.scanProgress.isScanning
-                            ? null
-                            : () {
-                                unawaited(
-                                  libraryController.refresh(
-                                    forceFullRescan: false,
-                                  ),
-                                );
-                              },
-                      ),
-                      const Divider(),
-                      ListTile(
-                        leading: Icon(
-                          Icons.manage_search_rounded,
-                          color: colors.inkPrimary,
-                        ),
-                        title: Text(
-                          'Full metadata rescan',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Re-read audio tags and cover art',
-                          style: textTheme.bodySmall,
-                        ),
-                        onTap: library.scanProgress.isScanning
-                            ? null
-                            : () {
-                                unawaited(
-                                  libraryController.refresh(
-                                    forceFullRescan: true,
-                                  ),
-                                );
-                              },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: VynlSpacing.lg),
-                const VynlSectionHeader(title: 'Downloads & storage'),
-                const SizedBox(height: VynlSpacing.sm),
-                VynlSurfacePanel(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: <Widget>[
-                      ListTile(
-                        leading: Icon(
-                          Icons.download_for_offline_outlined,
-                          color: colors.inkPrimary,
-                        ),
-                        title: Text(
-                          'Downloads & offline',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        subtitle: Text(
-                          downloadsSubtitle,
-                          style: textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: colors.inkSecondary,
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const DownloadsScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      const Divider(),
-                      ListTile(
-                        leading: Icon(
-                          Icons.library_music_outlined,
-                          color: colors.inkPrimary,
-                        ),
-                        title: Text(
-                          'Music sources',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        subtitle: Text(
-                          sourceCount == 1
-                              ? 'Local library active'
-                              : '$sourceCount sources registered',
-                          style: textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: colors.inkSecondary,
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const SourcesScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      const Divider(),
-                      SwitchListTile(
-                        value: onlineLyricsEnabled,
-                        onChanged: (enabled) {
-                          unawaited(
-                            ref
-                                .read(lyricsControllerProvider.notifier)
-                                .setOnlineLyricsEnabled(enabled),
-                          );
-                        },
-                        title: Text(
-                          'Online lyrics (LRCLIB)',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Search LRCLIB only when you tap search; cached offline',
-                          style: textTheme.bodySmall,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: VynlSpacing.md,
-                          vertical: VynlSpacing.xxs,
-                        ),
-                      ),
-                      const Divider(),
-                      ListTile(
-                        leading: Icon(
-                          Icons.tune_rounded,
-                          color: colors.inkPrimary,
-                        ),
-                        title: Text(
-                          'Equalizer & effects',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        subtitle: Text(
-                          effectsEnabled
-                              ? 'Audio processing active'
-                              : 'Equalizer, bass boost, and visualizer',
-                          style: textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: colors.inkSecondary,
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const EqualizerScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      const Divider(),
-                      ListTile(
-                        leading: Icon(
-                          Icons.bar_chart_rounded,
-                          color: colors.inkPrimary,
-                        ),
-                        title: Text(
-                          'Listening stats & profile',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Private on-device history, recaps, and profile',
-                          style: textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: colors.inkSecondary,
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const StatsScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: VynlSpacing.lg),
-                const VynlSectionHeader(title: 'About'),
-                const SizedBox(height: VynlSpacing.sm),
-                const VynlSurfacePanel(
-                  child: Column(
-                    children: <Widget>[
-                      _InfoRow(
-                        label: 'Version',
-                        value: AppInfo.version,
-                      ),
-                      Divider(),
-                      _InfoRow(
-                        label: 'License',
-                        value: AppInfo.licenseId,
-                      ),
-                    ],
-                  ),
-                ),
+                const SizedBox(height: VynlSpacing.md),
+                if (sections.isEmpty)
+                  VynlEmptyState(
+                    icon: Icons.search_off_rounded,
+                    title: l10n.text('no_matching_settings'),
+                    message: 'Try another keyword.',
+                  )
+                else
+                  ...sections,
+                const SizedBox(height: VynlSpacing.xl),
               ],
             ),
           ),
@@ -445,7 +805,7 @@ class _ThemeOptionTile extends StatelessWidget {
             minHeight: VynlSpacing.minTouchTarget,
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
+            padding: const EdgeInsetsDirectional.symmetric(
               horizontal: VynlSpacing.md,
               vertical: VynlSpacing.sm,
             ),

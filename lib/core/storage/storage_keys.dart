@@ -13,6 +13,12 @@ abstract final class StorageKeys {
   static const String audioEffectsConfig = 'vynl.audio_effects_config';
   static const String localProfile = 'vynl.local_profile';
   static const String privateSessionEnabled = 'vynl.private_session_enabled';
+  static const String localeCode = 'vynl.locale_code';
+  static const String appLockEnabled = 'vynl.app_lock_enabled';
+  static const String appLockPinHash = 'vynl.app_lock_pin_hash';
+  static const String appLockPinSalt = 'vynl.app_lock_pin_salt';
+  static const String appLockUseBiometric = 'vynl.app_lock_use_biometric';
+  static const String appLockTimeoutSeconds = 'vynl.app_lock_timeout_seconds';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -27,5 +33,11 @@ abstract final class StorageKeys {
     audioEffectsConfig,
     localProfile,
     privateSessionEnabled,
+    localeCode,
+    appLockEnabled,
+    appLockPinHash,
+    appLockPinSalt,
+    appLockUseBiometric,
+    appLockTimeoutSeconds,
   };
 }

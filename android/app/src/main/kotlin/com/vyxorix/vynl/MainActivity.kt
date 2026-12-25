@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : AudioServiceActivity() {
     private var localAudioBridge: LocalAudioBridge? = null
     private var audioEffectsBridge: AudioEffectsBridge? = null
+    private var appSecurityBridge: AppSecurityBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -33,6 +34,15 @@ class MainActivity : AudioServiceActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             AudioEffectsBridge.VISUALIZER_CHANNEL_NAME,
         ).setStreamHandler(effectsBridge)
+
+        val securityBridge = AppSecurityBridge(this)
+        appSecurityBridge = securityBridge
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            AppSecurityBridge.CHANNEL_NAME,
+        ).setMethodCallHandler { call, result ->
+            securityBridge.onMethodCall(call, result)
+        }
     }
 
     override fun onPause() {
@@ -82,6 +92,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        appSecurityBridge?.dispose()
+        appSecurityBridge = null
         audioEffectsBridge?.dispose()
         audioEffectsBridge = null
         localAudioBridge?.dispose()
