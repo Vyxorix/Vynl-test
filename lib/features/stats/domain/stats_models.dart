@@ -368,6 +368,22 @@ abstract final class StatsAggregator {
     DateTime? now,
     int heatmapDayCount = 84,
   }) {
+    return _computeInternal(
+      allEvents: allEvents,
+      range: range,
+      now: now,
+      heatmapDayCount: heatmapDayCount,
+      includeDerived: true,
+    );
+  }
+
+  static StatsSnapshot _computeInternal({
+    required List<ListeningEvent> allEvents,
+    required StatsTimeRange range,
+    DateTime? now,
+    int heatmapDayCount = 84,
+    bool includeDerived = true,
+  }) {
     final clock = now ?? DateTime.now();
     final monthStart = DateTime(clock.year, clock.month);
     final yearStart = DateTime(clock.year);
@@ -394,13 +410,19 @@ abstract final class StatsAggregator {
     final yearlyMs = yearEvents.fold<int>(0, (s, e) => s + e.listenedMs);
 
     // First-time listen buckets computed across full history chronologically.
-    final firstTimeBuckets = _computeFirstTimeBuckets(allEvents);
-    final heatmapDays = _computeHeatmap(allEvents, clock, heatmapDayCount);
-    final currentMonthRecap = _computeMonthlyRecap(
-      allEvents: allEvents,
-      year: clock.year,
-      month: clock.month,
-    );
+    final firstTimeBuckets = includeDerived
+        ? _computeFirstTimeBuckets(allEvents)
+        : const <FirstTimeListenBucket>[];
+    final heatmapDays = includeDerived
+        ? _computeHeatmap(allEvents, clock, heatmapDayCount)
+        : const <HeatmapDay>[];
+    final currentMonthRecap = includeDerived
+        ? _computeMonthlyRecap(
+            allEvents: allEvents,
+            year: clock.year,
+            month: clock.month,
+          )
+        : null;
 
     if (filtered.isEmpty) {
       return StatsSnapshot(
@@ -684,10 +706,11 @@ abstract final class StatsAggregator {
       );
     }
 
-    final monthSnapshot = compute(
+    final monthSnapshot = _computeInternal(
       allEvents: monthEvents,
       range: StatsTimeRange.allTime,
       now: end.subtract(const Duration(milliseconds: 1)),
+      includeDerived: false,
     );
     final newTracks = monthEvents
         .map((e) => e.trackSourceKey)
