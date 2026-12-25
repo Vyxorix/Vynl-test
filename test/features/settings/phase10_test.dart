@@ -86,7 +86,8 @@ void main() {
         InMemorySharedPreferencesAsync.empty();
   });
 
-  test('BackupCryptoService performs real AES-256-GCM round-trip and rejects '
+  test(
+      'BackupCryptoService performs real AES-256-GCM round-trip and rejects '
       'wrong passphrase or tampering', () async {
     final crypto = BackupCryptoService(iterations: 2000);
     const secret = '{"vynlBackup":1,"encrypted":false,"hello":"world"}';

@@ -57,9 +57,8 @@ class BackupState {
       lastMessage: identical(lastMessage, _unset)
           ? this.lastMessage
           : lastMessage as String?,
-      lastError: identical(lastError, _unset)
-          ? this.lastError
-          : lastError as String?,
+      lastError:
+          identical(lastError, _unset) ? this.lastError : lastError as String?,
     );
   }
 }
@@ -82,11 +81,8 @@ class BackupController extends Notifier<BackupState> {
                 passphrase: passphrase,
               )
           : plainJson;
-      final stamp = DateTime.now()
-          .toIso8601String()
-          .split('T')
-          .first
-          .replaceAll('-', '');
+      final stamp =
+          DateTime.now().toIso8601String().split('T').first.replaceAll('-', '');
       final fileName = encrypted
           ? 'vynl-backup-$stamp.vynlbackup'
           : 'vynl-backup-$stamp.json';
@@ -160,8 +156,7 @@ class BackupController extends Notifier<BackupState> {
       }
       state = state.copyWith(
         isBusy: false,
-        lastMessage:
-            'Restored ${summary.playlistCount} playlists, '
+        lastMessage: 'Restored ${summary.playlistCount} playlists, '
             '${summary.eventCount} plays, ${summary.lyricsCount} lyrics, and '
             '${summary.preferenceCount} settings.',
       );

@@ -110,8 +110,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         : downloads.storageUsage.totalAppManagedBytes > 0
             ? '${downloads.wifiOnlyDownloads ? 'Wi-Fi only' : 'Any network'} · '
                 '${formatStorageBytes(
-                  downloads.storageUsage.totalAppManagedBytes,
-                )}'
+                downloads.storageUsage.totalAppManagedBytes,
+              )}'
             : downloads.wifiOnlyDownloads
                 ? 'Wi-Fi only downloads'
                 : 'Manage storage and offline mode';
