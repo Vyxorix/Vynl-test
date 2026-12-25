@@ -346,8 +346,7 @@ class LocalProfile {
               .toList(growable: false)
           : const <String>[];
       return LocalProfile(
-        displayName:
-            name != null && name.isNotEmpty ? name : 'Local Listener',
+        displayName: name != null && name.isNotEmpty ? name : 'Local Listener',
         username: user ?? '',
         avatarPath: avatar != null && avatar.isNotEmpty ? avatar : null,
         monthlyGoalMinutes: goal != null && goal > 0 ? goal : null,

@@ -151,8 +151,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   const VynlEmptyState(
                     icon: Icons.bar_chart_rounded,
                     title: 'No listening data yet',
-                    message:
-                        'Listen to music with private mode off to build '
+                    message: 'Listen to music with private mode off to build '
                         'on-device stats and monthly recaps.',
                   )
                 else ...<Widget>[

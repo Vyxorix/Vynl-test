@@ -518,8 +518,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
         activeTrack != null &&
         activeTrack.id != _lastRecordedHistoryTrackId) {
       _lastRecordedHistoryTrackId = activeTrack.id;
-      final isPrivate =
-          ref.read(statsControllerProvider).privateSessionEnabled;
+      final isPrivate = ref.read(statsControllerProvider).privateSessionEnabled;
       if (!isPrivate) {
         unawaited(
           ref
