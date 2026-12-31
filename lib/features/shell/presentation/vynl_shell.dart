@@ -219,12 +219,12 @@ class _VynlShellState extends ConsumerState<VynlShell>
                           left: VynlSpacing.md,
                           right: VynlSpacing.md,
                           bottom: VynlSpacing.sm,
-                          child: const SafeArea(
+                          child: SafeArea(
                             top: false,
                             child: Center(
                               child: ConstrainedBox(
-                                constraints: BoxConstraints(maxWidth: 620),
-                                child: MiniPlayerBar(),
+                                constraints: const BoxConstraints(maxWidth: 620),
+                                child: const MiniPlayerBar(),
                               ),
                             ),
                           ),

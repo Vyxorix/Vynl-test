@@ -252,8 +252,12 @@ void main() {
     expect(find.text('Liked'), findsNothing);
 
     // Tapping Resume hands off smoothly to the Mini-player.
+    // Use bounded pump steps because live playback runs the smooth progress
+    // Ticker continuously while playing.
     await tester.tap(find.byTooltip('Resume Long Ambient Mix'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('Continue listening'), findsNothing);
     expect(tester.getSize(find.byType(MiniPlayerBar)).height, greaterThan(40));

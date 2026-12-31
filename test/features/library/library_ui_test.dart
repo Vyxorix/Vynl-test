@@ -163,9 +163,14 @@ void main() {
       expect(find.text('Horizon Drift'), findsOneWidget);
       expect(find.text('Studio Memo'), findsOneWidget);
 
+      Future<void> pumpPlayingFrames() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+
       // Tap track to load and start real playback in mini-player.
       await tester.tap(find.text('Horizon Drift'));
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       expect(
         find.descendant(
           of: find.byType(MiniPlayerBar),
@@ -183,12 +188,12 @@ void main() {
 
       // Browse Albums -> open AlbumDetailScreen.
       await tester.tap(find.text('Albums'));
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       expect(find.text('Paper Pressing'), findsOneWidget);
 
       // Browse Artists.
       await tester.tap(find.text('Artists'));
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       expect(
         find.descendant(
           of: find.byType(LibraryScreen),
@@ -200,9 +205,9 @@ void main() {
 
       // Exclude /storage/Recordings via ExcludedFoldersScreen from Settings.
       await tester.tap(find.byTooltip('Profile & Settings').hitTestable());
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       await tester.tap(find.text('Open Settings'));
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(find.text('Privacy & Scope'), findsNothing);
       expect(find.text('Package ID'), findsNothing);
@@ -216,30 +221,30 @@ void main() {
       );
       await tester.ensureVisible(find.text('Excluded folders'));
       await tester.tap(find.text('Excluded folders'));
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       expect(find.text('Recordings'), findsOneWidget);
       await tester.tap(find.text('Select all'));
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       expect(find.text('Deselect all'), findsOneWidget);
       await tester.tap(find.text('Deselect all'));
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       await tester.tap(find.widgetWithText(SwitchListTile, 'Recordings'));
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
 
       // Return to Search and verify Studio Memo is excluded while Horizon Drift matches.
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
 
       await tester.tap(find.text('Search'));
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       await tester.enterText(find.byType(TextField), 'Horizon');
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       expect(find.text('Horizon Drift'), findsWidgets);
 
       await tester.enterText(find.byType(TextField), 'Studio Memo');
-      await tester.pumpAndSettle();
+      await pumpPlayingFrames();
       expect(find.text('No matches for "Studio Memo"'), findsOneWidget);
     },
   );

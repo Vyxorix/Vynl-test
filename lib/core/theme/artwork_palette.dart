@@ -88,7 +88,7 @@ Future<ArtworkPalette?> extractLocalArtworkPalette(String? artworkPath) async {
     var count2 = 0;
 
     final data = byteData.buffer.asUint8List();
-    final halfY = 8;
+    const halfY = 8;
     for (var i = 0; i < data.length; i += 4) {
       final a = data[i + 3];
       if (a < 180) {

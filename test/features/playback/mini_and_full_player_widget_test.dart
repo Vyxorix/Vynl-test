@@ -140,7 +140,8 @@ void main() {
           child: const VynlApp(),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
 
       final miniPlayer = find.byType(MiniPlayerBar);
       expect(
@@ -165,7 +166,8 @@ void main() {
           matching: find.byTooltip('Pause playback'),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(
         find.descendant(
           of: miniPlayer,
@@ -176,35 +178,43 @@ void main() {
 
       // Open Full Player and skip to Next track.
       await tester.tap(miniPlayer);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(FullPlayerScreen), findsOneWidget);
 
       await tester.tap(find.byTooltip('Next track'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.text(_testTrack2.title), findsOneWidget);
 
       // Change playback speed via bottom sheet.
       await tester.tap(find.text('1×'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text('1.5×'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('1.5×'), findsOneWidget);
 
       // Open Queue sheet and verify both queued items appear.
       await tester.tap(find.text('Queue'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('2 songs'), findsOneWidget);
       await tester.tap(find.byTooltip('Close queue'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
 
       // Surface playback error cleanly without crashing.
       engine.emitError('File missing on disk.');
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('File missing on disk.'), findsOneWidget);
 
       // Clear button inside Full Player hides mini-player back to idle.
       await tester.tap(find.byTooltip('Clear current track'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(FullPlayerScreen), findsNothing);
       expect(tester.getSize(find.byType(MiniPlayerBar)), Size.zero);
     },

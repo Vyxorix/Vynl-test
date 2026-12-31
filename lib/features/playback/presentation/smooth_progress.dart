@@ -32,14 +32,14 @@ class SmoothPlaybackPosition extends StatefulWidget {
 class _SmoothPlaybackPositionState extends State<SmoothPlaybackPosition>
     with SingleTickerProviderStateMixin {
   Ticker? _ticker;
-  DateTime _anchorTime = DateTime.now();
+  Duration _anchorTickerElapsed = Duration.zero;
+  Duration _lastElapsed = Duration.zero;
   Duration _displayPosition = Duration.zero;
 
   @override
   void initState() {
     super.initState();
     _displayPosition = _clamped(widget.anchorPosition);
-    _anchorTime = DateTime.now();
     _ticker = createTicker(_onTick);
   }
 
@@ -58,7 +58,7 @@ class _SmoothPlaybackPositionState extends State<SmoothPlaybackPosition>
     final speedChanged = oldWidget.speed != widget.speed;
 
     if (trackChanged || anchorChanged || playChanged || speedChanged) {
-      _anchorTime = DateTime.now();
+      _anchorTickerElapsed = _lastElapsed;
       _displayPosition = _clamped(widget.anchorPosition);
     }
     _syncTicker();
@@ -74,17 +74,22 @@ class _SmoothPlaybackPositionState extends State<SmoothPlaybackPosition>
       return;
     }
     if (shouldTick && !ticker.isActive) {
-      _anchorTime = DateTime.now();
+      _anchorTickerElapsed = Duration.zero;
+      _lastElapsed = Duration.zero;
       ticker.start();
     } else if (!shouldTick && ticker.isActive) {
       ticker.stop();
+      _anchorTickerElapsed = Duration.zero;
+      _lastElapsed = Duration.zero;
     }
   }
 
-  void _onTick(Duration _) {
-    final elapsedMs = DateTime.now().difference(_anchorTime).inMilliseconds;
+  void _onTick(Duration elapsed) {
+    _lastElapsed = elapsed;
+    final delta = elapsed - _anchorTickerElapsed;
+    final safeDeltaMs = delta.isNegative ? 0 : delta.inMilliseconds;
     final interpolatedMs = widget.anchorPosition.inMilliseconds +
-        (elapsedMs * widget.speed).round();
+        (safeDeltaMs * widget.speed).round();
     final next = _clamped(Duration(milliseconds: interpolatedMs));
     if (next != _displayPosition) {
       setState(() => _displayPosition = next);
