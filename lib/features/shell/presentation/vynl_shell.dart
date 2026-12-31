@@ -223,7 +223,8 @@ class _VynlShellState extends ConsumerState<VynlShell>
                             top: false,
                             child: Center(
                               child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 620),
+                                constraints:
+                                    const BoxConstraints(maxWidth: 620),
                                 child: const MiniPlayerBar(),
                               ),
                             ),
