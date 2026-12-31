@@ -43,9 +43,16 @@ enum VynlPlatformRoute {
   }
 }
 
-/// Platform contract delivering cold-start and warm `vynl://` actions.
+/// Platform contract delivering cold-start and warm `vynl://` actions and
+/// syncing the home-screen Now Playing widget.
 abstract interface class PlatformActionsBridge {
   Future<String?> consumeInitialUri();
 
   Stream<String> get uriStream;
+
+  Future<void> updateNowPlayingWidget({
+    String? title,
+    String? artist,
+    required bool isPlaying,
+  });
 }

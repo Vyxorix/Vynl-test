@@ -18,10 +18,12 @@ import 'package:vynl/features/library/presentation/library_track_tile.dart';
 import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
+import 'package:vynl/features/playlists/domain/smart_playlists.dart';
 import 'package:vynl/features/playlists/presentation/playlist_artwork.dart';
 import 'package:vynl/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:vynl/features/playlists/presentation/playlist_editor_sheet.dart';
 import 'package:vynl/features/playlists/presentation/playlist_picker_sheet.dart';
+import 'package:vynl/features/playlists/presentation/smart_playlist_detail_screen.dart';
 import 'package:vynl/features/settings/presentation/profile_summary_sheet.dart';
 
 /// Virtualized personal library with Songs, Albums, Artists, Playlists,
@@ -962,6 +964,54 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: VynlSpacing.md),
+              Text(
+                'Smart lists',
+                style: textTheme.titleSmall?.copyWith(
+                  color: colors.inkSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: VynlSpacing.xs),
+              SizedBox(
+                height: 44,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: SmartPlaylistRule.values.length,
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(width: VynlSpacing.xs),
+                  itemBuilder: (context, index) {
+                    final rule = SmartPlaylistRule.values[index];
+                    return ActionChip(
+                      avatar: Icon(
+                        switch (rule) {
+                          SmartPlaylistRule.neverPlayed =>
+                            Icons.fiber_new_outlined,
+                          SmartPlaylistRule.mostPlayedMonth =>
+                            Icons.local_fire_department_outlined,
+                          SmartPlaylistRule.recentlyAdded =>
+                            Icons.schedule_rounded,
+                          SmartPlaylistRule.longTracks =>
+                            Icons.timelapse_rounded,
+                          SmartPlaylistRule.losslessAudio =>
+                            Icons.high_quality_outlined,
+                        },
+                        size: 16,
+                        color: colors.inkPrimary,
+                      ),
+                      label: Text(rule.title),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                SmartPlaylistDetailScreen(rule: rule),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
               if (playlistsState.folders.isNotEmpty) ...<Widget>[
                 const SizedBox(height: VynlSpacing.sm),
                 SizedBox(
@@ -1163,12 +1213,11 @@ class _SectionPillsRow extends StatelessWidget {
             button: true,
             label: '${section.label} library category',
             child: Material(
-              color: isSelected ? colors.accent : colors.surface,
+              color: isSelected ? colors.inkPrimary : colors.surface,
               clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
+              shape: StadiumBorder(
                 side: BorderSide(
-                  color: isSelected ? colors.accent : colors.border,
+                  color: isSelected ? colors.inkPrimary : colors.border,
                 ),
               ),
               child: InkWell(
@@ -1184,7 +1233,7 @@ class _SectionPillsRow extends StatelessWidget {
                   child: Text(
                     section.label,
                     style: textTheme.labelMedium?.copyWith(
-                      color: isSelected ? colors.onAccent : colors.inkPrimary,
+                      color: isSelected ? colors.canvas : colors.inkPrimary,
                       fontWeight:
                           isSelected ? FontWeight.w600 : FontWeight.w500,
                     ),

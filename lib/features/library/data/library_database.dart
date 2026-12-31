@@ -134,7 +134,7 @@ final class DbTrackRecord {
 final class LibraryDatabase {
   LibraryDatabase._(this._dbPath, {this.singleInstance = true});
 
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
   static const String defaultFileName = 'vynl_library.db';
   static const String _keyLastScanMs = 'last_scan_ms';
 
@@ -186,6 +186,7 @@ final class LibraryDatabase {
         await _createDownloadsTableV4(db);
         await _createLyricsAndMetadataV5(db, includeColumn: false);
         await _createListeningEventsV6(db);
+        await _createBookmarksTableV7(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -202,6 +203,9 @@ final class LibraryDatabase {
         }
         if (oldVersion < 6) {
           await _createListeningEventsV6(db);
+        }
+        if (oldVersion < 7) {
+          await _createBookmarksTableV7(db);
         }
       },
     );
@@ -452,6 +456,86 @@ final class LibraryDatabase {
     );
   }
 
+  Future<void> _createBookmarksTableV7(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS track_bookmarks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        track_source_key TEXT NOT NULL,
+        position_ms INTEGER NOT NULL,
+        label TEXT NOT NULL DEFAULT '',
+        created_at_ms INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_track_bookmarks_key '
+      'ON track_bookmarks(track_source_key, position_ms ASC)',
+    );
+  }
+
+  Future<List<DbTrackRecord>> querySmartPlaylistTracks(String ruleName) async {
+    final db = await database;
+    final List<Map<String, Object?>> rows;
+    switch (ruleName) {
+      case 'neverPlayed':
+        rows = await db.rawQuery('''
+          SELECT t.*
+          FROM tracks t
+          LEFT JOIN listening_history h ON h.track_source_key = t.source_key
+          LEFT JOIN listening_events e ON e.track_source_key = t.source_key
+          WHERE h.id IS NULL AND e.id IS NULL
+          ORDER BY t.title COLLATE NOCASE ASC
+          LIMIT 200
+        ''');
+      case 'mostPlayedMonth':
+        final cutoff = DateTime.now()
+            .subtract(const Duration(days: 30))
+            .millisecondsSinceEpoch;
+        rows = await db.rawQuery(
+          '''
+          SELECT t.*, COUNT(e.id) AS play_cnt, COALESCE(SUM(e.listened_ms), 0) AS total_ms
+          FROM tracks t
+          INNER JOIN listening_events e ON e.track_source_key = t.source_key
+          WHERE e.started_at_ms >= ?
+          GROUP BY t.source_key
+          ORDER BY play_cnt DESC, total_ms DESC, t.title COLLATE NOCASE ASC
+          LIMIT 50
+          ''',
+          <Object?>[cutoff],
+        );
+      case 'recentlyAdded':
+        rows = await db.query(
+          'tracks',
+          orderBy: 'date_added_ms DESC, title COLLATE NOCASE ASC',
+          limit: 50,
+        );
+      case 'longTracks':
+        rows = await db.query(
+          'tracks',
+          where: 'duration_ms >= ?',
+          whereArgs: <Object?>[6 * 60 * 1000],
+          orderBy: 'duration_ms DESC, title COLLATE NOCASE ASC',
+          limit: 100,
+        );
+      case 'losslessAudio':
+        rows = await db.rawQuery('''
+          SELECT * FROM tracks
+          WHERE LOWER(file_path) LIKE '%.flac'
+             OR LOWER(file_path) LIKE '%.wav'
+             OR LOWER(file_path) LIKE '%.alac'
+             OR LOWER(file_path) LIKE '%.aiff'
+             OR LOWER(file_path) LIKE '%.wv'
+             OR LOWER(file_path) LIKE '%.ape'
+             OR LOWER(file_path) LIKE '%.dsf'
+             OR LOWER(file_path) LIKE '%.dff'
+          ORDER BY title COLLATE NOCASE ASC
+          LIMIT 200
+        ''');
+      default:
+        return const <DbTrackRecord>[];
+    }
+    return rows.map(DbTrackRecord.fromMap).toList(growable: false);
+  }
+
   static Set<String> parseEditedFields(String? raw) {
     if (raw == null || raw.trim().isEmpty) {
       return const <String>{};
@@ -614,6 +698,8 @@ final class LibraryDatabase {
     String? albumKey,
     String? artistName,
     String orderBy = 'title COLLATE NOCASE ASC',
+    String? statSortKey,
+    bool statAscending = true,
     int? limit,
   }) async {
     final db = await database;
@@ -624,7 +710,7 @@ final class LibraryDatabase {
     if (trimmedQuery.isNotEmpty) {
       final likePattern = '%$trimmedQuery%';
       whereClauses.add(
-        '(title LIKE ? OR artist LIKE ? OR album LIKE ? OR genre LIKE ?)',
+        '(t.title LIKE ? OR t.artist LIKE ? OR t.album LIKE ? OR t.genre LIKE ?)',
       );
       whereArgs.addAll(<Object?>[
         likePattern,
@@ -635,26 +721,56 @@ final class LibraryDatabase {
     }
 
     if (genre != null && genre.trim().isNotEmpty) {
-      whereClauses.add('genre = ?');
+      whereClauses.add('t.genre = ?');
       whereArgs.add(genre.trim());
     }
 
     if (likedOnly) {
-      whereClauses.add('is_liked = 1');
+      whereClauses.add('t.is_liked = 1');
     }
 
     if (albumKey != null && albumKey.isNotEmpty) {
-      whereClauses.add('album_key = ?');
+      whereClauses.add('t.album_key = ?');
       whereArgs.add(albumKey);
     }
 
     if (artistName != null && artistName.isNotEmpty) {
-      whereClauses.add('artist = ?');
+      whereClauses.add('t.artist = ?');
       whereArgs.add(artistName);
     }
 
+    if (statSortKey == 'playCount' || statSortKey == 'listeningTime') {
+      final dir = statAscending ? 'ASC' : 'DESC';
+      final metric = statSortKey == 'playCount' ? 'play_cnt' : 'listen_ms';
+      final whereSql =
+          whereClauses.isEmpty ? '' : 'WHERE ${whereClauses.join(' AND ')}';
+      final limitSql = limit != null ? 'LIMIT $limit' : '';
+      final rows = await db.rawQuery(
+        '''
+        SELECT
+          t.*,
+          COALESCE(s.play_cnt, 0) AS play_cnt,
+          COALESCE(s.listen_ms, 0) AS listen_ms
+        FROM tracks t
+        LEFT JOIN (
+          SELECT
+            track_source_key,
+            COUNT(*) AS play_cnt,
+            SUM(listened_ms) AS listen_ms
+          FROM listening_events
+          GROUP BY track_source_key
+        ) s ON s.track_source_key = t.source_key
+        $whereSql
+        ORDER BY $metric $dir, t.title COLLATE NOCASE ASC
+        $limitSql
+        ''',
+        whereArgs,
+      );
+      return rows.map(DbTrackRecord.fromMap).toList(growable: false);
+    }
+
     final rows = await db.query(
-      'tracks',
+      'tracks t',
       where: whereClauses.isEmpty ? null : whereClauses.join(' AND '),
       whereArgs: whereArgs.isEmpty ? null : whereArgs,
       orderBy: orderBy,

@@ -73,11 +73,18 @@ final class LocalLibraryRepository {
   }
 
   Future<List<LibraryTrack>> queryTracks(LibraryQueryFilter filter) async {
+    final statSortKey = switch (filter.sortBy) {
+      LibrarySortOption.playCount => 'playCount',
+      LibrarySortOption.listeningTime => 'listeningTime',
+      _ => null,
+    };
     final rows = await _database.queryTracks(
       searchQuery: filter.searchQuery,
       genre: filter.genre,
       likedOnly: filter.likedOnly,
       orderBy: _buildOrderBy(filter.sortBy, filter.direction),
+      statSortKey: statSortKey,
+      statAscending: filter.direction == SortDirection.ascending,
     );
     return rows.map(_toDomainTrack).toList(growable: false);
   }
@@ -254,6 +261,9 @@ final class LocalLibraryRepository {
       LibrarySortOption.trackNumber =>
         'CASE WHEN track_number IS NULL THEN 1 ELSE 0 END ASC, '
             'track_number $dir, title COLLATE NOCASE ASC',
+      LibrarySortOption.playCount ||
+      LibrarySortOption.listeningTime =>
+        'title COLLATE NOCASE ASC',
     };
   }
 

@@ -86,6 +86,10 @@ abstract interface class AudioEngine {
 
   Future<void> setSpeed(double speed);
 
+  Future<void> setVolume(double volume);
+
+  Future<void> setSkipSilenceEnabled(bool enabled);
+
   Future<void> setRepeatMode(PlaybackRepeatMode mode);
 
   Future<void> setShuffleEnabled(bool enabled);

@@ -206,6 +206,8 @@ class PlaybackSessionState {
     this.isShuffleEnabled = false,
     this.hasStartedPlaybackInSession = false,
     this.continueListeningDismissed = false,
+    this.loopStart,
+    this.loopEnd,
     this.errorMessage,
   });
 
@@ -243,11 +245,15 @@ class PlaybackSessionState {
   /// starts in the current session.
   final bool hasStartedPlaybackInSession;
   final bool continueListeningDismissed;
+  final Duration? loopStart;
+  final Duration? loopEnd;
   final String? errorMessage;
 
   static const Object _unset = Object();
 
   bool get hasTrack => track != null && status != PlaybackStatus.idle;
+  bool get hasAbLoop =>
+      loopStart != null && loopEnd != null && loopEnd! > loopStart!;
   bool get shouldShowMiniPlayer => hasTrack && hasStartedPlaybackInSession;
   bool get shouldShowContinueListening =>
       hasTrack && !hasStartedPlaybackInSession && !continueListeningDismissed;
@@ -321,10 +327,16 @@ class PlaybackSessionState {
     bool? isShuffleEnabled,
     bool? hasStartedPlaybackInSession,
     bool? continueListeningDismissed,
+    Object? loopStart = _unset,
+    Object? loopEnd = _unset,
     Object? errorMessage = _unset,
   }) {
     final resolvedTrack =
         identical(track, _unset) ? this.track : track as TrackSummary?;
+    final resolvedLoopStart =
+        identical(loopStart, _unset) ? this.loopStart : loopStart as Duration?;
+    final resolvedLoopEnd =
+        identical(loopEnd, _unset) ? this.loopEnd : loopEnd as Duration?;
     final resolvedError = identical(errorMessage, _unset)
         ? this.errorMessage
         : errorMessage as String?;
@@ -343,6 +355,8 @@ class PlaybackSessionState {
           hasStartedPlaybackInSession ?? this.hasStartedPlaybackInSession,
       continueListeningDismissed:
           continueListeningDismissed ?? this.continueListeningDismissed,
+      loopStart: resolvedLoopStart,
+      loopEnd: resolvedLoopEnd,
       errorMessage: resolvedError,
     );
   }
@@ -364,6 +378,8 @@ class PlaybackSessionState {
         other.isShuffleEnabled == isShuffleEnabled &&
         other.hasStartedPlaybackInSession == hasStartedPlaybackInSession &&
         other.continueListeningDismissed == continueListeningDismissed &&
+        other.loopStart == loopStart &&
+        other.loopEnd == loopEnd &&
         other.errorMessage == errorMessage;
   }
 
@@ -381,6 +397,8 @@ class PlaybackSessionState {
       isShuffleEnabled,
       hasStartedPlaybackInSession,
       continueListeningDismissed,
+      loopStart,
+      loopEnd,
       errorMessage,
     );
   }

@@ -50,9 +50,7 @@ class LibraryTrackTile extends StatelessWidget {
     final activeStyleColor = isChecked
         ? colors.surfaceMuted
         : (isSelected
-            ? (isDark
-                ? Colors.white.withValues(alpha: 0.06)
-                : colors.surface)
+            ? (isDark ? Colors.white.withValues(alpha: 0.06) : colors.surface)
             : Colors.transparent);
     final activeBorder = isSelected && !isChecked && !isSelectionMode
         ? Border.all(

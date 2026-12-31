@@ -45,7 +45,7 @@ class MainActivity : AudioServiceActivity() {
             securityBridge.onMethodCall(call, result)
         }
 
-        val actionsBridge = PlatformActionsBridge()
+        val actionsBridge = PlatformActionsBridge(applicationContext)
         actionsBridge.recordLaunchIntent(intent)
         platformActionsBridge = actionsBridge
         MethodChannel(

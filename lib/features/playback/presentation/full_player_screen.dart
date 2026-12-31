@@ -15,8 +15,10 @@ import 'package:vynl/features/effects/presentation/equalizer_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/lyrics/presentation/lyrics_screen.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
+import 'package:vynl/features/playback/application/playback_enhancements.dart';
 import 'package:vynl/features/playback/domain/audio_info.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
+import 'package:vynl/features/playback/presentation/playback_tools_sheets.dart';
 import 'package:vynl/features/playback/presentation/queue_sheet.dart';
 import 'package:vynl/features/playback/presentation/smooth_progress.dart';
 import 'package:vynl/features/playlists/presentation/playlist_picker_sheet.dart';
@@ -322,6 +324,7 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
     );
     final audioInfo = audioInfoAsync.value;
     final qualityBadge = audioInfo?.compactBadge;
+    final sleepTimer = ref.watch(sleepTimerProvider);
 
     final totalMs = track.duration.inMilliseconds;
     final sliderMax = totalMs > 0 ? totalMs.toDouble() : 1.0;
@@ -375,49 +378,114 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (qualityBadge != null) ...<Widget>[
-                    const SizedBox(height: 6),
-                    InkWell(
-                      borderRadius:
-                          BorderRadius.circular(VynlSpacing.pillRadius),
-                      onTap: () => unawaited(
-                        _showAudioInfoSheet(context, track, audioInfo!),
-                      ),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceMuted,
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      if (qualityBadge != null)
+                        InkWell(
                           borderRadius:
                               BorderRadius.circular(VynlSpacing.pillRadius),
-                          border: Border.all(color: colors.border),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Text(
-                              qualityBadge,
-                              style: VynlTypography.tabular(
-                                textTheme.labelSmall?.copyWith(
-                                  color: colors.inkSecondary,
-                                  fontWeight: FontWeight.w600,
+                          onTap: () => unawaited(
+                            _showAudioInfoSheet(context, track, audioInfo!),
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceMuted,
+                              borderRadius:
+                                  BorderRadius.circular(VynlSpacing.pillRadius),
+                              border: Border.all(color: colors.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  qualityBadge,
+                                  style: VynlTypography.tabular(
+                                    textTheme.labelSmall?.copyWith(
+                                      color: colors.inkSecondary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 13,
+                                  color: colors.inkSecondary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      InkWell(
+                        borderRadius:
+                            BorderRadius.circular(VynlSpacing.pillRadius),
+                        onTap: () =>
+                            unawaited(_showSpeedSheet(context, state.speed)),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceMuted,
+                            borderRadius:
+                                BorderRadius.circular(VynlSpacing.pillRadius),
+                            border: Border.all(color: colors.border),
+                          ),
+                          child: Text(
+                            formatPlaybackSpeed(state.speed),
+                            style: VynlTypography.tabular(
+                              textTheme.labelSmall?.copyWith(
+                                color: colors.inkPrimary,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.info_outline_rounded,
-                              size: 13,
-                              color: colors.inkSecondary,
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      if (state.hasAbLoop)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.accent.withValues(alpha: 0.16),
+                            borderRadius:
+                                BorderRadius.circular(VynlSpacing.pillRadius),
+                            border: Border.all(color: palette.accent),
+                          ),
+                          child: Text(
+                            'A–B',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: palette.accent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'A–B loop & bookmarks',
+              onPressed: () => unawaited(
+                showBookmarksAndLoopSheet(context, track: track),
+              ),
+              icon: Icon(
+                state.hasAbLoop
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
+                color: state.hasAbLoop ? palette.accent : colors.inkSecondary,
               ),
             ),
             IconButton(
@@ -668,9 +736,11 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
             const SizedBox(width: VynlSpacing.xs),
             Expanded(
               child: _UtilityPillButton(
-                icon: Icons.speed_rounded,
-                label: formatPlaybackSpeed(state.speed),
-                onTap: () => unawaited(_showSpeedSheet(context, state.speed)),
+                icon: sleepTimer.isActive
+                    ? Icons.bedtime_rounded
+                    : Icons.bedtime_outlined,
+                label: sleepTimer.shortLabel,
+                onTap: () => unawaited(showSleepTimerSheet(context)),
               ),
             ),
             const SizedBox(width: VynlSpacing.xs),

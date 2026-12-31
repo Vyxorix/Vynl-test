@@ -4,4 +4,9 @@
     <string name="shortcut_library">Library</string>
     <string name="shortcut_player">Now Playing</string>
     <string name="qs_tile_label">Vynl</string>
+    <string name="widget_description">Now Playing controls for Vynl</string>
+    <string name="widget_idle_title">Nothing playing</string>
+    <string name="widget_idle_subtitle">Tap to open Vynl</string>
+    <string name="widget_play_pause">Play or pause</string>
+    <string name="widget_next">Next track</string>
 </resources>

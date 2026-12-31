@@ -21,6 +21,9 @@ abstract final class StorageKeys {
   static const String appLockTimeoutSeconds = 'vynl.app_lock_timeout_seconds';
   static const String showContinueListening = 'vynl.show_continue_listening';
   static const String recentSearchQueries = 'vynl.recent_search_queries';
+  static const String skipSilenceEnabled = 'vynl.skip_silence_enabled';
+  static const String crossfadeSeconds = 'vynl.crossfade_seconds';
+  static const String replayGainMode = 'vynl.replay_gain_mode';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -43,5 +46,8 @@ abstract final class StorageKeys {
     appLockTimeoutSeconds,
     showContinueListening,
     recentSearchQueries,
+    skipSilenceEnabled,
+    crossfadeSeconds,
+    replayGainMode,
   };
 }

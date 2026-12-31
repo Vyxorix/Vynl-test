@@ -31,7 +31,9 @@ enum LibrarySortOption {
   album(label: 'Album'),
   duration(label: 'Duration'),
   dateAdded(label: 'Date added'),
-  trackNumber(label: 'Track #');
+  trackNumber(label: 'Track #'),
+  playCount(label: 'Play count'),
+  listeningTime(label: 'Listening time');
 
   const LibrarySortOption({required this.label});
 

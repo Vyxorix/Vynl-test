@@ -19,6 +19,8 @@ import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
 import 'package:vynl/features/lyrics/application/lyrics_controller.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
+import 'package:vynl/features/playback/application/playback_enhancements.dart';
+import 'package:vynl/features/playback/data/replay_gain_reader.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/security/application/app_lock_controller.dart';
 import 'package:vynl/features/security/presentation/app_lock_screen.dart';
@@ -81,6 +83,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final playback = ref.watch(playbackControllerProvider);
     final playbackController = ref.read(playbackControllerProvider.notifier);
     final showContinueListening = ref.watch(showContinueListeningProvider);
+    final enhancements = ref.watch(playbackEnhancementsProvider);
+    final enhancementsController =
+        ref.read(playbackEnhancementsProvider.notifier);
     final library = ref.watch(libraryControllerProvider);
     final libraryController = ref.read(libraryControllerProvider.notifier);
     final downloads = ref.watch(downloadsControllerProvider);
@@ -273,6 +278,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       'speed',
       'shuffle',
       'repeat',
+      'silence',
+      'gapless',
+      'crossfade',
+      'fade',
+      'replaygain',
+      'loudness',
+      'normalize',
       'equalizer',
       'effects',
       'audio',
@@ -338,6 +350,88 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   };
                   unawaited(playbackController.setSpeed(next));
                 },
+              ),
+              const Divider(),
+              SwitchListTile(
+                value: enhancements.skipSilence,
+                onChanged: (enabled) =>
+                    unawaited(enhancementsController.setSkipSilence(enabled)),
+                title: const Text('Skip silence'),
+                subtitle: const Text('Trim quiet gaps inside audio files'),
+                contentPadding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.xxs,
+                ),
+              ),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Crossfade',
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: VynlSpacing.xs),
+                    Wrap(
+                      spacing: VynlSpacing.xs,
+                      children: <Widget>[
+                        for (final sec
+                            in PlaybackEnhancementsPrefs.crossfadePresets)
+                          ChoiceChip(
+                            label: Text(sec == 0 ? 'Off' : '${sec}s'),
+                            selected: enhancements.crossfadeSeconds == sec,
+                            onSelected: (_) => unawaited(
+                              enhancementsController.setCrossfadeSeconds(sec),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'ReplayGain normalization',
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Uses embedded ReplayGain tags from local files',
+                      style: textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: VynlSpacing.xs),
+                    Wrap(
+                      spacing: VynlSpacing.xs,
+                      children: <Widget>[
+                        for (final mode in ReplayGainMode.values)
+                          ChoiceChip(
+                            label: Text(mode.label),
+                            selected: enhancements.replayGainMode == mode,
+                            onSelected: (_) => unawaited(
+                              enhancementsController.setReplayGainMode(mode),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
               const Divider(),
               ListTile(

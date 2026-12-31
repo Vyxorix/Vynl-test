@@ -17,6 +17,8 @@ final class FakeAudioEngine implements AudioEngine {
   Duration position = Duration.zero;
   Duration bufferedPosition = Duration.zero;
   double speed = 1.0;
+  double volume = 1.0;
+  bool skipSilenceEnabled = false;
   PlaybackRepeatMode repeatMode = PlaybackRepeatMode.off;
   bool isShuffleEnabled = false;
   PlaybackStatus status = PlaybackStatus.idle;
@@ -212,6 +214,16 @@ final class FakeAudioEngine implements AudioEngine {
   Future<void> setSpeed(double speed) async {
     this.speed = PlaybackQueueMath.sanitizeSpeed(speed);
     _emit();
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    this.volume = volume.clamp(0.0, 1.0);
+  }
+
+  @override
+  Future<void> setSkipSilenceEnabled(bool enabled) async {
+    skipSilenceEnabled = enabled;
   }
 
   @override

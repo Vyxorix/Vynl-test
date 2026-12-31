@@ -36,6 +36,13 @@ final class _FakePlatformActionsBridge implements PlatformActionsBridge {
   @override
   Stream<String> get uriStream => controller.stream;
 
+  @override
+  Future<void> updateNowPlayingWidget({
+    String? title,
+    String? artist,
+    required bool isPlaying,
+  }) async {}
+
   Future<void> dispose() => controller.close();
 }
 

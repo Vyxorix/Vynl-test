@@ -30,6 +30,8 @@ final class VynlAudioHandler extends BaseAudioHandler
   bool _isDisposed = false;
   bool _isLoadingQueue = false;
   bool _isDucked = false;
+  double _userVolume = 1.0;
+  bool _skipSilenceEnabled = false;
   bool _resumeAfterInterruption = false;
   String? _errorMessage;
   int _activeIndex = -1;
@@ -177,6 +179,8 @@ final class VynlAudioHandler extends BaseAudioHandler
     try {
       await _player.setLoopMode(_toLoopMode(_repeatMode));
       await _player.setSpeed(_speed);
+      await _player.setSkipSilenceEnabled(_skipSilenceEnabled);
+      await _applyEffectiveVolume();
       await _player.setAudioSources(
         sources,
         initialIndex: safeIndex,
@@ -496,6 +500,33 @@ final class VynlAudioHandler extends BaseAudioHandler
     _syncFromPlayer(publishNotification: true);
   }
 
+  Future<void> setVolume(double volume) async {
+    _userVolume = volume.clamp(0.0, 1.0);
+    if (!_isDisposed) {
+      await _applyEffectiveVolume();
+    }
+  }
+
+  Future<void> setSkipSilenceEnabled(bool enabled) async {
+    _skipSilenceEnabled = enabled;
+    if (!_isDisposed) {
+      try {
+        await _player.setSkipSilenceEnabled(enabled);
+      } on Object {
+        // Ignore on devices/formats that do not support silence skipping.
+      }
+    }
+  }
+
+  Future<void> _applyEffectiveVolume() async {
+    final effective = (_userVolume * (_isDucked ? 0.25 : 1.0)).clamp(0.0, 1.0);
+    try {
+      await _player.setVolume(effective);
+    } on Object {
+      // Best-effort volume adjustment.
+    }
+  }
+
   Future<void> setDomainRepeatMode(PlaybackRepeatMode mode) async {
     _repeatMode = mode;
     if (!_isDisposed) {
@@ -579,7 +610,7 @@ final class VynlAudioHandler extends BaseAudioHandler
       switch (event.type) {
         case AudioInterruptionType.duck:
           _isDucked = true;
-          unawaited(_player.setVolume(0.25));
+          unawaited(_applyEffectiveVolume());
         case AudioInterruptionType.pause:
           _resumeAfterInterruption = _player.playing;
           unawaited(pause());
@@ -592,7 +623,7 @@ final class VynlAudioHandler extends BaseAudioHandler
         case AudioInterruptionType.duck:
           if (_isDucked) {
             _isDucked = false;
-            unawaited(_player.setVolume(1.0));
+            unawaited(_applyEffectiveVolume());
           }
         case AudioInterruptionType.pause:
           if (_resumeAfterInterruption) {

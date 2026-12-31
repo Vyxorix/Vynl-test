@@ -4,11 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vynl/core/storage/local_key_value_store.dart';
 import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
+import 'package:vynl/features/playback/application/playback_enhancements.dart';
 import 'package:vynl/features/playback/data/playback_persistence_repository.dart';
+import 'package:vynl/features/playback/data/replay_gain_reader.dart';
 import 'package:vynl/features/playback/domain/audio_engine.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/domain/playback_queue.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
+import 'package:vynl/features/shell/data/android_platform_actions_bridge.dart';
 import 'package:vynl/features/stats/application/stats_controller.dart';
 import 'package:vynl/features/stats/domain/stats_models.dart';
 
@@ -74,6 +77,11 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
   DateTime? _activeStatTickAt;
   String _activeStatSessionId = '';
   int _lastStatEndedAtMs = 0;
+  double _replayGainMultiplier = 1.0;
+  double _sleepFadeMultiplier = 1.0;
+  String? _lastWidgetSignature;
+  bool _seekingAbLoop = false;
+  bool _crossfadeInActive = false;
 
   @override
   PlaybackSessionState build() {
@@ -182,9 +190,12 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     }
 
     final engine = ref.read(audioEngineProvider);
+    final enhancements = ref.read(playbackEnhancementsProvider);
     await engine.setRepeatMode(state.repeatMode);
     await engine.setShuffleEnabled(state.isShuffleEnabled);
     await engine.setSpeed(state.speed);
+    await engine.setSkipSilenceEnabled(enhancements.skipSilence);
+    await refreshReplayGain();
     await engine.loadQueue(
       playableItems,
       initialIndex: startIdx,
@@ -329,6 +340,69 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     if (state.shouldShowContinueListening) {
       state = state.copyWith(continueListeningDismissed: true);
     }
+  }
+
+  /// Sets A–B loop start point at current playback position.
+  void setLoopPointA() {
+    if (!state.hasTrack) {
+      return;
+    }
+    final pos = state.position;
+    final end = state.loopEnd;
+    state = state.copyWith(
+      loopStart: pos,
+      loopEnd: end != null && end <= pos ? null : end,
+    );
+  }
+
+  /// Sets A–B loop end point at current playback position (if after A).
+  void setLoopPointB() {
+    if (!state.hasTrack) {
+      return;
+    }
+    final pos = state.position;
+    final start = state.loopStart ?? Duration.zero;
+    if (pos <= start) {
+      return;
+    }
+    state = state.copyWith(loopStart: start, loopEnd: pos);
+  }
+
+  /// Clears any active A–B loop bounds.
+  void clearAbLoop() {
+    if (state.loopStart != null || state.loopEnd != null) {
+      state = state.copyWith(loopStart: null, loopEnd: null);
+    }
+  }
+
+  /// Re-reads embedded ReplayGain tags for the current track when enabled.
+  Future<void> refreshReplayGain() async {
+    final mode = ref.read(playbackEnhancementsProvider).replayGainMode;
+    final track = state.track;
+    if (mode == ReplayGainMode.off || track == null) {
+      _replayGainMultiplier = 1.0;
+      await _pushEffectiveVolume(crossfadeFactor: 1.0);
+      return;
+    }
+    final info = await readReplayGainFromFile(track.filePath);
+    if (!ref.mounted) {
+      return;
+    }
+    _replayGainMultiplier = info.computeVolume(mode);
+    await _pushEffectiveVolume(crossfadeFactor: 1.0);
+  }
+
+  /// Updates the sleep-timer fade multiplier composed with ReplayGain.
+  Future<void> applyEffectiveGain(double sleepFade) async {
+    _sleepFadeMultiplier = sleepFade.clamp(0.05, 1.0);
+    await _pushEffectiveVolume(crossfadeFactor: 1.0);
+  }
+
+  Future<void> _pushEffectiveVolume({required double crossfadeFactor}) async {
+    final effective =
+        (_replayGainMultiplier * _sleepFadeMultiplier * crossfadeFactor)
+            .clamp(0.0, 1.0);
+    await ref.read(audioEngineProvider).setVolume(effective);
   }
 
   /// Toggles real play/pause, lazily reloading a restored queue after restart.
@@ -481,6 +555,14 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     );
     await ref.read(audioEngineProvider).stop();
     await ref.read(playbackPersistenceRepositoryProvider).clearTrack(state);
+    _lastWidgetSignature = null;
+    unawaited(
+      ref.read(platformActionsBridgeProvider).updateNowPlayingWidget(
+            title: null,
+            artist: null,
+            isPlaying: false,
+          ),
+    );
   }
 
   /// Flushes the latest playback position on background or task removal.
@@ -550,8 +632,74 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       isShuffleEnabled: event.isShuffleEnabled,
       hasStartedPlaybackInSession: state.hasStartedPlaybackInSession ||
           event.status == PlaybackStatus.playing,
+      loopStart: indexChanged ? null : state.loopStart,
+      loopEnd: indexChanged ? null : state.loopEnd,
       errorMessage: event.errorMessage,
     );
+
+    if (indexChanged && activeTrack != null) {
+      unawaited(refreshReplayGain());
+    }
+
+    // Enforce A–B loop jump seamlessly while playing.
+    if (event.status == PlaybackStatus.playing &&
+        state.hasAbLoop &&
+        !_seekingAbLoop &&
+        event.position >= state.loopEnd!) {
+      _seekingAbLoop = true;
+      unawaited(
+        seekTo(state.loopStart!).whenComplete(() => _seekingAbLoop = false),
+      );
+    }
+
+    // Optional crossfade volume taper near track transition boundary.
+    final fadeSeconds = ref.read(playbackEnhancementsProvider).crossfadeSeconds;
+    if (indexChanged && previousStatus == PlaybackStatus.playing) {
+      _crossfadeInActive = fadeSeconds > 0;
+    }
+    if (fadeSeconds > 0 &&
+        event.status == PlaybackStatus.playing &&
+        activeTrack != null &&
+        activeTrack.duration > Duration(seconds: fadeSeconds * 2)) {
+      final remainingMs =
+          (activeTrack.duration - event.position).inMilliseconds;
+      final fadeMs = fadeSeconds * 1000;
+      if (state.hasNext && remainingMs >= 0 && remainingMs < fadeMs) {
+        _crossfadeInActive = false;
+        final factor = (remainingMs / fadeMs).clamp(0.08, 1.0);
+        unawaited(_pushEffectiveVolume(crossfadeFactor: factor));
+      } else if (_crossfadeInActive && event.position.inMilliseconds < fadeMs) {
+        final factor = (event.position.inMilliseconds / fadeMs).clamp(0.2, 1.0);
+        unawaited(_pushEffectiveVolume(crossfadeFactor: factor));
+      } else {
+        _crossfadeInActive = false;
+        unawaited(_pushEffectiveVolume(crossfadeFactor: 1.0));
+      }
+    } else if (_crossfadeInActive) {
+      _crossfadeInActive = false;
+      unawaited(_pushEffectiveVolume(crossfadeFactor: 1.0));
+    }
+
+    // Stop cleanly at end-of-track when Sleep Timer end-of-track mode is armed.
+    if ((indexChanged && previousStatus == PlaybackStatus.playing) ||
+        (event.status == PlaybackStatus.completed &&
+            previousStatus != PlaybackStatus.completed)) {
+      unawaited(ref.read(sleepTimerProvider.notifier).onTrackBoundaryReached());
+    }
+
+    // Push lightweight widget snapshot only when metadata or play state changes.
+    final widgetSig = '${activeTrack?.id}|${activeTrack?.title}|'
+        '${activeTrack?.artist}|${event.status == PlaybackStatus.playing}';
+    if (widgetSig != _lastWidgetSignature) {
+      _lastWidgetSignature = widgetSig;
+      unawaited(
+        ref.read(platformActionsBridgeProvider).updateNowPlayingWidget(
+              title: activeTrack?.title,
+              artist: activeTrack?.artist,
+              isPlaying: event.status == PlaybackStatus.playing,
+            ),
+      );
+    }
 
     if (event.status == PlaybackStatus.playing &&
         activeTrack != null &&

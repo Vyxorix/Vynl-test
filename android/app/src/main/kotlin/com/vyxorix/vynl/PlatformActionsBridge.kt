@@ -1,14 +1,18 @@
 package com.vyxorix.vynl
 
+import android.content.Context
 import android.content.Intent
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Delivers verified `vynl://` deep-link and app-shortcut URIs to Flutter.
+ * Delivers verified `vynl://` deep-link and app-shortcut URIs to Flutter and
+ * pushes Now Playing snapshots to the home-screen widget.
  */
-internal class PlatformActionsBridge : EventChannel.StreamHandler {
+internal class PlatformActionsBridge(
+    private val context: Context,
+) : EventChannel.StreamHandler {
     private var initialUri: String? = null
     private var eventSink: EventChannel.EventSink? = null
 
@@ -36,6 +40,18 @@ internal class PlatformActionsBridge : EventChannel.StreamHandler {
                 val uri = initialUri
                 initialUri = null
                 result.success(uri)
+            }
+            "updateNowPlayingWidget" -> {
+                val title = call.argument<String>("title")
+                val artist = call.argument<String>("artist")
+                val isPlaying = call.argument<Boolean>("isPlaying") ?: false
+                VynlNowPlayingWidgetProvider.updateFromPlayback(
+                    context = context,
+                    title = title,
+                    artist = artist,
+                    isPlaying = isPlaying,
+                )
+                result.success(null)
             }
             else -> result.notImplemented()
         }

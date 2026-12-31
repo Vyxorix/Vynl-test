@@ -38,4 +38,26 @@ final class AndroidPlatformActionsBridge implements PlatformActionsBridge {
         .cast<String>()
         .handleError((Object _) {});
   }
+
+  @override
+  Future<void> updateNowPlayingWidget({
+    String? title,
+    String? artist,
+    required bool isPlaying,
+  }) async {
+    try {
+      await _methodChannel.invokeMethod<void>(
+        'updateNowPlayingWidget',
+        <String, Object?>{
+          'title': title,
+          'artist': artist,
+          'isPlaying': isPlaying,
+        },
+      );
+    } on PlatformException {
+      // Widget updates are strictly best-effort.
+    } on MissingPluginException {
+      // Ignore in widget tests and non-Android hosts.
+    }
+  }
 }

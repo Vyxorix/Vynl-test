@@ -176,6 +176,22 @@ final class JustAudioEngine implements AudioEngine {
   }
 
   @override
+  Future<void> setVolume(double volume) async {
+    final handler = _handler;
+    if (handler != null) {
+      await handler.setVolume(volume);
+    }
+  }
+
+  @override
+  Future<void> setSkipSilenceEnabled(bool enabled) async {
+    final handler = _handler;
+    if (handler != null) {
+      await handler.setSkipSilenceEnabled(enabled);
+    }
+  }
+
+  @override
   Future<void> setRepeatMode(PlaybackRepeatMode mode) async {
     final handler = await _ensureHandler();
     await handler.setDomainRepeatMode(mode);
