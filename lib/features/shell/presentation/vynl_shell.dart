@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
+import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/features/backup/presentation/backup_screen.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/downloads/presentation/downloads_screen.dart';
@@ -23,7 +25,7 @@ import 'package:vynl/features/shell/domain/vynl_tab.dart';
 import 'package:vynl/features/sources/presentation/sources_screen.dart';
 import 'package:vynl/features/stats/presentation/stats_screen.dart';
 
-/// Adaptive three-destination application shell with persistent mini-player.
+/// Adaptive three-destination obsidian shell with floating frosted pill dock.
 class VynlShell extends ConsumerStatefulWidget {
   const VynlShell({super.key});
 
@@ -50,7 +52,7 @@ class _VynlShellState extends ConsumerState<VynlShell>
         unawaited(
           ref.read(downloadsControllerProvider.notifier).refreshEnvironment(),
         );
-        // Listen for Android audio session IDs so saved DSP settings attach automatically.
+        // Listen for Android audio session IDs so saved DSP settings attach.
         ref.read(audioEffectsControllerProvider);
         // Warm AudioService lazily after first frame for instant startup.
         unawaited(ref.read(audioEngineProvider).initialize());
@@ -160,7 +162,11 @@ class _VynlShellState extends ConsumerState<VynlShell>
   @override
   Widget build(BuildContext context) {
     final colors = context.vynlColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isWide = MediaQuery.sizeOf(context).width >= 600;
+    final showMiniPlayer = ref.watch(
+      playbackControllerProvider.select((s) => s.shouldShowMiniPlayer),
+    );
 
     final bodyStack = IndexedStack(
       index: _selectedTab.index,
@@ -170,6 +176,13 @@ class _VynlShellState extends ConsumerState<VynlShell>
         const LibraryScreen(),
       ],
     );
+
+    final pillBg = isDark
+        ? const Color(0xFF121218).withValues(alpha: 0.84)
+        : Colors.white.withValues(alpha: 0.90);
+    final pillBorder = isDark
+        ? Colors.white.withValues(alpha: 0.11)
+        : colors.border;
 
     return PopScope(
       canPop: _selectedTab == VynlTab.home,
@@ -200,10 +213,23 @@ class _VynlShellState extends ConsumerState<VynlShell>
                   ),
                   VerticalDivider(width: 1, color: colors.border),
                   Expanded(
-                    child: Column(
+                    child: Stack(
                       children: <Widget>[
-                        Expanded(child: bodyStack),
-                        const MiniPlayerBar(),
+                        Positioned.fill(child: bodyStack),
+                        Positioned(
+                          left: VynlSpacing.md,
+                          right: VynlSpacing.md,
+                          bottom: VynlSpacing.sm,
+                          child: const SafeArea(
+                            top: false,
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(maxWidth: 620),
+                                child: MiniPlayerBar(),
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -211,36 +237,73 @@ class _VynlShellState extends ConsumerState<VynlShell>
               ),
             )
           : Scaffold(
-              body: Column(
+              body: Stack(
                 children: <Widget>[
-                  Expanded(child: bodyStack),
-                  const MiniPlayerBar(),
-                ],
-              ),
-              bottomNavigationBar: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  border: Border(top: BorderSide(color: colors.border)),
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: NavigationBar(
-                    height: 56,
-                    selectedIndex: _selectedTab.index,
-                    onDestinationSelected: (index) {
-                      _selectTab(VynlTab.values[index]);
-                    },
-                    destinations: VynlTab.values
-                        .map(
-                          (tab) => NavigationDestination(
-                            icon: Icon(tab.icon),
-                            selectedIcon: Icon(tab.selectedIcon),
-                            label: tab.label,
+                  Positioned.fill(child: bodyStack),
+                  Positioned(
+                    left: VynlSpacing.sm,
+                    right: VynlSpacing.sm,
+                    bottom: VynlSpacing.xs,
+                    child: SafeArea(
+                      top: false,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const MiniPlayerBar(),
+                          if (showMiniPlayer)
+                            const SizedBox(height: VynlSpacing.xs),
+                          ClipRRect(
+                            borderRadius:
+                                BorderRadius.circular(VynlSpacing.pillRadius),
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: pillBg,
+                                  borderRadius: BorderRadius.circular(
+                                    VynlSpacing.pillRadius,
+                                  ),
+                                  border: Border.all(color: pillBorder),
+                                  boxShadow: <BoxShadow>[
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: isDark ? 0.45 : 0.10,
+                                      ),
+                                      blurRadius: 24,
+                                      offset: const Offset(0, 8),
+                                    ),
+                                  ],
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  child: NavigationBar(
+                                    height: 56,
+                                    selectedIndex: _selectedTab.index,
+                                    onDestinationSelected: (index) {
+                                      _selectTab(VynlTab.values[index]);
+                                    },
+                                    destinations: VynlTab.values
+                                        .map(
+                                          (tab) => NavigationDestination(
+                                            icon: Icon(tab.icon),
+                                            selectedIcon:
+                                                Icon(tab.selectedIcon),
+                                            label: tab.label,
+                                          ),
+                                        )
+                                        .toList(growable: false),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                        )
-                        .toList(growable: false),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
     );

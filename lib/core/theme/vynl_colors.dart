@@ -35,12 +35,12 @@ class VynlColors extends ThemeExtension<VynlColors> {
   final bool isAmoled;
 
   static const VynlColors light = VynlColors(
-    canvas: Color(0xFFF6F4EF),
+    canvas: Color(0xFFF4F2EC),
     surface: Color(0xFFFFFFFF),
-    surfaceMuted: Color(0xFFEDEAE2),
-    border: Color(0xFFDDD8CE),
+    surfaceMuted: Color(0xFFE7E3DA),
+    border: Color(0xFFD8D4CA),
     inkPrimary: Color(0xFF161618),
-    inkSecondary: Color(0xFF5B5953),
+    inkSecondary: Color(0xFF4A4842),
     accent: Color(0xFFB84A24),
     onAccent: Color(0xFFFFFFFF),
     error: Color(0xFFB3261E),
@@ -49,11 +49,11 @@ class VynlColors extends ThemeExtension<VynlColors> {
 
   static const VynlColors dark = VynlColors(
     canvas: Color(0xFF111114),
-    surface: Color(0xFF19191E),
-    surfaceMuted: Color(0xFF23232A),
-    border: Color(0xFF2C2C35),
+    surface: Color(0xFF19191F),
+    surfaceMuted: Color(0xFF24242D),
+    border: Color(0xFF2F2F3A),
     inkPrimary: Color(0xFFF3F2EE),
-    inkSecondary: Color(0xFFA5A39B),
+    inkSecondary: Color(0xFFB8B6AE),
     accent: Color(0xFFE06D44),
     onAccent: Color(0xFF111114),
     error: Color(0xFFF2B8B5),
@@ -62,11 +62,11 @@ class VynlColors extends ThemeExtension<VynlColors> {
 
   static const VynlColors amoled = VynlColors(
     canvas: Color(0xFF000000),
-    surface: Color(0xFF0A0A0C),
-    surfaceMuted: Color(0xFF141418),
-    border: Color(0xFF1F1F26),
+    surface: Color(0xFF0E0E12),
+    surfaceMuted: Color(0xFF16161C),
+    border: Color(0xFF24242E),
     inkPrimary: Color(0xFFF5F4F0),
-    inkSecondary: Color(0xFF9F9D95),
+    inkSecondary: Color(0xFFB0AFB8),
     accent: Color(0xFFE4734A),
     onAccent: Color(0xFF000000),
     error: Color(0xFFF2B8B5),

@@ -5,10 +5,34 @@ import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_emblem.dart';
 
-/// Displays cached local artwork with DPR-aware decode sizing and fallback.
+/// Deterministic, cohesive muted gradient pairs for tracks without cover art.
+const List<(Color, Color)> kFallbackArtworkPalettes = <(Color, Color)>[
+  (Color(0xFF4F2B1D), Color(0xFF191522)), // Warm terracotta / dusk
+  (Color(0xFF1B455E), Color(0xFF0B141D)), // Ocean cobalt / midnight
+  (Color(0xFF1A4338), Color(0xFF091311)), // Deep emerald / obsidian
+  (Color(0xFF43295E), Color(0xFF120C1C)), // Soft plum / night
+  (Color(0xFF5A431E), Color(0xFF18140D)), // Burnished ochre / charcoal
+  (Color(0xFF2D3A4E), Color(0xFF101318)), // Cool slate / silver-dark
+  (Color(0xFF552635), Color(0xFF170D14)), // Muted wine / ink
+  (Color(0xFF2B463F), Color(0xFF101816)), // Sage / pine
+];
+
+/// Returns a deterministic gradient pair for [seed] with zero flicker.
+(Color, Color) fallbackArtworkColorsForSeed(String seed) {
+  var hash = 2166136261;
+  for (final code in seed.codeUnits) {
+    hash ^= code;
+    hash = (hash * 16777619) & 0x7FFFFFFF;
+  }
+  return kFallbackArtworkPalettes[hash % kFallbackArtworkPalettes.length];
+}
+
+/// Displays cached local artwork with DPR-aware decode sizing and deterministic
+/// varied fallback artwork when embedded cover art is missing.
 class VynlArtwork extends StatelessWidget {
   const VynlArtwork({
     this.artworkPath,
+    this.fallbackSeed,
     this.size = 48,
     this.borderRadius = VynlSpacing.artworkRadius,
     this.fallbackIcon = Icons.music_note_rounded,
@@ -18,6 +42,7 @@ class VynlArtwork extends StatelessWidget {
   });
 
   final String? artworkPath;
+  final String? fallbackSeed;
   final double size;
   final double borderRadius;
   final IconData fallbackIcon;
@@ -42,7 +67,7 @@ class VynlArtwork extends StatelessWidget {
           borderRadius: BorderRadius.circular(borderRadius),
           border: Border.all(
             color: isActive ? colors.accent : colors.border,
-            width: isActive ? 1.2 : 1,
+            width: isActive ? 1.4 : 1,
           ),
         ),
         child: hasFile
@@ -64,21 +89,44 @@ class VynlArtwork extends StatelessWidget {
   }
 
   Widget _buildFallback(VynlColors colors) {
+    final seed = fallbackSeed;
+    final palette = seed != null && seed.trim().isNotEmpty
+        ? fallbackArtworkColorsForSeed(seed.trim().toLowerCase())
+        : null;
+
+    Widget content;
     if (useEmblemFallback) {
-      return Center(
+      content = Center(
         child: VynlEmblem(
-          size: (size * 0.62).clamp(24.0, 112.0),
+          size: (size * 0.56).clamp(24.0, 112.0),
           semanticLabel: null,
+        ),
+      );
+    } else {
+      content = Center(
+        child: Icon(
+          fallbackIcon,
+          color: palette != null
+              ? const Color(0xFFF5F4F0).withValues(alpha: 0.85)
+              : (isActive ? colors.accent : colors.inkSecondary),
+          size: (size * 0.42).clamp(18.0, 48.0),
         ),
       );
     }
 
-    return Center(
-      child: Icon(
-        fallbackIcon,
-        color: isActive ? colors.accent : colors.inkSecondary,
-        size: (size * 0.44).clamp(18.0, 48.0),
+    if (palette == null) {
+      return content;
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[palette.$1, palette.$2],
+        ),
       ),
+      child: content,
     );
   }
 }

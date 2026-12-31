@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vynl/core/storage/local_key_value_store.dart';
+import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/playback/data/playback_persistence_repository.dart';
 import 'package:vynl/features/playback/domain/audio_engine.dart';
@@ -26,6 +27,31 @@ final playbackPersistenceRepositoryProvider =
     queueStore: SqlitePlaybackQueueStore(db),
   );
 });
+
+final showContinueListeningProvider =
+    NotifierProvider<ContinueListeningPrefController, bool>(
+  ContinueListeningPrefController.new,
+);
+
+/// Persists whether Home shows the Option A Continue listening card on reopen.
+class ContinueListeningPrefController extends Notifier<bool> {
+  @override
+  bool build() {
+    return ref
+            .watch(localKeyValueStoreProvider)
+            .getBool(StorageKeys.showContinueListening) ??
+        true;
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    await ref
+        .read(localKeyValueStoreProvider)
+        .setBool(StorageKeys.showContinueListening, enabled);
+    if (ref.mounted) {
+      state = enabled;
+    }
+  }
+}
 
 final playbackControllerProvider =
     NotifierProvider<PlaybackController, PlaybackSessionState>(
@@ -144,6 +170,8 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       currentIndex: startIdx,
       position: initialPosition,
       bufferedPosition: Duration.zero,
+      hasStartedPlaybackInSession: true,
+      continueListeningDismissed: false,
       errorMessage: null,
     );
     _persistState(saveQueue: true);
@@ -295,6 +323,14 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     await ref.read(audioEngineProvider).skipToIndex(index, autoPlay: true);
   }
 
+  /// Dismisses the Continue listening card for this launch without clearing
+  /// saved session state.
+  void dismissContinueListening() {
+    if (state.shouldShowContinueListening) {
+      state = state.copyWith(continueListeningDismissed: true);
+    }
+  }
+
   /// Toggles real play/pause, lazily reloading a restored queue after restart.
   Future<void> togglePlayPause() async {
     final currentTrack = state.track;
@@ -334,6 +370,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       return;
     }
 
+    state = state.copyWith(hasStartedPlaybackInSession: true);
     await engine.play();
   }
 
@@ -511,6 +548,8 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       speed: event.speed,
       repeatMode: event.repeatMode,
       isShuffleEnabled: event.isShuffleEnabled,
+      hasStartedPlaybackInSession:
+          state.hasStartedPlaybackInSession || event.status == PlaybackStatus.playing,
       errorMessage: event.errorMessage,
     );
 

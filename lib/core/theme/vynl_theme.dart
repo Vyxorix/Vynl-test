@@ -3,7 +3,7 @@ import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
 
-/// Builds Vynl [ThemeData] across Light, Dark, and AMOLED variants.
+/// Builds Vynl [ThemeData] across Light, Dark, and AMOLED Obsidian variants.
 abstract final class VynlTheme {
   static ThemeData light() {
     return _buildTheme(
@@ -38,6 +38,7 @@ abstract final class VynlTheme {
     required Brightness brightness,
     required VynlColors colors,
   }) {
+    final isDark = brightness == Brightness.dark;
     final colorScheme = ColorScheme(
       brightness: brightness,
       primary: colors.accent,
@@ -59,6 +60,10 @@ abstract final class VynlTheme {
       colors: colors,
     );
 
+    final navIndicatorColor = isDark
+        ? Colors.white.withValues(alpha: 0.13)
+        : colors.inkPrimary.withValues(alpha: 0.09);
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -68,8 +73,9 @@ abstract final class VynlTheme {
       dividerColor: colors.border,
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
-        backgroundColor: colors.canvas,
+        backgroundColor: Colors.transparent,
         foregroundColor: colors.inkPrimary,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
@@ -85,9 +91,18 @@ abstract final class VynlTheme {
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: colors.border,
+        color: colors.border.withValues(alpha: isDark ? 0.65 : 0.85),
         thickness: 1,
         space: 1,
+      ),
+      listTileTheme: ListTileThemeData(
+        textColor: colors.inkPrimary,
+        iconColor: colors.inkPrimary,
+        subtitleTextStyle: textTheme.bodySmall,
+        titleTextStyle: textTheme.bodyMedium?.copyWith(
+          fontWeight: FontWeight.w500,
+          color: colors.inkPrimary,
+        ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
@@ -108,7 +123,7 @@ abstract final class VynlTheme {
           backgroundColor: colors.accent,
           foregroundColor: colors.onAccent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
+            borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
           ),
         ),
       ),
@@ -121,44 +136,74 @@ abstract final class VynlTheme {
           foregroundColor: colors.inkPrimary,
           side: BorderSide(color: colors.border),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
+            borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
           ),
         ),
       ),
-      navigationBarTheme: NavigationBarThemeData(
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: colors.inkPrimary,
+          minimumSize: const Size(
+            VynlSpacing.minTouchTarget,
+            VynlSpacing.minTouchTarget,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
         backgroundColor: colors.surface,
-        indicatorColor: Colors.transparent,
+        selectedColor: colors.inkPrimary,
+        secondarySelectedColor: colors.inkPrimary,
+        side: BorderSide(color: colors.border),
+        shape: const StadiumBorder(),
+        labelStyle: textTheme.labelMedium?.copyWith(color: colors.inkPrimary),
+        secondaryLabelStyle: textTheme.labelMedium?.copyWith(
+          color: colors.canvas,
+          fontWeight: FontWeight.w600,
+        ),
+        checkmarkColor: colors.canvas,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: navIndicatorColor,
+        indicatorShape: const StadiumBorder(),
         elevation: 0,
         height: 56,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>((states) {
           final isSelected = states.contains(WidgetState.selected);
           return textTheme.labelSmall?.copyWith(
             fontSize: 11,
             height: 1.0,
-            color: isSelected ? colors.accent : colors.inkSecondary,
+            color: isSelected ? colors.inkPrimary : colors.inkSecondary,
             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith<IconThemeData?>((states) {
           final isSelected = states.contains(WidgetState.selected);
           return IconThemeData(
-            color: isSelected ? colors.accent : colors.inkSecondary,
-            size: 22,
+            color: isSelected ? colors.inkPrimary : colors.inkSecondary,
+            size: 21,
           );
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: colors.surface,
-        indicatorColor: Colors.transparent,
-        minWidth: 64,
-        selectedIconTheme: IconThemeData(color: colors.accent, size: 22),
+        indicatorColor: navIndicatorColor,
+        indicatorShape: const StadiumBorder(),
+        minWidth: 72,
+        selectedIconTheme: IconThemeData(color: colors.inkPrimary, size: 22),
         unselectedIconTheme: IconThemeData(
           color: colors.inkSecondary,
           size: 22,
         ),
         selectedLabelTextStyle: textTheme.labelSmall?.copyWith(
           fontSize: 11,
-          color: colors.accent,
+          color: colors.inkPrimary,
           fontWeight: FontWeight.w600,
         ),
         unselectedLabelTextStyle: textTheme.labelSmall?.copyWith(
@@ -175,11 +220,7 @@ abstract final class VynlTheme {
           side: WidgetStatePropertyAll<BorderSide>(
             BorderSide(color: colors.border),
           ),
-          shape: WidgetStatePropertyAll<OutlinedBorder>(
-            RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
-            ),
-          ),
+          shape: const WidgetStatePropertyAll<OutlinedBorder>(StadiumBorder()),
           backgroundColor: WidgetStateProperty.resolveWith<Color?>((states) {
             if (states.contains(WidgetState.selected)) {
               return colors.accent;
@@ -213,32 +254,43 @@ abstract final class VynlTheme {
         filled: true,
         fillColor: colors.surface,
         hintStyle: textTheme.bodyMedium?.copyWith(color: colors.inkSecondary),
+        labelStyle: textTheme.bodyMedium?.copyWith(color: colors.inkSecondary),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: VynlSpacing.md,
           vertical: VynlSpacing.sm,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: colors.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: colors.accent, width: 1.5),
         ),
       ),
       sliderTheme: SliderThemeData(
-        activeTrackColor: colors.accent,
+        activeTrackColor: colors.inkPrimary,
         inactiveTrackColor: colors.surfaceMuted,
-        thumbColor: colors.accent,
-        overlayColor: colors.accent.withValues(alpha: 0.16),
+        thumbColor: colors.inkPrimary,
+        overlayColor: colors.inkPrimary.withValues(alpha: 0.14),
         trackHeight: 3,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: textTheme.titleMedium,
+        contentTextStyle: textTheme.bodyMedium,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: colors.border),
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colors.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(VynlSpacing.panelRadius),
+            top: Radius.circular(24),
           ),
           side: BorderSide(color: colors.border),
         ),

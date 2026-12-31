@@ -60,6 +60,11 @@ internal class LocalAudioBridge(
                 handleSaveBackupFile(fileName, content, result)
             }
             "pickBackupFile" -> handlePickBackupFile(result)
+            "getAudioInfo" -> {
+                val contentUri = call.argument<String>("contentUri")
+                val filePath = call.argument<String>("filePath")
+                runInBackground(result) { readAudioTechnicalInfo(contentUri, filePath) }
+            }
             "getNetworkStatus" -> result.success(evaluateNetworkStatus())
             "getStorageInfo" -> {
                 val downloadDir = call.argument<String>("downloadDir")
@@ -665,6 +670,119 @@ internal class LocalAudioBridge(
             copyPickedArtwork(uri)
         }
         return true
+    }
+
+    private fun readAudioTechnicalInfo(
+        contentUri: String?,
+        filePath: String?,
+    ): Map<String, Any?> {
+        val context = activity.applicationContext
+        var mimeType: String? = null
+        var bitrateBps: Int? = null
+        var sampleRateHz: Int? = null
+        var bitsPerSample: Int? = null
+        var channelCount: Int? = null
+        var fileSizeBytes: Long? = null
+
+        if (!filePath.isNullOrBlank()) {
+            val file = File(filePath)
+            if (file.exists() && file.isFile) {
+                fileSizeBytes = file.length()
+            }
+        }
+
+        val retriever = MediaMetadataRetriever()
+        try {
+            when {
+                !contentUri.isNullOrBlank() ->
+                    retriever.setDataSource(context, Uri.parse(contentUri))
+                !filePath.isNullOrBlank() -> retriever.setDataSource(filePath)
+                else -> return emptyMap()
+            }
+            mimeType = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+            bitrateBps =
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                    ?.toIntOrNull()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                sampleRateHz =
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)
+                        ?.toIntOrNull()
+                bitsPerSample =
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)
+                        ?.toIntOrNull()
+            }
+        } catch (_: Exception) {
+            // Fall through to MediaExtractor best-effort read.
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+            }
+        }
+
+        val extractor = android.media.MediaExtractor()
+        try {
+            when {
+                !contentUri.isNullOrBlank() ->
+                    extractor.setDataSource(context, Uri.parse(contentUri), null)
+                !filePath.isNullOrBlank() -> extractor.setDataSource(filePath)
+            }
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                val trackMime =
+                    if (format.containsKey(android.media.MediaFormat.KEY_MIME)) {
+                        format.getString(android.media.MediaFormat.KEY_MIME)
+                    } else {
+                        null
+                    }
+                if (trackMime?.startsWith("audio/") == true) {
+                    if (mimeType.isNullOrBlank()) mimeType = trackMime
+                    if (sampleRateHz == null &&
+                        format.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)
+                    ) {
+                        sampleRateHz = format.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+                    }
+                    if (channelCount == null &&
+                        format.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+                    ) {
+                        channelCount =
+                            format.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+                    }
+                    if (bitsPerSample == null &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                        format.containsKey(android.media.MediaFormat.KEY_PCM_ENCODING)
+                    ) {
+                        val enc = format.getInteger(android.media.MediaFormat.KEY_PCM_ENCODING)
+                        bitsPerSample =
+                            when (enc) {
+                                android.media.AudioFormat.ENCODING_PCM_16BIT -> 16
+                                android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
+                                android.media.AudioFormat.ENCODING_PCM_32BIT -> 32
+                                android.media.AudioFormat.ENCODING_PCM_FLOAT -> 32
+                                else -> null
+                            }
+                    }
+                    break
+                }
+            }
+        } catch (_: Exception) {
+            // Return only values actually extracted.
+        } finally {
+            try {
+                extractor.release()
+            } catch (_: Exception) {
+            }
+        }
+
+        return mapOf(
+            "mimeType" to mimeType,
+            "bitrateBps" to bitrateBps,
+            "sampleRateHz" to sampleRateHz,
+            "bitsPerSample" to bitsPerSample,
+            "channelCount" to channelCount,
+            "fileSizeBytes" to fileSizeBytes,
+            "filePath" to filePath,
+        )
     }
 
     private fun writeBackupFile(uri: Uri, content: String): String {

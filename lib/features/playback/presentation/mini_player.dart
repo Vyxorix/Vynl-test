@@ -1,15 +1,18 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vynl/core/theme/artwork_palette.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/presentation/full_player_screen.dart';
+import 'package:vynl/features/playback/presentation/smooth_progress.dart';
 
-/// Docked, repaint-isolated mini-player bar with swipe-to-skip gestures.
+/// Floating frosted-obsidian pill mini-player with smooth Ticker progress bar.
 class MiniPlayerBar extends ConsumerWidget {
   const MiniPlayerBar({super.key});
 
@@ -17,15 +20,33 @@ class MiniPlayerBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(playbackControllerProvider);
     final track = state.track;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final visible = state.shouldShowMiniPlayer && track != null;
 
-    if (!state.shouldShowMiniPlayer || track == null) {
+    if (!visible) {
       return const SizedBox.shrink();
     }
 
     final colors = context.vynlColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
     final controller = ref.read(playbackControllerProvider.notifier);
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final paletteAsync = ref.watch(
+      artworkPaletteProvider(
+        (
+          artworkPath: track.artworkPath,
+          fallbackSeed: '${track.album}|${track.artist}',
+        ),
+      ),
+    );
+    final palette = paletteAsync.value ??
+        ArtworkPalette.fallbackFor(
+          colors,
+          seed: '${track.album}|${track.artist}',
+        );
+    final accent = state.hasError
+        ? colors.error
+        : (state.isCompleted ? colors.inkSecondary : palette.accent);
 
     final (IconData actionIcon, String actionTooltip) = switch (state.status) {
       PlaybackStatus.playing => (Icons.pause_rounded, 'Pause playback'),
@@ -39,138 +60,193 @@ class MiniPlayerBar extends ConsumerWidget {
       PlaybackStatus.idle => (Icons.play_arrow_rounded, 'Play'),
     };
 
-    final progressColor = state.hasError
-        ? colors.error
-        : (state.isCompleted ? colors.inkSecondary : colors.accent);
-
     final subtitleText = state.hasError
         ? (state.errorMessage ?? 'Playback error')
         : (state.isLoading ? 'Loading…' : track.artist);
 
-    return RepaintBoundary(
-      child: Semantics(
-        container: true,
-        label: 'Mini player: ${track.title} by ${track.artist}, '
-            '${state.statusLabel}',
-        child: Material(
-          color: colors.surface,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: colors.border)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                SizedBox(
-                  height: 2,
-                  width: double.infinity,
-                  child: state.isLoading
-                      ? LinearProgressIndicator(
-                          color: colors.accent,
-                          backgroundColor: colors.surfaceMuted,
-                        )
-                      : ColoredBox(
-                          color: colors.surfaceMuted,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: AnimatedFractionallySizedBox(
-                              duration: disableAnimations
-                                  ? Duration.zero
-                                  : const Duration(milliseconds: 160),
-                              curve: Curves.easeOutCubic,
-                              widthFactor: state.progressFraction,
-                              child: ColoredBox(
-                                color: progressColor,
-                                child: const SizedBox.expand(),
-                              ),
-                            ),
-                          ),
-                        ),
+    final glassColor = isDark
+        ? const Color(0xFF121218).withValues(alpha: 0.84)
+        : Colors.white.withValues(alpha: 0.90);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.11)
+        : colors.border;
+
+    return AnimatedSize(
+      duration: disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+      child: RepaintBoundary(
+        child: Semantics(
+          container: true,
+          label: 'Mini player: ${track.title} by ${track.artist}, '
+              '${state.statusLabel}',
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: glassColor,
+                  borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
+                  border: Border.all(color: borderColor),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.1),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
                 ),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onHorizontalDragEnd: (details) {
-                    final velocity = details.primaryVelocity ?? 0;
-                    if (velocity < -260 && state.hasNext) {
-                      unawaited(controller.skipToNext());
-                    } else if (velocity > 260 && state.hasPrevious) {
-                      unawaited(controller.skipToPrevious());
-                    }
-                  },
-                  child: InkWell(
-                    onTap: () => _openFullPlayer(context, disableAnimations),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        VynlSpacing.md,
-                        VynlSpacing.xs,
-                        VynlSpacing.xs,
-                        VynlSpacing.xs,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          VynlArtwork(
-                            artworkPath: track.artworkPath,
-                            size: 46,
-                            fallbackIcon: state.isPlaying
-                                ? Icons.graphic_eq_rounded
-                                : Icons.music_note_rounded,
-                            isActive: state.isPlaying,
-                          ),
-                          const SizedBox(width: VynlSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                child: Material(
+                  color: Colors.transparent,
+                  child: Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: <Widget>[
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onHorizontalDragEnd: (details) {
+                          final velocity = details.primaryVelocity ?? 0;
+                          if (velocity < -260 && state.hasNext) {
+                            unawaited(controller.skipToNext());
+                          } else if (velocity > 260 && state.hasPrevious) {
+                            unawaited(controller.skipToPrevious());
+                          }
+                        },
+                        child: InkWell(
+                          borderRadius:
+                              BorderRadius.circular(VynlSpacing.pillRadius),
+                          onTap: () =>
+                              _openFullPlayer(context, disableAnimations),
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                              8,
+                              7,
+                              6,
+                              7,
+                            ),
+                            child: Row(
                               children: <Widget>[
-                                Text(
-                                  track.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                                VynlArtwork(
+                                  artworkPath: track.artworkPath,
+                                  fallbackSeed:
+                                      '${track.album}|${track.artist}',
+                                  size: 40,
+                                  borderRadius: VynlSpacing.pillRadius,
+                                  fallbackIcon: state.isPlaying
+                                      ? Icons.graphic_eq_rounded
+                                      : Icons.music_note_rounded,
+                                  isActive: state.isPlaying,
+                                ),
+                                const SizedBox(width: VynlSpacing.sm),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Text(
+                                        track.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                      Text(
+                                        subtitleText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.bodySmall?.copyWith(
+                                          height: 1.2,
+                                          color: state.hasError
+                                              ? colors.error
+                                              : colors.inkSecondary,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 1),
-                                Text(
-                                  subtitleText,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: state.hasError
-                                        ? colors.error
-                                        : colors.inkSecondary,
+                                IconButton(
+                                  tooltip: actionTooltip,
+                                  onPressed: state.isLoading
+                                      ? null
+                                      : () {
+                                          unawaited(
+                                            controller.togglePlayPause(),
+                                          );
+                                        },
+                                  icon: Icon(actionIcon, size: 24),
+                                ),
+                                IconButton(
+                                  tooltip: 'Next track',
+                                  onPressed: state.hasNext
+                                      ? () {
+                                          unawaited(controller.skipToNext());
+                                        }
+                                      : null,
+                                  icon: const Icon(
+                                    Icons.skip_next_rounded,
+                                    size: 24,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          IconButton(
-                            tooltip: actionTooltip,
-                            onPressed: state.isLoading
-                                ? null
-                                : () {
-                                    unawaited(controller.togglePlayPause());
-                                  },
-                            icon: Icon(actionIcon, size: 26),
-                          ),
-                          IconButton(
-                            tooltip: 'Next track',
-                            onPressed: state.hasNext
-                                ? () {
-                                    unawaited(controller.skipToNext());
-                                  }
-                                : null,
-                            icon: const Icon(
-                              Icons.skip_next_rounded,
-                              size: 24,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                      Positioned(
+                        left: 20,
+                        right: 20,
+                        bottom: 0,
+                        height: 2,
+                        child: state.isLoading
+                            ? LinearProgressIndicator(
+                                color: accent,
+                                backgroundColor: colors.surfaceMuted,
+                              )
+                            : SmoothPlaybackPosition(
+                                trackId: track.id,
+                                anchorPosition: state.position,
+                                totalDuration: track.duration,
+                                isPlaying: state.isPlaying,
+                                speed: state.speed,
+                                builder: (context, pos, fraction) {
+                                  final w = state.isCompleted ? 1.0 : fraction;
+                                  return ColoredBox(
+                                    color: isDark
+                                        ? Colors.white.withValues(alpha: 0.08)
+                                        : colors.surfaceMuted,
+                                    child: Align(
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: FractionallySizedBox(
+                                        widthFactor: w,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: accent,
+                                            boxShadow: <BoxShadow>[
+                                              BoxShadow(
+                                                color: accent.withValues(
+                                                  alpha: 0.55,
+                                                ),
+                                                blurRadius: 6,
+                                              ),
+                                            ],
+                                          ),
+                                          child: const SizedBox.expand(),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -181,28 +257,27 @@ class MiniPlayerBar extends ConsumerWidget {
   void _openFullPlayer(BuildContext context, bool disableAnimations) {
     Navigator.of(context).push(
       PageRouteBuilder<void>(
-        transitionDuration: disableAnimations
-            ? Duration.zero
-            : const Duration(milliseconds: 220),
-        reverseTransitionDuration: disableAnimations
-            ? Duration.zero
-            : const Duration(milliseconds: 180),
         pageBuilder: (context, animation, secondaryAnimation) =>
             const FullPlayerScreen(),
+        transitionDuration: disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        reverseTransitionDuration: disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           if (disableAnimations) {
             return child;
           }
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
+          final slide = Tween<Offset>(
+            begin: const Offset(0, 0.08),
+            end: Offset.zero,
+          ).animate(
+            CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
           );
-          return SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.08),
-              end: Offset.zero,
-            ).animate(curved),
-            child: FadeTransition(opacity: curved, child: child),
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(position: slide, child: child),
           );
         },
       ),

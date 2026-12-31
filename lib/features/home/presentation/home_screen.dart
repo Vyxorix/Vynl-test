@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/config/app_info.dart';
+import 'package:vynl/core/theme/artwork_palette.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
@@ -17,7 +18,6 @@ import 'package:vynl/features/library/presentation/library_track_tile.dart';
 import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
-import 'package:vynl/features/playback/presentation/full_player_screen.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
 import 'package:vynl/features/playlists/domain/playlist_models.dart';
 import 'package:vynl/features/playlists/presentation/playlist_artwork.dart';
@@ -25,7 +25,8 @@ import 'package:vynl/features/playlists/presentation/playlist_detail_screen.dart
 import 'package:vynl/features/settings/presentation/profile_summary_sheet.dart';
 import 'package:vynl/features/shell/domain/vynl_tab.dart';
 
-/// Flagship personal listening hub displaying real library & activity data.
+/// Soft Modern Obsidian personal listening hub with Option A Continue listening
+/// handoff (no Songs/Albums/Playlists/Liked grid — those live in Library).
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({
     required this.onSelectTab,
@@ -38,267 +39,241 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final playback = ref.watch(playbackControllerProvider);
+    final showContinuePref = ref.watch(showContinueListeningProvider);
     final library = ref.watch(libraryControllerProvider);
     final libraryController = ref.read(libraryControllerProvider.notifier);
     final playlistsState = ref.watch(playlistsControllerProvider);
     final horizontalPadding = VynlSpacing.pageHorizontalPadding(
       MediaQuery.sizeOf(context).width,
     );
-    final restoredTrack = playback.track;
+    final activeTrack = playback.track;
+    final showContinueCard =
+        showContinuePref && playback.shouldShowContinueListening;
     final pinned = playlistsState.pinnedPlaylists;
     final recentlyPlayed = playlistsState.recentlyPlayed;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const VynlEmblem(size: 24, semanticLabel: null),
-            const SizedBox(width: VynlSpacing.xs),
-            Text(
-              AppInfo.appName,
-              style: textTheme.titleLarge?.copyWith(letterSpacing: -0.4),
-            ),
-          ],
-        ),
-        actions: const <Widget>[
-          ProfileSettingsButton(),
-          SizedBox(width: VynlSpacing.xs),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: VynlSpacing.maxContentWidth,
-            ),
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                VynlSpacing.xs,
-                horizontalPadding,
-                VynlSpacing.lg,
-              ),
-              children: <Widget>[
-                if (restoredTrack != null && !playback.isIdle) ...<Widget>[
-                  const VynlSectionHeader(title: 'Continue listening'),
-                  const SizedBox(height: VynlSpacing.xs),
-                  RepaintBoundary(
-                    child: _ContinueListeningPanel(
-                      playback: playback,
-                      track: restoredTrack,
-                    ),
-                  ),
-                  const SizedBox(height: VynlSpacing.lg),
-                ],
-                if (library.totalTrackCount > 0) ...<Widget>[
-                  _LibrarySummaryGrid(
-                    library: library,
-                    colors: colors,
-                    onOpenSection: (section) {
-                      libraryController.setSection(section);
-                      onSelectTab(VynlTab.library);
-                    },
-                  ),
-                  if (pinned.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: VynlSpacing.lg),
-                    const VynlSectionHeader(title: 'Pinned playlists'),
-                    const SizedBox(height: VynlSpacing.xs),
-                    _PinnedPlaylistsShelf(playlists: pinned),
-                  ],
-                  if (recentlyPlayed.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: VynlSpacing.lg),
-                    const VynlSectionHeader(title: 'Recently played'),
-                    const SizedBox(height: VynlSpacing.xs),
-                    _RecentlyPlayedShelf(
-                      entries: recentlyPlayed,
-                      activeTrackId: restoredTrack?.id,
-                    ),
-                  ],
-                  if (library.recentTracks.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: VynlSpacing.lg),
-                    VynlSectionHeader(
-                      title: 'Recently added',
-                      trailing: TextButton(
-                        onPressed: () {
-                          libraryController.setSection(LibrarySection.songs);
-                          onSelectTab(VynlTab.library);
-                        },
-                        child: const Text('See all'),
-                      ),
-                    ),
-                    const SizedBox(height: VynlSpacing.xxs),
-                    VynlSurfacePanel(
-                      padding: EdgeInsets.zero,
-                      child: Column(
-                        children: <Widget>[
-                          for (var i = 0;
-                              i < library.recentTracks.length && i < 6;
-                              i++) ...<Widget>[
-                            if (i > 0) const Divider(),
-                            LibraryTrackTile(
-                              track: library.recentTracks[i],
-                              isSelected: library.recentTracks[i].sourceKey ==
-                                  restoredTrack?.id,
-                              onTap: () {
-                                unawaited(
-                                  ref
-                                      .read(playbackControllerProvider.notifier)
-                                      .playQueue(
-                                        library.recentTracks
-                                            .map((t) => t.toTrackSummary())
-                                            .toList(growable: false),
-                                        initialIndex: i,
-                                      ),
-                                );
-                              },
-                              onMorePressed: () {
-                                final track = library.recentTracks[i];
-                                unawaited(
-                                  showTrackActionsSheet(
-                                    context,
-                                    track: track,
-                                    onToggleLike: () =>
-                                        libraryController.toggleTrackLiked(
-                                      track,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ] else
-                  Padding(
-                    padding: const EdgeInsets.only(top: VynlSpacing.xl),
-                    child: VynlEmptyState(
-                      icon: Icons.album_outlined,
-                      title: 'Your library is empty',
-                      message:
-                          'Scan your device audio files in Library to start '
-                          'listening.',
-                      action: FilledButton.icon(
-                        onPressed: () => onSelectTab(VynlTab.library),
-                        icon: const Icon(Icons.library_music_outlined),
-                        label: const Text('Browse Library'),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+    final paletteAsync = ref.watch(
+      artworkPaletteProvider(
+        (
+          artworkPath: activeTrack?.artworkPath,
+          fallbackSeed: activeTrack != null
+              ? '${activeTrack.album}|${activeTrack.artist}'
+              : null,
         ),
       ),
     );
-  }
-}
+    final palette = paletteAsync.value ??
+        ArtworkPalette.fallbackFor(
+          colors,
+          seed: activeTrack != null
+              ? '${activeTrack.album}|${activeTrack.artist}'
+              : null,
+        );
 
-class _LibrarySummaryGrid extends StatelessWidget {
-  const _LibrarySummaryGrid({
-    required this.library,
-    required this.colors,
-    required this.onOpenSection,
-  });
+    final bottomDockClearance =
+        playback.shouldShowMiniPlayer ? 152.0 : 96.0;
 
-  final LibraryState library;
-  final VynlColors colors;
-  final ValueChanged<LibrarySection> onOpenSection;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final items = <(String, int, IconData, LibrarySection)>[
-      (
-        'Songs',
-        library.totalTrackCount,
-        Icons.music_note_rounded,
-        LibrarySection.songs,
-      ),
-      (
-        'Albums',
-        library.albums.length,
-        Icons.album_outlined,
-        LibrarySection.albums,
-      ),
-      (
-        'Artists',
-        library.artists.length,
-        Icons.person_outline_rounded,
-        LibrarySection.artists,
-      ),
-      (
-        'Liked',
-        library.likedCount,
-        Icons.favorite_rounded,
-        LibrarySection.liked,
-      ),
-    ];
-
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisSpacing: VynlSpacing.xs,
-      mainAxisSpacing: VynlSpacing.xs,
-      childAspectRatio: 2.5,
-      children: items
-          .map(
-            (entry) => VynlSurfacePanel(
-              padding: EdgeInsets.zero,
-              child: InkWell(
-                onTap: () => onOpenSection(entry.$4),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: VynlSpacing.md,
-                    vertical: VynlSpacing.xs,
+    return Scaffold(
+      backgroundColor: colors.canvas,
+      body: Stack(
+        children: <Widget>[
+          if (activeTrack != null)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: AmbientArtworkGlow(
+                palette: palette,
+                height: 300,
+                intensity: 0.9,
+              ),
+            ),
+          SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: VynlSpacing.maxContentWidth,
+                ),
+                child: ListView(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    horizontalPadding,
+                    VynlSpacing.xs,
+                    horizontalPadding,
+                    bottomDockClearance,
                   ),
-                  child: Row(
-                    children: <Widget>[
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: colors.surfaceMuted,
-                          borderRadius: BorderRadius.circular(
-                            VynlSpacing.controlRadius,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        const VynlEmblem(size: 26, semanticLabel: null),
+                        const SizedBox(width: VynlSpacing.xs),
+                        Text(
+                          AppInfo.appName,
+                          style: textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.4,
                           ),
                         ),
-                        child: Icon(entry.$3, color: colors.accent, size: 18),
+                        const Spacer(),
+                        const ProfileSettingsButton(),
+                      ],
+                    ),
+                    const SizedBox(height: VynlSpacing.sm),
+                    // Option A handoff: collapses smoothly out the moment
+                    // playback starts in this session and the mini-player slides in.
+                    AnimatedSize(
+                      duration: disableAnimations
+                          ? Duration.zero
+                          : const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: AnimatedOpacity(
+                        opacity: showContinueCard ? 1.0 : 0.0,
+                        duration: disableAnimations
+                            ? Duration.zero
+                            : const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                        child: showContinueCard && activeTrack != null
+                            ? Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: VynlSpacing.lg,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    const VynlSectionHeader(
+                                      title: 'Continue listening',
+                                    ),
+                                    const SizedBox(height: VynlSpacing.xs),
+                                    RepaintBoundary(
+                                      child: _ContinueListeningPanel(
+                                        playback: playback,
+                                        track: activeTrack,
+                                        palette: palette,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : const SizedBox.shrink(),
                       ),
-                      const SizedBox(width: VynlSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              entry.$1,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
+                    ),
+                    if (library.totalTrackCount > 0) ...<Widget>[
+                      if (pinned.isNotEmpty) ...<Widget>[
+                        const VynlSectionHeader(title: 'Pinned playlists'),
+                        const SizedBox(height: VynlSpacing.xs),
+                        _PinnedPlaylistsShelf(playlists: pinned),
+                        const SizedBox(height: VynlSpacing.lg),
+                      ],
+                      if (recentlyPlayed.isNotEmpty) ...<Widget>[
+                        const VynlSectionHeader(title: 'Recently played'),
+                        const SizedBox(height: VynlSpacing.xs),
+                        _RecentlyPlayedList(
+                          entries: recentlyPlayed,
+                          activeTrackId: playback.shouldShowMiniPlayer
+                              ? activeTrack?.id
+                              : null,
+                          onMorePressed: (track) {
+                            unawaited(
+                              showTrackActionsSheet(
+                                context,
+                                track: track,
+                                onToggleLike: () =>
+                                    libraryController.toggleTrackLiked(track),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: VynlSpacing.lg),
+                      ],
+                      if (library.recentTracks.isNotEmpty) ...<Widget>[
+                        VynlSectionHeader(
+                          title: 'Recently added',
+                          trailing: TextButton(
+                            onPressed: () {
+                              libraryController
+                                  .setSection(LibrarySection.songs);
+                              onSelectTab(VynlTab.library);
+                            },
+                            child: Text(
+                              'See all',
+                              style: textTheme.labelMedium?.copyWith(
+                                color: colors.inkSecondary,
                               ),
                             ),
-                            Text(
-                              '${entry.$2}',
-                              style: VynlTypography.tabular(
-                                textTheme.labelSmall,
-                              ),
-                            ),
-                          ],
+                          ),
+                        ),
+                        const SizedBox(height: VynlSpacing.xxs),
+                        VynlSurfacePanel(
+                          padding: EdgeInsets.zero,
+                          borderRadius: VynlSpacing.panelRadius,
+                          child: Column(
+                            children: <Widget>[
+                              for (var i = 0;
+                                  i < library.recentTracks.length && i < 6;
+                                  i++) ...<Widget>[
+                                if (i > 0) const Divider(),
+                                LibraryTrackTile(
+                                  track: library.recentTracks[i],
+                                  isSelected: playback.shouldShowMiniPlayer &&
+                                      library.recentTracks[i].sourceKey ==
+                                          activeTrack?.id,
+                                  onTap: () {
+                                    unawaited(
+                                      ref
+                                          .read(
+                                            playbackControllerProvider.notifier,
+                                          )
+                                          .playQueue(
+                                            library.recentTracks
+                                                .map((t) => t.toTrackSummary())
+                                                .toList(growable: false),
+                                            initialIndex: i,
+                                          ),
+                                    );
+                                  },
+                                  onMorePressed: () {
+                                    final track = library.recentTracks[i];
+                                    unawaited(
+                                      showTrackActionsSheet(
+                                        context,
+                                        track: track,
+                                        onToggleLike: () => libraryController
+                                            .toggleTrackLiked(track),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ] else
+                      Padding(
+                        padding: const EdgeInsets.only(top: VynlSpacing.xl),
+                        child: VynlEmptyState(
+                          icon: Icons.album_outlined,
+                          title: 'Your library is empty',
+                          message:
+                              'Scan your device audio files in Library to start '
+                              'listening.',
+                          action: FilledButton.icon(
+                            onPressed: () => onSelectTab(VynlTab.library),
+                            icon: const Icon(Icons.library_music_outlined),
+                            label: const Text('Browse Library'),
+                          ),
                         ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
             ),
-          )
-          .toList(growable: false),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -312,7 +287,7 @@ class _PinnedPlaylistsShelf extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return SizedBox(
-      height: 172,
+      height: 164,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: playlists.length,
@@ -321,7 +296,7 @@ class _PinnedPlaylistsShelf extends StatelessWidget {
         itemBuilder: (context, index) {
           final playlist = playlists[index];
           return InkWell(
-            borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
+            borderRadius: BorderRadius.circular(14),
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -330,15 +305,15 @@ class _PinnedPlaylistsShelf extends StatelessWidget {
               );
             },
             child: SizedBox(
-              width: 124,
+              width: 116,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   PlaylistArtwork(
                     customArtworkPath: playlist.artworkPath,
                     previewArtPaths: playlist.previewArtPaths,
-                    size: 124,
-                    borderRadius: VynlSpacing.controlRadius,
+                    size: 116,
+                    borderRadius: 14,
                   ),
                   const SizedBox(height: VynlSpacing.xs),
                   Text(
@@ -346,7 +321,7 @@ class _PinnedPlaylistsShelf extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   Text(
@@ -364,74 +339,45 @@ class _PinnedPlaylistsShelf extends StatelessWidget {
   }
 }
 
-class _RecentlyPlayedShelf extends ConsumerWidget {
-  const _RecentlyPlayedShelf({
+class _RecentlyPlayedList extends ConsumerWidget {
+  const _RecentlyPlayedList({
     required this.entries,
     required this.activeTrackId,
+    required this.onMorePressed,
   });
 
   final List<ListeningHistoryEntry> entries;
   final String? activeTrackId;
+  final ValueChanged<LibraryTrack> onMorePressed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.vynlColors;
-    final textTheme = Theme.of(context).textTheme;
-    final summaries = entries
+    final visible = entries.take(5).toList(growable: false);
+    final summaries = visible
         .map((entry) => entry.track.toTrackSummary())
         .toList(growable: false);
 
-    return SizedBox(
-      height: 172,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: entries.length,
-        separatorBuilder: (context, index) =>
-            const SizedBox(width: VynlSpacing.sm),
-        itemBuilder: (context, index) {
-          final track = entries[index].track;
-          final isActive = track.sourceKey == activeTrackId;
-          return InkWell(
-            borderRadius: BorderRadius.circular(VynlSpacing.controlRadius),
-            onTap: () {
-              unawaited(
-                ref
-                    .read(playbackControllerProvider.notifier)
-                    .playQueue(summaries, initialIndex: index),
-              );
-            },
-            child: SizedBox(
-              width: 124,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  VynlArtwork(
-                    artworkPath: track.artworkPath,
-                    size: 124,
-                    borderRadius: VynlSpacing.controlRadius,
-                    isActive: isActive,
-                  ),
-                  const SizedBox(height: VynlSpacing.xs),
-                  Text(
-                    track.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: isActive ? colors.accent : colors.inkPrimary,
-                    ),
-                  ),
-                  Text(
-                    track.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.labelSmall,
-                  ),
-                ],
-              ),
+    return VynlSurfacePanel(
+      padding: EdgeInsets.zero,
+      borderRadius: VynlSpacing.panelRadius,
+      child: Column(
+        children: <Widget>[
+          for (var i = 0; i < visible.length; i++) ...<Widget>[
+            if (i > 0) const Divider(),
+            LibraryTrackTile(
+              track: visible[i].track,
+              isSelected: visible[i].track.sourceKey == activeTrackId,
+              onTap: () {
+                unawaited(
+                  ref
+                      .read(playbackControllerProvider.notifier)
+                      .playQueue(summaries, initialIndex: i),
+                );
+              },
+              onMorePressed: () => onMorePressed(visible[i].track),
             ),
-          );
-        },
+          ],
+        ],
       ),
     );
   }
@@ -441,109 +387,143 @@ class _ContinueListeningPanel extends ConsumerWidget {
   const _ContinueListeningPanel({
     required this.playback,
     required this.track,
+    required this.palette,
   });
 
   final PlaybackSessionState playback;
   final TrackSummary track;
+  final ArtworkPalette palette;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.vynlColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
     final controller = ref.read(playbackControllerProvider.notifier);
+    final remaining = track.duration - playback.position;
+    final metaText = remaining > const Duration(seconds: 5)
+        ? '${formatPlaybackDuration(remaining)} left'
+        : '${formatPlaybackDuration(playback.position)} / '
+            '${formatPlaybackDuration(track.duration)}';
 
-    return VynlSurfacePanel(
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(VynlSpacing.panelRadius),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const FullPlayerScreen(),
-            ),
-          );
-        },
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.all(VynlSpacing.md),
-              child: Row(
-                children: <Widget>[
-                  VynlArtwork(
-                    artworkPath: track.artworkPath,
-                    size: 56,
-                    fallbackIcon: playback.isPlaying
-                        ? Icons.graphic_eq_rounded
-                        : Icons.music_note_rounded,
-                    isActive: playback.isPlaying,
-                  ),
-                  const SizedBox(width: VynlSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          track.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          track.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${formatPlaybackDuration(playback.position)} / '
-                          '${formatPlaybackDuration(track.duration)}',
-                          style: VynlTypography.tabular(textTheme.labelSmall),
-                        ),
-                      ],
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.05)
+            : colors.surface,
+        borderRadius: BorderRadius.circular(VynlSpacing.heroRadius),
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.10) : colors.border,
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: palette.glowPrimary.withValues(alpha: isDark ? 0.16 : 0.08),
+            blurRadius: 28,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(VynlSpacing.heroRadius),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            unawaited(controller.togglePlayPause());
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(VynlSpacing.sm + 2),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    VynlArtwork(
+                      artworkPath: track.artworkPath,
+                      fallbackSeed: '${track.album}|${track.artist}',
+                      size: 58,
+                      borderRadius: 12,
                     ),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: () {
-                      unawaited(controller.togglePlayPause());
-                    },
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: VynlSpacing.sm,
+                    const SizedBox(width: VynlSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            track.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${track.artist} · $metaText',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: VynlTypography.tabular(textTheme.bodySmall),
+                          ),
+                          const SizedBox(height: VynlSpacing.xs),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(99),
+                            child: SizedBox(
+                              height: 3,
+                              width: double.infinity,
+                              child: ColoredBox(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.10)
+                                    : colors.surfaceMuted,
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: FractionallySizedBox(
+                                    widthFactor: playback.progressFraction,
+                                    child: ColoredBox(
+                                      color: palette.accent,
+                                      child: const SizedBox.expand(),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    icon: Icon(
-                      playback.isPlaying
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      size: 20,
+                    const SizedBox(width: VynlSpacing.xs),
+                    SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Tooltip(
+                        message: 'Resume ${track.title}',
+                        child: FilledButton(
+                          onPressed: () {
+                            unawaited(controller.togglePlayPause());
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: colors.inkPrimary,
+                            foregroundColor: colors.canvas,
+                            padding: EdgeInsets.zero,
+                            shape: const CircleBorder(),
+                          ),
+                          child: const Icon(Icons.play_arrow_rounded, size: 24),
+                        ),
+                      ),
                     ),
-                    label: Text(playback.isPlaying ? 'Pause' : 'Play'),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              height: 2,
-              width: double.infinity,
-              child: ColoredBox(
-                color: colors.surfaceMuted,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: playback.progressFraction,
-                    child: ColoredBox(
-                      color: colors.accent,
-                      child: const SizedBox.expand(),
+                    IconButton(
+                      tooltip: 'Dismiss continue listening',
+                      onPressed: controller.dismissContinueListening,
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: colors.inkSecondary,
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

@@ -46,8 +46,14 @@ class LibraryTrackTile extends StatelessWidget {
             ? '${track.artist} · ${track.album}'
             : track.artist);
 
+    final activeStyleColor = isChecked
+        ? colors.surfaceMuted
+        : (isSelected
+            ? colors.surface.withValues(alpha: 0.92)
+            : Colors.transparent);
+
     return Material(
-      color: isChecked ? colors.surfaceMuted : Colors.transparent,
+      color: activeStyleColor,
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
@@ -89,6 +95,7 @@ class LibraryTrackTile extends StatelessWidget {
                 else
                   VynlArtwork(
                     artworkPath: track.artworkPath,
+                    fallbackSeed: '${track.album}|${track.artist}',
                     size: 48,
                     isActive: isSelected,
                   ),
@@ -126,6 +133,14 @@ class LibraryTrackTile extends StatelessWidget {
                       size: 16,
                       color: colors.inkSecondary,
                     ),
+                  ),
+                  const SizedBox(width: VynlSpacing.xxs),
+                ],
+                if (isSelected && !isSelectionMode) ...<Widget>[
+                  Icon(
+                    Icons.equalizer_rounded,
+                    size: 16,
+                    color: colors.accent,
                   ),
                   const SizedBox(width: VynlSpacing.xxs),
                 ],

@@ -157,3 +157,4 @@ Every feature uses strictly one of four statuses:
 | Android Auto, Home-screen widgets, Cast/DLNA, Android TV | Not started | Honestly deferred; not claimed supported |
 | Codebase dead-code check, `.select` & `RepaintBoundary` optimizations | Implemented | `0` unreferenced Dart files; eliminated 200ms tick rebuilds in Library |
 | Release docs (`THIRD_PARTY_NOTICES.md`, `RELEASE_READINESS.md`) & `.sha256` CI output | Implemented | Ephemeral signing kept until migration to `Vyxorix/Vynl` |
+| Soft Modern Obsidian UI redesign & UX fixes | Implemented | AMOLED glow, floating pill dock, Light-mode text fix, Option A handoff + toggle, Search history, smooth `Ticker` progress, varied fallback art, real Audio Info sheet |

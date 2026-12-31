@@ -2,77 +2,141 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vynl/core/theme/artwork_palette.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/features/downloads/domain/download_models.dart';
+import 'package:vynl/features/effects/application/audio_effects_controller.dart';
 import 'package:vynl/features/effects/presentation/equalizer_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/lyrics/presentation/lyrics_screen.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
+import 'package:vynl/features/playback/domain/audio_info.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/presentation/queue_sheet.dart';
+import 'package:vynl/features/playback/presentation/smooth_progress.dart';
 import 'package:vynl/features/playlists/presentation/playlist_picker_sheet.dart';
 
-/// Full-screen Now Playing view with queue sheet, speed, like, and error state.
+/// Full-screen Soft Modern Obsidian Now Playing view with ambient artwork
+/// glow, smooth Ticker scrubber, and real Audio Info sheet.
 class FullPlayerScreen extends ConsumerWidget {
   const FullPlayerScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
     final state = ref.watch(playbackControllerProvider);
     final controller = ref.read(playbackControllerProvider.notifier);
     final track = state.track;
+    final paletteAsync = ref.watch(
+      artworkPaletteProvider(
+        (
+          artworkPath: track?.artworkPath,
+          fallbackSeed:
+              track != null ? '${track.album}|${track.artist}' : null,
+        ),
+      ),
+    );
+    final palette = paletteAsync.value ??
+        ArtworkPalette.fallbackFor(
+          colors,
+          seed: track != null ? '${track.album}|${track.artist}' : null,
+        );
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Collapse player',
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 28),
-        ),
-        centerTitle: true,
-        title: Text(
-          track?.album.isNotEmpty == true ? track!.album : 'Now Playing',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.labelMedium,
-        ),
-        actions: <Widget>[
-          if (state.hasTrack)
-            IconButton(
-              tooltip: 'Clear current track',
-              onPressed: () {
-                unawaited(controller.clearTrack());
-                Navigator.of(context).maybePop();
-              },
-              icon: const Icon(Icons.close_rounded),
+      backgroundColor: colors.canvas,
+      body: Stack(
+        children: <Widget>[
+          if (track != null && !state.isIdle)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: AmbientArtworkGlow(
+                palette: palette,
+                height: 460,
+                intensity: 1.25,
+              ),
             ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: VynlSpacing.maxContentWidth,
-            ),
-            child: track == null || state.isIdle
-                ? const Padding(
-                    padding: EdgeInsets.all(VynlSpacing.lg),
-                    child: VynlEmptyState(
-                      icon: Icons.album_outlined,
-                      title: 'Nothing playing',
-                      message:
-                          'Choose a song from your library or search to start '
-                          'listening.',
+          SafeArea(
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: VynlSpacing.xs,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      IconButton(
+                        tooltip: 'Collapse player',
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 28,
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          track?.album.isNotEmpty == true
+                              ? track!.album.toUpperCase()
+                              : 'NOW PLAYING',
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.labelSmall?.copyWith(
+                            letterSpacing: 1.4,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (state.hasTrack)
+                        IconButton(
+                          tooltip: 'Clear current track',
+                          onPressed: () {
+                            unawaited(controller.clearTrack());
+                            Navigator.of(context).maybePop();
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        )
+                      else
+                        const SizedBox(width: VynlSpacing.minTouchTarget),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: VynlSpacing.maxContentWidth,
+                      ),
+                      child: track == null || state.isIdle
+                          ? const Padding(
+                              padding: EdgeInsets.all(VynlSpacing.lg),
+                              child: VynlEmptyState(
+                                icon: Icons.album_outlined,
+                                title: 'Nothing playing',
+                                message:
+                                    'Choose a song from your library or search '
+                                    'to start listening.',
+                              ),
+                            )
+                          : _ActivePlayerBody(
+                              state: state,
+                              track: track,
+                              palette: palette,
+                            ),
                     ),
-                  )
-                : _ActivePlayerBody(state: state, track: track),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -82,10 +146,12 @@ class _ActivePlayerBody extends StatelessWidget {
   const _ActivePlayerBody({
     required this.state,
     required this.track,
+    required this.palette,
   });
 
   final PlaybackSessionState state;
   final TrackSummary track;
+  final ArtworkPalette palette;
 
   @override
   Widget build(BuildContext context) {
@@ -106,13 +172,21 @@ class _ActivePlayerBody extends StatelessWidget {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 340),
-                  child: _ArtworkFrame(track: track, state: state),
+                  child: _ArtworkFrame(
+                    track: track,
+                    state: state,
+                    palette: palette,
+                  ),
                 ),
               ),
             ),
             const SizedBox(width: VynlSpacing.xl),
             Expanded(
-              child: _ControlsColumn(state: state, track: track),
+              child: _ControlsColumn(
+                state: state,
+                track: track,
+                palette: palette,
+              ),
             ),
           ],
         ),
@@ -132,11 +206,15 @@ class _ActivePlayerBody extends StatelessWidget {
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 340),
-              child: _ArtworkFrame(track: track, state: state),
+              child: _ArtworkFrame(
+                track: track,
+                state: state,
+                palette: palette,
+              ),
             ),
           ),
           const SizedBox(height: VynlSpacing.lg),
-          _ControlsColumn(state: state, track: track),
+          _ControlsColumn(state: state, track: track, palette: palette),
         ],
       ),
     );
@@ -147,13 +225,16 @@ class _ArtworkFrame extends StatelessWidget {
   const _ArtworkFrame({
     required this.track,
     required this.state,
+    required this.palette,
   });
 
   final TrackSummary track;
   final PlaybackSessionState state;
+  final ArtworkPalette palette;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasArtwork =
         track.artworkPath != null && track.artworkPath!.isNotEmpty;
 
@@ -162,17 +243,32 @@ class _ArtworkFrame extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final size = constraints.maxWidth;
-          return Semantics(
-            label: hasArtwork
-                ? 'Track artwork for '
-                    '${track.album.isNotEmpty ? track.album : track.title}'
-                : 'No embedded artwork',
-            child: VynlArtwork(
-              artworkPath: track.artworkPath,
-              size: size,
-              borderRadius: VynlSpacing.panelRadius,
-              useEmblemFallback: true,
-              isActive: state.isPlaying,
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(VynlSpacing.playerArtRadius),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: palette.glowPrimary.withValues(
+                    alpha: isDark ? 0.24 : 0.14,
+                  ),
+                  blurRadius: 36,
+                  offset: const Offset(0, 14),
+                ),
+              ],
+            ),
+            child: Semantics(
+              label: hasArtwork
+                  ? 'Track artwork for '
+                      '${track.album.isNotEmpty ? track.album : track.title}'
+                  : 'No embedded artwork',
+              child: VynlArtwork(
+                artworkPath: track.artworkPath,
+                fallbackSeed: '${track.album}|${track.artist}',
+                size: size,
+                borderRadius: VynlSpacing.playerArtRadius,
+                useEmblemFallback: true,
+                isActive: state.isPlaying,
+              ),
             ),
           );
         },
@@ -185,10 +281,12 @@ class _ControlsColumn extends ConsumerStatefulWidget {
   const _ControlsColumn({
     required this.state,
     required this.track,
+    required this.palette,
   });
 
   final PlaybackSessionState state;
   final TrackSummary track;
+  final ArtworkPalette palette;
 
   @override
   ConsumerState<_ControlsColumn> createState() => _ControlsColumnState();
@@ -201,6 +299,7 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final track = widget.track;
+    final palette = widget.palette;
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
     final controller = ref.read(playbackControllerProvider.notifier);
@@ -210,14 +309,20 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
         (lib) => lib.tracks.any((t) => t.sourceKey == track.id && t.isLiked),
       ),
     );
+    final audioInfoAsync = ref.watch(
+      audioTechnicalInfoProvider(
+        (
+          id: track.id,
+          contentUri: track.contentUri,
+          filePath: track.filePath,
+        ),
+      ),
+    );
+    final audioInfo = audioInfoAsync.value;
+    final qualityBadge = audioInfo?.compactBadge;
 
     final totalMs = track.duration.inMilliseconds;
     final sliderMax = totalMs > 0 ? totalMs.toDouble() : 1.0;
-    final displayMs = totalMs > 0
-        ? (_scrubMs ?? state.position.inMilliseconds.toDouble())
-            .clamp(0.0, sliderMax)
-        : 0.0;
-    final displayPosition = Duration(milliseconds: displayMs.round());
 
     final (IconData playIcon, String playLabel) = switch (state.status) {
       PlaybackStatus.playing => (Icons.pause_rounded, 'Pause playback'),
@@ -251,12 +356,14 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                   Text(
                     track.title,
                     style: textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontSize: 23,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.35,
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(
                     track.artist,
                     style: textTheme.titleSmall?.copyWith(
@@ -266,7 +373,64 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (qualityBadge != null) ...<Widget>[
+                    const SizedBox(height: 6),
+                    InkWell(
+                      borderRadius:
+                          BorderRadius.circular(VynlSpacing.pillRadius),
+                      onTap: () => unawaited(
+                        _showAudioInfoSheet(context, track, audioInfo!),
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceMuted,
+                          borderRadius:
+                              BorderRadius.circular(VynlSpacing.pillRadius),
+                          border: Border.all(color: colors.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              qualityBadge,
+                              style: VynlTypography.tabular(
+                                textTheme.labelSmall?.copyWith(
+                                  color: colors.inkSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 13,
+                              color: colors.inkSecondary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Add to playlist',
+              onPressed: () {
+                unawaited(
+                  showAddToPlaylistSheet(
+                    context,
+                    trackSourceKeys: <String>[track.id],
+                  ),
+                );
+              },
+              icon: Icon(
+                Icons.playlist_add_rounded,
+                color: colors.inkSecondary,
               ),
             ),
             IconButton(
@@ -282,7 +446,7 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                 isLiked
                     ? Icons.favorite_rounded
                     : Icons.favorite_border_rounded,
-                color: isLiked ? colors.accent : colors.inkSecondary,
+                color: isLiked ? palette.accent : colors.inkSecondary,
               ),
             ),
           ],
@@ -312,50 +476,74 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
           ),
         ],
         const SizedBox(height: VynlSpacing.md),
-        Semantics(
-          label: 'Playback position, '
-              '${formatPlaybackDuration(displayPosition)} '
-              'of ${formatPlaybackDuration(track.duration)}',
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 3,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-            ),
-            child: Slider(
-              value: displayMs,
-              min: 0,
-              max: sliderMax,
-              onChanged: totalMs > 0
-                  ? (value) {
-                      setState(() => _scrubMs = value);
-                    }
-                  : null,
-              onChangeEnd: totalMs > 0
-                  ? (value) {
-                      setState(() => _scrubMs = null);
-                      unawaited(
-                        controller.seekTo(
-                          Duration(milliseconds: value.round()),
-                        ),
-                      );
-                    }
-                  : null,
-            ),
-          ),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: <Widget>[
-            Text(
-              formatPlaybackDuration(displayPosition),
-              style: VynlTypography.tabular(textTheme.labelSmall),
-            ),
-            Text(
-              formatPlaybackDuration(track.duration),
-              style: VynlTypography.tabular(textTheme.labelSmall),
-            ),
-          ],
+        SmoothPlaybackPosition(
+          trackId: track.id,
+          anchorPosition: state.position,
+          totalDuration: track.duration,
+          isPlaying: state.isPlaying,
+          speed: state.speed,
+          builder: (context, smoothPos, fraction) {
+            final displayMs = totalMs > 0
+                ? (_scrubMs ?? smoothPos.inMilliseconds.toDouble())
+                    .clamp(0.0, sliderMax)
+                : 0.0;
+            final displayPosition = Duration(milliseconds: displayMs.round());
+
+            return Column(
+              children: <Widget>[
+                Semantics(
+                  label: 'Playback position, '
+                      '${formatPlaybackDuration(displayPosition)} '
+                      'of ${formatPlaybackDuration(track.duration)}',
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 3.5,
+                      activeTrackColor: colors.inkPrimary,
+                      inactiveTrackColor: colors.surfaceMuted,
+                      thumbColor: colors.inkPrimary,
+                      thumbShape:
+                          const RoundSliderThumbShape(enabledThumbRadius: 6),
+                      overlayShape:
+                          const RoundSliderOverlayShape(overlayRadius: 16),
+                    ),
+                    child: Slider(
+                      value: displayMs,
+                      min: 0,
+                      max: sliderMax,
+                      onChanged: totalMs > 0
+                          ? (value) {
+                              setState(() => _scrubMs = value);
+                            }
+                          : null,
+                      onChangeEnd: totalMs > 0
+                          ? (value) {
+                              setState(() => _scrubMs = null);
+                              unawaited(
+                                controller.seekTo(
+                                  Duration(milliseconds: value.round()),
+                                ),
+                              );
+                            }
+                          : null,
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Text(
+                      formatPlaybackDuration(displayPosition),
+                      style: VynlTypography.tabular(textTheme.labelSmall),
+                    ),
+                    Text(
+                      formatPlaybackDuration(track.duration),
+                      style: VynlTypography.tabular(textTheme.labelSmall),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: VynlSpacing.md),
         Row(
@@ -371,7 +559,7 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                 icon: Icon(
                   Icons.shuffle_rounded,
                   color: state.isShuffleEnabled
-                      ? colors.accent
+                      ? palette.accent
                       : colors.inkSecondary,
                 ),
               ),
@@ -397,6 +585,8 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                           unawaited(controller.togglePlayPause());
                         },
                   style: FilledButton.styleFrom(
+                    backgroundColor: colors.inkPrimary,
+                    foregroundColor: colors.canvas,
                     padding: EdgeInsets.zero,
                     shape: const CircleBorder(),
                   ),
@@ -406,7 +596,7 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                           height: 24,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.5,
-                            color: colors.onAccent,
+                            color: colors.canvas,
                           ),
                         )
                       : Icon(playIcon, size: 36, semanticLabel: playLabel),
@@ -432,7 +622,7 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                 icon: Icon(
                   repeatIcon,
                   color: state.repeatMode != PlaybackRepeatMode.off
-                      ? colors.accent
+                      ? palette.accent
                       : colors.inkSecondary,
                 ),
               ),
@@ -440,44 +630,13 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
           ],
         ),
         const SizedBox(height: VynlSpacing.lg),
-        Center(
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: VynlSpacing.xs,
-            runSpacing: VynlSpacing.xs,
-            children: <Widget>[
-              TextButton.icon(
-                onPressed: () => _showSpeedSheet(context, state.speed),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: VynlSpacing.xs,
-                  ),
-                ),
-                icon: const Icon(Icons.speed_rounded, size: 18),
-                label: Text(
-                  formatPlaybackSpeed(state.speed),
-                  style: VynlTypography.tabular(textTheme.labelMedium),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: () {
-                  unawaited(
-                    showAddToPlaylistSheet(
-                      context,
-                      trackSourceKeys: <String>[track.id],
-                    ),
-                  );
-                },
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: VynlSpacing.xs,
-                  ),
-                ),
-                icon: const Icon(Icons.playlist_add_rounded, size: 20),
-                label: const Text('Playlist'),
-              ),
-              TextButton.icon(
-                onPressed: () {
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _UtilityPillButton(
+                icon: Icons.lyrics_outlined,
+                label: 'Lyrics',
+                onTap: () {
                   unawaited(
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -486,16 +645,14 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                     ),
                   );
                 },
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: VynlSpacing.xs,
-                  ),
-                ),
-                icon: const Icon(Icons.lyrics_outlined, size: 20),
-                label: Text('Lyrics', style: textTheme.labelMedium),
               ),
-              TextButton.icon(
-                onPressed: () {
+            ),
+            const SizedBox(width: VynlSpacing.xs),
+            Expanded(
+              child: _UtilityPillButton(
+                icon: Icons.tune_rounded,
+                label: 'EQ',
+                onTap: () {
                   unawaited(
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -504,33 +661,127 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                     ),
                   );
                 },
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: VynlSpacing.xs,
-                  ),
-                ),
-                icon: const Icon(Icons.tune_rounded, size: 20),
-                label: Text('Effects', style: textTheme.labelMedium),
               ),
-              TextButton.icon(
-                onPressed: () {
-                  unawaited(showPlaybackQueueSheet(context));
-                },
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: VynlSpacing.xs,
-                  ),
-                ),
-                icon: const Icon(Icons.queue_music_rounded, size: 20),
-                label: Text(
-                  'Queue',
-                  style: textTheme.labelMedium,
+            ),
+            const SizedBox(width: VynlSpacing.xs),
+            Expanded(
+              child: _UtilityPillButton(
+                icon: Icons.speed_rounded,
+                label: formatPlaybackSpeed(state.speed),
+                onTap: () => unawaited(_showSpeedSheet(context, state.speed)),
+              ),
+            ),
+            const SizedBox(width: VynlSpacing.xs),
+            Expanded(
+              child: _UtilityPillButton(
+                icon: Icons.queue_music_rounded,
+                label: 'Queue',
+                onTap: () => unawaited(showPlaybackQueueSheet(context)),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showAudioInfoSheet(
+    BuildContext context,
+    TrackSummary track,
+    AudioTechnicalInfo info,
+  ) async {
+    final effects = ref.read(audioEffectsControllerProvider);
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      builder: (sheetContext) {
+        final textTheme = Theme.of(sheetContext).textTheme;
+        final rows = <(String, String)>[
+          if (info.codecLabel != null) ('Format', info.codecLabel!),
+          if (info.formattedBitrate != null)
+            ('Bitrate', info.formattedBitrate!),
+          if (info.sampleRateHz != null && info.sampleRateHz! > 0)
+            (
+              'Sample rate',
+              '${(info.sampleRateHz! / 1000).toStringAsFixed(1)} kHz',
+            ),
+          if (info.bitsPerSample != null && info.bitsPerSample! > 0)
+            ('Bit depth', '${info.bitsPerSample}-bit'),
+          if (info.formattedChannels != null)
+            ('Channels', info.formattedChannels!),
+          if (info.fileSizeBytes != null && info.fileSizeBytes! > 0)
+            ('File size', formatStorageBytes(info.fileSizeBytes!)),
+          ('Output device', effects.capabilities.activeDevice.label),
+          (
+            'Equalizer',
+            effects.activeProfile.enabled ? 'Active' : 'Off',
+          ),
+          if (info.filePath != null && info.filePath!.isNotEmpty)
+            ('File path', info.filePath!),
+        ];
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            VynlSpacing.md,
+            VynlSpacing.md,
+            VynlSpacing.md,
+            VynlSpacing.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text('Audio info', style: textTheme.titleMedium),
+              const SizedBox(height: 2),
+              Text(
+                '${track.title} · ${track.artist}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall,
+              ),
+              const SizedBox(height: VynlSpacing.md),
+              VynlSurfacePanel(
+                child: Column(
+                  children: <Widget>[
+                    for (var i = 0; i < rows.length; i++) ...<Widget>[
+                      if (i > 0) const Divider(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: VynlSpacing.xs,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            SizedBox(
+                              width: 108,
+                              child: Text(
+                                rows[i].$1,
+                                style: textTheme.labelMedium,
+                              ),
+                            ),
+                            const SizedBox(width: VynlSpacing.sm),
+                            Expanded(
+                              child: Text(
+                                rows[i].$2,
+                                textAlign: TextAlign.end,
+                                style: VynlTypography.tabular(
+                                  textTheme.bodySmall?.copyWith(
+                                    color: sheetContext.vynlColors.inkPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -568,13 +819,12 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                       formatPlaybackSpeed(preset),
                       style: VynlTypography.tabular(
                         textTheme.labelMedium?.copyWith(
-                          color:
-                              isSelected ? colors.onAccent : colors.inkPrimary,
+                          color: isSelected ? colors.canvas : colors.inkPrimary,
                         ),
                       ),
                     ),
                     selected: isSelected,
-                    selectedColor: colors.accent,
+                    selectedColor: colors.inkPrimary,
                     onSelected: (_) => Navigator.of(sheetContext).pop(preset),
                   );
                 }).toList(growable: false),
@@ -587,5 +837,58 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
     if (selected != null) {
       await controller.setSpeed(selected);
     }
+  }
+}
+
+class _UtilityPillButton extends StatelessWidget {
+  const _UtilityPillButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.vynlColors;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Material(
+      color: colors.surface,
+      shape: StadiumBorder(side: BorderSide(color: colors.border)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: VynlSpacing.minTouchTarget,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(icon, size: 15, color: colors.inkPrimary),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colors.inkPrimary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

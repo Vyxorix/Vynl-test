@@ -19,6 +19,8 @@ abstract final class StorageKeys {
   static const String appLockPinSalt = 'vynl.app_lock_pin_salt';
   static const String appLockUseBiometric = 'vynl.app_lock_use_biometric';
   static const String appLockTimeoutSeconds = 'vynl.app_lock_timeout_seconds';
+  static const String showContinueListening = 'vynl.show_continue_listening';
+  static const String recentSearchQueries = 'vynl.recent_search_queries';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -39,5 +41,7 @@ abstract final class StorageKeys {
     appLockPinSalt,
     appLockUseBiometric,
     appLockTimeoutSeconds,
+    showContinueListening,
+    recentSearchQueries,
   };
 }

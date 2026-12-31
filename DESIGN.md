@@ -1,83 +1,59 @@
 # DESIGN.md — Vynl Visual Identity & Design System
 
-Vynl's interface follows **Analog Precision**: warm tactile restraint paired with crisp editorial structure. It is designed exclusively for focused listening—never as an algorithmic feed or streaming storefront.
+Vynl's interface follows **Soft Modern Obsidian**: pure AMOLED true-black depth, restrained album-art ambient glow, smooth rounded surfaces, crisp high-contrast typography, and sleek floating pill controls. It is built exclusively for focused listening—never as an algorithmic feed or streaming storefront.
 
 ## 1. Visual Identity Principles
 
-- **Own identity**: Do not imitate Spotify, YouTube Music, Apple Music, or Musify.
-- **Music and typography first**: Album artwork, track titles, artist credits, and timestamps carry the visual weight. Chrome stays quiet.
-- **Flat, structural surfaces**: Prefer deliberate surface stepping and `1dp` hairline dividers over heavy drop shadows, neon glows, glossy gradients, or overly rounded bubbly cards.
-- **Disciplined geometry**: Sharp-yet-approachable corner radii (`4dp` for artwork/badges, `8dp` for buttons/list highlights, `12dp` for structural panels/sheets).
-- **Zero visual clutter**: No promotional banners, upsells, discovery carousels, or animated confetti.
+- **Own identity**: Original calm consumer music player—never imitating Spotify, YouTube Music, or Apple Music.
+- **Music and typography first**: Album artwork, titles, artists, and tabular timestamps lead; chrome stays quiet.
+- **Soft obsidian depth**: Elevated dark surfaces (`#0E0E12` / `#16161C`), frosted glass-lite floating bars, and `1px` translucent hairline borders instead of heavy shadows or neon glows.
+- **Disciplined rounded geometry**: `10dp`–`12dp` list artwork, `14dp`–`18dp` cards/sheets, `20dp` hero card, `24dp` Full Player artwork, `999dp` floating pill mini-player & navigation dock.
+- **Subtle dynamic album-art glow**: Derived locally on-device from the active cover art; keeps AMOLED true `#000000` underneath and falls back to Vynl's burnished copper-terracotta accent when no art exists.
 
 ## 2. Color System & Themes
 
-Vynl supports four appearance modes backed by three curated palettes:
-1. **System** — Follows device brightness, with an optional toggle to use AMOLED true-black when the system is in dark mode.
-2. **Light (Warm Paper)** — Clean daylight legibility without harsh sterile white glare.
-3. **Dark (Slate Charcoal)** — Low-glare evening listening surface.
-4. **AMOLED Dark (True Black)** — True `#000000` canvas for OLED battery savings and zero edge bloom.
+Vynl supports four appearance modes backed by three curated palettes (all verified `>= 4.5:1` WCAG AA contrast, with boosted secondary inks):
 
-### Core Palette Tokens
+1. **AMOLED Dark (True Black — default-ready)** — `#000000` canvas for zero edge bloom.
+2. **Dark (Slate Charcoal)** — `#111114` low-glare evening canvas.
+3. **Light (Warm Paper)** — `#F4F2EC` daylight canvas with dark inks enforced across every `TextTheme` role.
+4. **System** — Follows device brightness, with an optional toggle to map dark mode to pure AMOLED black.
 
 | Token | Light | Dark | AMOLED Dark | Usage |
 | --- | --- | --- | --- | --- |
-| `canvas` | `#F6F4EF` | `#111114` | `#000000` | Scaffold and primary background |
-| `surface` | `#FFFFFF` | `#19191E` | `#0A0A0C` | Elevated panels, sheets, mini-player |
-| `surfaceMuted` | `#EDEAE2` | `#23232A` | `#141418` | Secondary containers, segmented controls |
-| `border` | `#DDD8CE` | `#2C2C35` | `#1F1F26` | `1dp` structural hairlines |
-| `inkPrimary` | `#161618` | `#F3F2EE` | `#F5F4F0` | Primary titles, active icons |
-| `inkSecondary` | `#5B5953` | `#A5A39B` | `#9F9D95` | Artists, metadata, secondary labels |
-| `accent` | `#B84A24` | `#E06D44` | `#E4734A` | Burnished copper-terracotta primary action |
-| `onAccent` | `#FFFFFF` | `#111114` | `#000000` | Text/icons placed on accent fills |
+| `canvas` | `#F4F2EC` | `#111114` | `#000000` | Scaffold and base canvas |
+| `surface` | `#FFFFFF` | `#19191F` | `#0E0E12` | Cards, sheets, elevated rows |
+| `surfaceMuted` | `#E7E3DA` | `#24242D` | `#16161C` | Secondary controls, tracks |
+| `border` | `#D8D4CA` | `#2F2F3A` | `#24242E` | `1dp` structural hairlines |
+| `inkPrimary` | `#161618` | `#F3F2EE` | `#F5F4F0` | Titles, active icons |
+| `inkSecondary` | `#4A4842` | `#B8B6AE` | `#B0AFB8` | Artists, metadata, durations (`>= 8:1`) |
+| `accent` | `#B84A24` | `#E06D44` | `#E4734A` | Default accent when no artwork tint applies |
+| `onAccent` | `#FFFFFF` | `#111114` | `#000000` | Text/icons on solid accent fills |
 | `error` | `#B3261E` | `#F2B8B5` | `#F2B8B5` | Destructive actions and inline errors |
-
-### Contrast Requirements
-- Normal body and metadata text: **>= 4.5:1** contrast against its background.
-- Large headlines and interactive icons/boundaries: **>= 3.0:1** contrast.
-- Never layer translucent white/black text over raw album art without a verified scrim (`>= 60%` opacity or solid surface band).
 
 ## 3. Typography & Hierarchy
 
-- **Clean sans-serif base** using system/platform typography with tight tracking on display headings and clear optical contrast between track title and artist/album metadata.
-- **Tabular numerals (`FontFeature.tabularFigures()`)** are mandatory for track numbers, queue positions, durations, bitrates, and playback scrubbers so timestamps never jitter during playback.
+- **Clean sans-serif** base applying `bodyColor` and `displayColor` to every `TextTheme` role (guaranteeing zero washed-out/invisible text in Light mode).
+- **Tabular numerals (`FontFeature.tabularFigures()`)** on track indexes, durations, scrubbers, stats, and counts.
 
-| Role | Size / Line Height | Weight | Notes |
-| --- | --- | --- | --- |
-| `display` | `28sp / 34sp` | `600` (SemiBold) | Section titles, Now Playing title |
-| `headline` | `20sp / 26sp` | `600` | View headers, album titles |
-| `title` | `16sp / 22sp` | `500`–`600` | Track rows, cards, sheet headers |
-| `body` | `14sp / 20sp` | `400` | Descriptions, settings copy |
-| `label` | `12sp / 16sp` | `500` | Metadata, badges, nav labels (`tabularFigures` for numbers) |
-| `mono/meta` | `11sp / 15sp` | `500` | Audio format, duration, sample rate |
+## 4. Navigation & Launch Handoff Rules
 
-## 4. Spacing, Layout & Components
+Primary navigation has **strictly three equal-weight destinations**:
+1. **Home** — Calm personal hub (no `Songs / Albums / Playlists / Liked` shortcut grid, no codec badges): **Continue listening** (Option A handoff), **Pinned playlists**, **Recently played**, **Recently added**.
+2. **Search** — Local & explicitly enabled source search, plus **Recent searches** with **Clear all** and **long-press → Remove** single entry.
+3. **Library** — All category browsing (`Songs`, `Albums`, `Artists`, `Playlists`, `Folders`, `Liked`), sorting/filtering, multi-select, and folder controls.
 
-- **Base grid**: `4dp` micro / `8dp` macro spacing rhythm (`8, 12, 16, 24, 32`).
-- **Horizontal page margins**: `16dp` on compact phones (`< 600dp`), `24dp`–`32dp` on tablets/foldables.
-- **Touch targets**: Minimum `48dp x 48dp` hit area for every interactive control (even when visual icon size is `20dp`–`24dp`).
-- **Consistent component patterns**:
-  - **List rows**: Leading square artwork (`48dp` with `4dp` radius) or tabular track index, 2-line title/artist column, trailing duration + single overflow menu trigger.
-  - **Section headers**: Uppercase or crisp semibold header with optional right-aligned count/action—no decorative pill clutter.
-  - **Mini-player (when audio engine ships)**: Docked flush above bottom navigation with `1dp` top hairline and thin `2dp` progress bar along its top edge.
+### Option A Handoff (`Continue listening` vs. Mini-player)
+- **First-ever launch** (no saved session): Neither **Continue listening** nor the **mini-player** appears.
+- **Cold reopen with a saved session** (when **Show Continue listening on Home** is ON): Show **Continue listening** only; the **mini-player stays hidden**.
+- **Tap Resume or any song**: **Continue listening** collapses smoothly (`AnimatedSize` + `AnimatedOpacity`, ~`260ms easeOutCubic`) while the **floating pill mini-player** slides in—zero duplication.
+- **Settings toggle**: **Show Continue listening on Home** (default ON) hides the card without discarding saved playback position.
 
-## 5. Navigation Architecture (Strict Scope)
+## 5. Responsive Layout, Motion & Accessibility
 
-Primary top-level navigation has **exactly three destinations**:
-1. **Home** — Personal library hub: recent listening activity, continue listening, liked songs, user playlists, albums/artists, and recently added local music (shown only when actual user data exists).
-2. **Search** — Unified search bar querying local library and explicitly user-enabled sources only.
-3. **Library** — Structured personal collection (All, Albums, Artists, Playlists, Liked, Folders).
-
-Secondary utility access:
-- **Profile & Settings** — Accessed via the top-bar listener/profile trigger opening a lightweight local profile summary sheet and full Settings view (Appearance, Privacy & Scope, About/License). There are no user accounts.
-
-Explicit exclusions (see [AGENTS.md](AGENTS.md)): **No Discover tab**, **no recommendation rails**, **no trending charts**, **no radio/autoplay discovery screens**.
-
-## 6. Responsive Layout & Motion
-
-- **Compact (`< 600dp`)**: Single-column scroll views, bottom navigation bar (`NavigationBar`), full-screen modal sheet for Now Playing.
-- **Medium / Expanded (`>= 600dp`)**: `NavigationRail` on the left, multi-column album/library grids (`maxCrossAxisExtent` balanced cleanly), split-pane Queue + Now Playing view where appropriate.
-- **Animation philosophy**:
-  - Short, physical curves (`150ms–250ms`, `Curves.easeOutCubic`) for state switches, sheet slides, and mini-player expansion.
-  - Avoid gratuitous spring bounces, parallax tricks, or continuous background animations.
-  - Respect `MediaQuery.disableAnimationsOf(context)` / reduced-motion preferences everywhere.
+- **Compact (`< 600dp`)**: Floating frosted pill mini-player (`~56dp`) hovering above a slim frosted pill `NavigationBar` (`56dp`, balanced icon weights, sliding pill indicator).
+- **Medium / Expanded (`>= 600dp`)**: `NavigationRail` on the left, 2-column `FullPlayerScreen` on wide viewports, balanced `maxContentWidth`.
+- **Smooth playback progress**: Lightweight `Ticker` interpolates mini-player hairline and Full Player scrubber between discrete `just_audio` position updates (stops when paused, hidden, backgrounded, or under reduced motion).
+- **Audio Info**: Full Player displays a quiet, tappable real-metadata quality pill (codec, bitrate, sample rate, bit depth, channels, output device, EQ status).
+- **Touch targets & motion**: Minimum `48dp × 48dp` interactive targets; honor `MediaQuery.disableAnimationsOf(context)` everywhere.
+- **No Discovery**: No Discover tab, recommendation rails, trending charts, or autoplay-similar-tracks radio (see [AGENTS.md](AGENTS.md)).

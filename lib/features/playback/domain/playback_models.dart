@@ -204,6 +204,8 @@ class PlaybackSessionState {
     this.speed = 1.0,
     this.repeatMode = PlaybackRepeatMode.off,
     this.isShuffleEnabled = false,
+    this.hasStartedPlaybackInSession = false,
+    this.continueListeningDismissed = false,
     this.errorMessage,
   });
 
@@ -221,6 +223,8 @@ class PlaybackSessionState {
           speed: speed,
           repeatMode: repeatMode,
           isShuffleEnabled: isShuffleEnabled,
+          hasStartedPlaybackInSession: false,
+          continueListeningDismissed: false,
           errorMessage: null,
         );
 
@@ -233,12 +237,20 @@ class PlaybackSessionState {
   final double speed;
   final PlaybackRepeatMode repeatMode;
   final bool isShuffleEnabled;
+
+  /// Runtime-only flag reset on every cold launch so Option A handoff shows
+  /// Continue listening first and reveals the mini-player only after playback
+  /// starts in the current session.
+  final bool hasStartedPlaybackInSession;
+  final bool continueListeningDismissed;
   final String? errorMessage;
 
   static const Object _unset = Object();
 
   bool get hasTrack => track != null && status != PlaybackStatus.idle;
-  bool get shouldShowMiniPlayer => hasTrack;
+  bool get shouldShowMiniPlayer => hasTrack && hasStartedPlaybackInSession;
+  bool get shouldShowContinueListening =>
+      hasTrack && !hasStartedPlaybackInSession && !continueListeningDismissed;
   bool get isIdle => status == PlaybackStatus.idle || track == null;
   bool get isLoading => status == PlaybackStatus.loading && track != null;
   bool get isReady => status == PlaybackStatus.ready && track != null;
@@ -307,6 +319,8 @@ class PlaybackSessionState {
     double? speed,
     PlaybackRepeatMode? repeatMode,
     bool? isShuffleEnabled,
+    bool? hasStartedPlaybackInSession,
+    bool? continueListeningDismissed,
     Object? errorMessage = _unset,
   }) {
     final resolvedTrack =
@@ -325,6 +339,10 @@ class PlaybackSessionState {
       speed: speed ?? this.speed,
       repeatMode: repeatMode ?? this.repeatMode,
       isShuffleEnabled: isShuffleEnabled ?? this.isShuffleEnabled,
+      hasStartedPlaybackInSession:
+          hasStartedPlaybackInSession ?? this.hasStartedPlaybackInSession,
+      continueListeningDismissed:
+          continueListeningDismissed ?? this.continueListeningDismissed,
       errorMessage: resolvedError,
     );
   }
@@ -344,6 +362,8 @@ class PlaybackSessionState {
         other.speed == speed &&
         other.repeatMode == repeatMode &&
         other.isShuffleEnabled == isShuffleEnabled &&
+        other.hasStartedPlaybackInSession == hasStartedPlaybackInSession &&
+        other.continueListeningDismissed == continueListeningDismissed &&
         other.errorMessage == errorMessage;
   }
 
@@ -359,6 +379,8 @@ class PlaybackSessionState {
       speed,
       repeatMode,
       isShuffleEnabled,
+      hasStartedPlaybackInSession,
+      continueListeningDismissed,
       errorMessage,
     );
   }

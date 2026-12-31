@@ -80,6 +80,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final localeController = ref.read(localeControllerProvider.notifier);
     final playback = ref.watch(playbackControllerProvider);
     final playbackController = ref.read(playbackControllerProvider.notifier);
+    final showContinueListening = ref.watch(showContinueListeningProvider);
     final library = ref.watch(libraryControllerProvider);
     final libraryController = ref.read(libraryControllerProvider.notifier);
     final downloads = ref.watch(downloadsControllerProvider);
@@ -267,6 +268,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // Playback.
     if (_matches(const <String>[
       'playback',
+      'continue',
+      'home',
       'speed',
       'shuffle',
       'repeat',
@@ -281,6 +284,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           padding: EdgeInsets.zero,
           child: Column(
             children: <Widget>[
+              SwitchListTile(
+                value: showContinueListening,
+                onChanged: (enabled) => unawaited(
+                  ref
+                      .read(showContinueListeningProvider.notifier)
+                      .setEnabled(enabled),
+                ),
+                title: const Text('Show Continue listening on Home'),
+                subtitle: const Text(
+                  'Surface your last paused session until playback starts',
+                ),
+                contentPadding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.xxs,
+                ),
+              ),
+              const Divider(),
               SwitchListTile(
                 value: playback.isShuffleEnabled,
                 onChanged: (_) => unawaited(playbackController.toggleShuffle()),

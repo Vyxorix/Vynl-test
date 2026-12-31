@@ -27,8 +27,8 @@ lib/
     storage/
       local_key_value_store.dart             # Key-value persistence contract & SharedPreferences impl
       storage_keys.dart                      # Centralized preference & session allowList keys
-    theme/                                   # Light, Dark, AMOLED colors, spacing, typography
-    widgets/                                 # Reusable surface, empty, emblem, and artwork widgets
+    theme/                                   # Light, Dark, AMOLED colors, spacing, typography & local artwork_palette.dart
+    widgets/                                 # Reusable surface, empty, emblem, and deterministic-fallback artwork widgets
   features/
     shell/
       domain/

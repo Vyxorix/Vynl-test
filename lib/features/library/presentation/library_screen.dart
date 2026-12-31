@@ -312,7 +312,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     horizontalPadding,
                   ),
                   const SliverToBoxAdapter(
-                    child: SizedBox(height: VynlSpacing.xl),
+                    child: SizedBox(height: 152),
                   ),
                 ],
               ),
@@ -632,6 +632,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 builder: (context, constraints) => Center(
                                   child: VynlArtwork(
                                     artworkPath: album.artworkPath,
+                                    fallbackSeed:
+                                        '${album.name}|${album.artist}',
                                     size: constraints.maxWidth <
                                             constraints.maxHeight
                                         ? constraints.maxWidth
@@ -716,6 +718,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     children: <Widget>[
                       VynlArtwork(
                         artworkPath: artist.artworkPath,
+                        fallbackSeed: artist.name,
                         size: 48,
                         borderRadius: 24,
                         fallbackIcon: Icons.person_outline_rounded,
