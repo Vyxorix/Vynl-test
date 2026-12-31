@@ -165,7 +165,8 @@ void main() {
 
       Future<void> pumpPlayingFrames() async {
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump();
       }
 
       // Tap track to load and start real playback in mini-player.
