@@ -192,7 +192,8 @@ void main() {
     expect(const AudioTechnicalInfo().compactBadge, isNull);
   });
 
-  testWidgets('Option A handoff shows Continue listening only on cold reopen, '
+  testWidgets(
+      'Option A handoff shows Continue listening only on cold reopen, '
       'hands off to mini-player on Resume, and obeys Settings toggle',
       (tester) async {
     tester.view.physicalSize = const Size(412, 915);
@@ -266,7 +267,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('SearchScreen displays past searches with long-press Remove and '
+  testWidgets(
+      'SearchScreen displays past searches with long-press Remove and '
       'Clear all', (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;

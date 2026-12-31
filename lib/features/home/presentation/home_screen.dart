@@ -72,8 +72,7 @@ class HomeScreen extends ConsumerWidget {
               : null,
         );
 
-    final bottomDockClearance =
-        playback.shouldShowMiniPlayer ? 152.0 : 96.0;
+    final bottomDockClearance = playback.shouldShowMiniPlayer ? 152.0 : 96.0;
 
     return Scaffold(
       backgroundColor: colors.canvas,
@@ -408,9 +407,7 @@ class _ContinueListeningPanel extends ConsumerWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.05)
-            : colors.surface,
+        color: isDark ? Colors.white.withValues(alpha: 0.05) : colors.surface,
         borderRadius: BorderRadius.circular(VynlSpacing.heroRadius),
         border: Border.all(
           color: isDark ? Colors.white.withValues(alpha: 0.10) : colors.border,

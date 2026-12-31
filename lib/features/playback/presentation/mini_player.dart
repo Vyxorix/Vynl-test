@@ -67,14 +67,12 @@ class MiniPlayerBar extends ConsumerWidget {
     final glassColor = isDark
         ? const Color(0xFF121218).withValues(alpha: 0.84)
         : Colors.white.withValues(alpha: 0.90);
-    final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.11)
-        : colors.border;
+    final borderColor =
+        isDark ? Colors.white.withValues(alpha: 0.11) : colors.border;
 
     return AnimatedSize(
-      duration: disableAnimations
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
+      duration:
+          disableAnimations ? Duration.zero : const Duration(milliseconds: 240),
       curve: Curves.easeOutCubic,
       child: RepaintBoundary(
         child: Semantics(
@@ -92,7 +90,8 @@ class MiniPlayerBar extends ConsumerWidget {
                   border: Border.all(color: borderColor),
                   boxShadow: <BoxShadow>[
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.1),
+                      color:
+                          Colors.black.withValues(alpha: isDark ? 0.42 : 0.1),
                       blurRadius: 24,
                       offset: const Offset(0, 8),
                     ),

@@ -180,9 +180,8 @@ class _VynlShellState extends ConsumerState<VynlShell>
     final pillBg = isDark
         ? const Color(0xFF121218).withValues(alpha: 0.84)
         : Colors.white.withValues(alpha: 0.90);
-    final pillBorder = isDark
-        ? Colors.white.withValues(alpha: 0.11)
-        : colors.border;
+    final pillBorder =
+        isDark ? Colors.white.withValues(alpha: 0.11) : colors.border;
 
     return PopScope(
       canPop: _selectedTab == VynlTab.home,

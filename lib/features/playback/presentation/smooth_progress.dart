@@ -83,8 +83,8 @@ class _SmoothPlaybackPositionState extends State<SmoothPlaybackPosition>
 
   void _onTick(Duration _) {
     final elapsedMs = DateTime.now().difference(_anchorTime).inMilliseconds;
-    final interpolatedMs =
-        widget.anchorPosition.inMilliseconds + (elapsedMs * widget.speed).round();
+    final interpolatedMs = widget.anchorPosition.inMilliseconds +
+        (elapsedMs * widget.speed).round();
     final next = _clamped(Duration(milliseconds: interpolatedMs));
     if (next != _displayPosition) {
       setState(() => _displayPosition = next);

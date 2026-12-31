@@ -548,8 +548,8 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       speed: event.speed,
       repeatMode: event.repeatMode,
       isShuffleEnabled: event.isShuffleEnabled,
-      hasStartedPlaybackInSession:
-          state.hasStartedPlaybackInSession || event.status == PlaybackStatus.playing,
+      hasStartedPlaybackInSession: state.hasStartedPlaybackInSession ||
+          event.status == PlaybackStatus.playing,
       errorMessage: event.errorMessage,
     );
 

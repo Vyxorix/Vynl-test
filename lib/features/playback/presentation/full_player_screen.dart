@@ -37,8 +37,7 @@ class FullPlayerScreen extends ConsumerWidget {
       artworkPaletteProvider(
         (
           artworkPath: track?.artworkPath,
-          fallbackSeed:
-              track != null ? '${track.album}|${track.artist}' : null,
+          fallbackSeed: track != null ? '${track.album}|${track.artist}' : null,
         ),
       ),
     );

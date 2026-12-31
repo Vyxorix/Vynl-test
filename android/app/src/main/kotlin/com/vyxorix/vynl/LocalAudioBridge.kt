@@ -754,11 +754,13 @@ internal class LocalAudioBridge(
                     ) {
                         val enc = format.getInteger(android.media.MediaFormat.KEY_PCM_ENCODING)
                         bitsPerSample =
-                            when (enc) {
-                                android.media.AudioFormat.ENCODING_PCM_16BIT -> 16
-                                android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
-                                android.media.AudioFormat.ENCODING_PCM_32BIT -> 32
-                                android.media.AudioFormat.ENCODING_PCM_FLOAT -> 32
+                            when {
+                                enc == android.media.AudioFormat.ENCODING_PCM_16BIT -> 16
+                                enc == android.media.AudioFormat.ENCODING_PCM_FLOAT -> 32
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                    enc == android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                    enc == android.media.AudioFormat.ENCODING_PCM_32BIT -> 32
                                 else -> null
                             }
                     }

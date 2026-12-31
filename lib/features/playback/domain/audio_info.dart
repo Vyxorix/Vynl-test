@@ -32,7 +32,9 @@ class AudioTechnicalInfo {
     if (mime.contains('opus') || path.endsWith('.opus')) {
       return 'OPUS';
     }
-    if (mime.contains('vorbis') || mime.contains('ogg') || path.endsWith('.ogg')) {
+    if (mime.contains('vorbis') ||
+        mime.contains('ogg') ||
+        path.endsWith('.ogg')) {
       return 'OGG';
     }
     if (mime.contains('wav') || mime.contains('pcm') || path.endsWith('.wav')) {
