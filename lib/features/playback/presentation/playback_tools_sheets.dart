@@ -221,7 +221,9 @@ class _BookmarksAndLoopSheetState
                       ),
                   ],
                 ),
-                if (loopA != null && loopB != null && loopB > loopA) ...<Widget>[
+                if (loopA != null &&
+                    loopB != null &&
+                    loopB > loopA) ...<Widget>[
                   const SizedBox(height: VynlSpacing.xs),
                   Text(
                     'Looping ${formatPlaybackDuration(loopA)} '
