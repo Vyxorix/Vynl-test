@@ -22,8 +22,9 @@ class ArtworkPalette {
   static ArtworkPalette fallbackFor(
     VynlColors colors, {
     String? seed,
+    bool preferFixedAccent = false,
   }) {
-    if (seed != null && seed.trim().isNotEmpty) {
+    if (!preferFixedAccent && seed != null && seed.trim().isNotEmpty) {
       final pair = fallbackArtworkColorsForSeed(seed.trim().toLowerCase());
       final hsl = HSLColor.fromColor(pair.$1);
       final lifted = hsl
@@ -86,6 +87,7 @@ Future<ArtworkPalette?> extractLocalArtworkPalette(String? artworkPath) async {
     var sumG2 = 0.0;
     var sumB2 = 0.0;
     var count2 = 0;
+    var visibleCount = 0;
 
     final data = byteData.buffer.asUint8List();
     const halfY = 8;
@@ -94,11 +96,23 @@ Future<ArtworkPalette?> extractLocalArtworkPalette(String? artworkPath) async {
       if (a < 180) {
         continue;
       }
-      final pxIndex = i ~/ 4;
-      final row = pxIndex ~/ 16;
+      visibleCount++;
       final r = data[i].toDouble();
       final g = data[i + 1].toDouble();
       final b = data[i + 2].toDouble();
+      final hsl = HSLColor.fromColor(
+        Color.fromARGB(255, r.round(), g.round(), b.round()),
+      );
+      // Skip near-grayscale, near-black, and near-white pixels so monochrome
+      // covers fall back cleanly to Vynl's warm copper accent instead of
+      // producing unintended indigo/purple tints.
+      if (hsl.saturation < 0.14 ||
+          hsl.lightness < 0.08 ||
+          hsl.lightness > 0.9) {
+        continue;
+      }
+      final pxIndex = i ~/ 4;
+      final row = pxIndex ~/ 16;
       if (row < halfY) {
         sumR1 += r;
         sumG1 += g;
@@ -111,7 +125,8 @@ Future<ArtworkPalette?> extractLocalArtworkPalette(String? artworkPath) async {
         count2++;
       }
     }
-    if (count1 == 0 && count2 == 0) {
+    final chromaticTotal = count1 + count2;
+    if (visibleCount == 0 || chromaticTotal < visibleCount * 0.12) {
       return null;
     }
 
@@ -122,7 +137,12 @@ Future<ArtworkPalette?> extractLocalArtworkPalette(String? artworkPath) async {
             (sumG1 / count1).round(),
             (sumB1 / count1).round(),
           )
-        : const Color(0xFFE4734A);
+        : Color.fromARGB(
+            255,
+            (sumR2 / count2).round(),
+            (sumG2 / count2).round(),
+            (sumB2 / count2).round(),
+          );
     final c2 = count2 > 0
         ? Color.fromARGB(
             255,
@@ -130,7 +150,7 @@ Future<ArtworkPalette?> extractLocalArtworkPalette(String? artworkPath) async {
             (sumG2 / count2).round(),
             (sumB2 / count2).round(),
           )
-        : const Color(0xFF2B6073);
+        : c1;
 
     final h1 = HSLColor.fromColor(c1);
     final h2 = HSLColor.fromColor(c2);

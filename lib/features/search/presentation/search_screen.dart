@@ -205,12 +205,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
       ),
     );
+    final hasEmbeddedArt = activeTrack?.artworkPath != null &&
+        activeTrack!.artworkPath!.isNotEmpty;
     final palette = paletteAsync.value ??
         ArtworkPalette.fallbackFor(
           colors,
           seed: activeTrack != null
               ? '${activeTrack.album}|${activeTrack.artist}'
               : null,
+          preferFixedAccent: hasEmbeddedArt,
         );
     final horizontalPadding = VynlSpacing.pageHorizontalPadding(
       MediaQuery.sizeOf(context).width,

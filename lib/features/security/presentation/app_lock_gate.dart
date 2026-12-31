@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/localization/vynl_localizations.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
-import 'package:vynl/core/widgets/vynl_emblem.dart';
+import 'package:vynl/core/widgets/vynl_wordmark.dart';
 import 'package:vynl/features/security/application/app_lock_controller.dart';
 
 /// Wraps the root shell and blocks access when optional app lock is engaged.
@@ -93,7 +93,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  const Center(child: VynlEmblem(size: 56)),
+                  const Center(child: VynlWordmark(height: 36)),
                   const SizedBox(height: VynlSpacing.md),
                   Text(
                     l10n.text('unlock_vynl'),

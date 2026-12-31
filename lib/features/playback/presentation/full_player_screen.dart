@@ -41,10 +41,13 @@ class FullPlayerScreen extends ConsumerWidget {
         ),
       ),
     );
+    final hasEmbeddedArt =
+        track?.artworkPath != null && track!.artworkPath!.isNotEmpty;
     final palette = paletteAsync.value ??
         ArtworkPalette.fallbackFor(
           colors,
           seed: track != null ? '${track.album}|${track.artist}' : null,
+          preferFixedAccent: hasEmbeddedArt,
         );
 
     return Scaffold(
@@ -496,12 +499,12 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                       'of ${formatPlaybackDuration(track.duration)}',
                   child: SliderTheme(
                     data: SliderTheme.of(context).copyWith(
-                      trackHeight: 3.5,
+                      trackHeight: 4,
                       activeTrackColor: colors.inkPrimary,
                       inactiveTrackColor: colors.surfaceMuted,
                       thumbColor: colors.inkPrimary,
                       thumbShape:
-                          const RoundSliderThumbShape(enabledThumbRadius: 6),
+                          const RoundSliderThumbShape(enabledThumbRadius: 6.5),
                       overlayShape:
                           const RoundSliderOverlayShape(overlayRadius: 16),
                     ),

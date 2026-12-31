@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vynl/core/theme/artwork_palette.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
@@ -94,9 +95,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final state = ref.watch(libraryControllerProvider);
     final controller = ref.read(libraryControllerProvider.notifier);
     final playlistsState = ref.watch(playlistsControllerProvider);
-    final activeTrackId = ref.watch(
-      playbackControllerProvider.select((s) => s.track?.id),
+    final activeTrack = ref.watch(
+      playbackControllerProvider.select((s) => s.track),
     );
+    final activeTrackId = activeTrack?.id;
+    final hasEmbeddedArt = activeTrack?.artworkPath != null &&
+        activeTrack!.artworkPath!.isNotEmpty;
+    final paletteAsync = ref.watch(
+      artworkPaletteProvider(
+        (
+          artworkPath: activeTrack?.artworkPath,
+          fallbackSeed: activeTrack != null
+              ? '${activeTrack.album}|${activeTrack.artist}'
+              : null,
+        ),
+      ),
+    );
+    final palette = paletteAsync.value ??
+        ArtworkPalette.fallbackFor(
+          colors,
+          seed: activeTrack != null
+              ? '${activeTrack.album}|${activeTrack.artist}'
+              : null,
+          preferFixedAccent: hasEmbeddedArt,
+        );
     final horizontalPadding = VynlSpacing.pageHorizontalPadding(
       MediaQuery.sizeOf(context).width,
     );
@@ -244,81 +266,97 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             )
           : null,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: VynlSpacing.maxContentWidth,
+      body: Stack(
+        children: <Widget>[
+          if (activeTrack != null)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: AmbientArtworkGlow(
+                palette: palette,
+                height: 220,
+                intensity: 0.75,
+              ),
             ),
-            child: RefreshIndicator(
-              onRefresh: () => controller.refresh(forceFullRescan: false),
-              child: CustomScrollView(
-                slivers: <Widget>[
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      horizontalPadding,
-                      VynlSpacing.sm,
-                      horizontalPadding,
-                      0,
-                    ),
-                    sliver: SliverList.list(
-                      children: <Widget>[
-                        if (state.scanProgress.isScanning) ...<Widget>[
-                          _ScanProgressBanner(progress: state.scanProgress),
-                          const SizedBox(height: VynlSpacing.sm),
-                        ],
-                        if (state.errorMessage != null) ...<Widget>[
-                          VynlSurfacePanel(
-                            child: Row(
-                              children: <Widget>[
-                                Icon(
-                                  Icons.error_outline_rounded,
-                                  color: colors.error,
-                                ),
-                                const SizedBox(width: VynlSpacing.sm),
-                                Expanded(
-                                  child: Text(
-                                    state.errorMessage!,
-                                    style: textTheme.bodySmall?.copyWith(
+          SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: VynlSpacing.maxContentWidth,
+                ),
+                child: RefreshIndicator(
+                  onRefresh: () => controller.refresh(forceFullRescan: false),
+                  child: CustomScrollView(
+                    slivers: <Widget>[
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPadding,
+                          VynlSpacing.sm,
+                          horizontalPadding,
+                          0,
+                        ),
+                        sliver: SliverList.list(
+                          children: <Widget>[
+                            if (state.scanProgress.isScanning) ...<Widget>[
+                              _ScanProgressBanner(progress: state.scanProgress),
+                              const SizedBox(height: VynlSpacing.sm),
+                            ],
+                            if (state.errorMessage != null) ...<Widget>[
+                              VynlSurfacePanel(
+                                child: Row(
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.error_outline_rounded,
                                       color: colors.error,
                                     ),
-                                  ),
+                                    const SizedBox(width: VynlSpacing.sm),
+                                    Expanded(
+                                      child: Text(
+                                        state.errorMessage!,
+                                        style: textTheme.bodySmall?.copyWith(
+                                          color: colors.error,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
+                              const SizedBox(height: VynlSpacing.sm),
+                            ],
+                            _SectionPillsRow(
+                              selectedSection: state.selectedSection,
+                              onSelected: (section) {
+                                if (_selectionMode) {
+                                  _exitSelection();
+                                }
+                                controller.setSection(section);
+                              },
                             ),
-                          ),
-                          const SizedBox(height: VynlSpacing.sm),
-                        ],
-                        _SectionPillsRow(
-                          selectedSection: state.selectedSection,
-                          onSelected: (section) {
-                            if (_selectionMode) {
-                              _exitSelection();
-                            }
-                            controller.setSection(section);
-                          },
+                            const SizedBox(height: VynlSpacing.md),
+                          ],
                         ),
-                        const SizedBox(height: VynlSpacing.md),
-                      ],
-                    ),
+                      ),
+                      ..._buildSectionSlivers(
+                        context,
+                        state,
+                        controller,
+                        playlistsState,
+                        activeTrackId,
+                        visibleTracks,
+                        horizontalPadding,
+                      ),
+                      const SliverToBoxAdapter(
+                        child: SizedBox(height: 156),
+                      ),
+                    ],
                   ),
-                  ..._buildSectionSlivers(
-                    context,
-                    state,
-                    controller,
-                    playlistsState,
-                    activeTrackId,
-                    visibleTracks,
-                    horizontalPadding,
-                  ),
-                  const SliverToBoxAdapter(
-                    child: SizedBox(height: 152),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -493,7 +531,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         style: VynlTypography.tabular(textTheme.labelSmall),
                       ),
                     ),
-                    TextButton.icon(
+                    FilledButton.tonalIcon(
                       onPressed: () {
                         unawaited(
                           ref
@@ -506,15 +544,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               ),
                         );
                       },
-                      style: TextButton.styleFrom(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.surfaceMuted,
+                        foregroundColor: colors.inkPrimary,
+                        minimumSize: const Size(64, 40),
+                        tapTargetSize: MaterialTapTargetSize.padded,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: VynlSpacing.xs,
+                          horizontal: 14,
+                        ),
+                        shape: const StadiumBorder(),
+                        textStyle: textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       icon: const Icon(Icons.play_arrow_rounded, size: 18),
                       label: const Text('Play'),
                     ),
-                    TextButton.icon(
+                    const SizedBox(width: VynlSpacing.xs),
+                    FilledButton.tonalIcon(
                       onPressed: () async {
                         final shuffled = List<LibraryTrack>.of(visibleTracks)
                           ..shuffle();
@@ -527,9 +574,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               initialIndex: 0,
                             );
                       },
-                      style: TextButton.styleFrom(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.surfaceMuted,
+                        foregroundColor: colors.inkPrimary,
+                        minimumSize: const Size(64, 40),
+                        tapTargetSize: MaterialTapTargetSize.padded,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: VynlSpacing.xs,
+                          horizontal: 14,
+                        ),
+                        shape: const StadiumBorder(),
+                        textStyle: textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       icon: const Icon(Icons.shuffle_rounded, size: 18),
@@ -539,9 +594,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
               ),
             ),
-          SliverList.separated(
+          SliverList.builder(
             itemCount: visibleTracks.length,
-            separatorBuilder: (context, index) => const Divider(),
             itemBuilder: (context, i) {
               final track = visibleTracks[i];
               return LibraryTrackTile(

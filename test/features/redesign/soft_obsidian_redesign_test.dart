@@ -13,6 +13,7 @@ import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_theme.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
+import 'package:vynl/core/widgets/vynl_wordmark.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/data/library_database.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
@@ -244,9 +245,16 @@ void main() {
     await tester.pumpAndSettle();
 
     // Cold reopen: Continue listening visible, Mini-player strictly hidden.
+    expect(find.byType(VynlWordmark), findsOneWidget);
     expect(find.text('Continue listening'), findsOneWidget);
     expect(find.text('Long Ambient Mix'), findsOneWidget);
     expect(tester.getSize(find.byType(MiniPlayerBar)), Size.zero);
+
+    // Floating nav pill stays compact even with simulated 3-button bottom inset.
+    expect(
+      tester.getSize(find.byType(NavigationBar)).height,
+      lessThanOrEqualTo(56),
+    );
 
     // Home has no 2×2 Songs / Albums / Playlists / Liked shortcut grid.
     expect(find.text('Liked'), findsNothing);

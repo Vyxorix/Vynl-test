@@ -39,10 +39,13 @@ class MiniPlayerBar extends ConsumerWidget {
         ),
       ),
     );
+    final hasEmbeddedArt =
+        track.artworkPath != null && track.artworkPath!.isNotEmpty;
     final palette = paletteAsync.value ??
         ArtworkPalette.fallbackFor(
           colors,
           seed: '${track.album}|${track.artist}',
+          preferFixedAccent: hasEmbeddedArt,
         );
     final accent = state.hasError
         ? colors.error
@@ -131,7 +134,7 @@ class MiniPlayerBar extends ConsumerWidget {
                                   fallbackSeed:
                                       '${track.album}|${track.artist}',
                                   size: 40,
-                                  borderRadius: VynlSpacing.pillRadius,
+                                  borderRadius: 10,
                                   fallbackIcon: state.isPlaying
                                       ? Icons.graphic_eq_rounded
                                       : Icons.music_note_rounded,
@@ -196,51 +199,58 @@ class MiniPlayerBar extends ConsumerWidget {
                         ),
                       ),
                       Positioned(
-                        left: 20,
-                        right: 20,
-                        bottom: 0,
+                        left: 28,
+                        right: 28,
+                        bottom: 2,
                         height: 2,
-                        child: state.isLoading
-                            ? LinearProgressIndicator(
-                                color: accent,
-                                backgroundColor: colors.surfaceMuted,
-                              )
-                            : SmoothPlaybackPosition(
-                                trackId: track.id,
-                                anchorPosition: state.position,
-                                totalDuration: track.duration,
-                                isPlaying: state.isPlaying,
-                                speed: state.speed,
-                                builder: (context, pos, fraction) {
-                                  final w = state.isCompleted ? 1.0 : fraction;
-                                  return ColoredBox(
-                                    color: isDark
-                                        ? Colors.white.withValues(alpha: 0.08)
-                                        : colors.surfaceMuted,
-                                    child: Align(
-                                      alignment:
-                                          AlignmentDirectional.centerStart,
-                                      child: FractionallySizedBox(
-                                        widthFactor: w,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: accent,
-                                            boxShadow: <BoxShadow>[
-                                              BoxShadow(
-                                                color: accent.withValues(
-                                                  alpha: 0.55,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: state.isLoading
+                              ? LinearProgressIndicator(
+                                  color: accent,
+                                  backgroundColor: colors.surfaceMuted,
+                                )
+                              : SmoothPlaybackPosition(
+                                  trackId: track.id,
+                                  anchorPosition: state.position,
+                                  totalDuration: track.duration,
+                                  isPlaying: state.isPlaying,
+                                  speed: state.speed,
+                                  builder: (context, pos, fraction) {
+                                    final w =
+                                        state.isCompleted ? 1.0 : fraction;
+                                    return ColoredBox(
+                                      color: isDark
+                                          ? Colors.white.withValues(alpha: 0.09)
+                                          : colors.inkPrimary
+                                              .withValues(alpha: 0.10),
+                                      child: Align(
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        child: FractionallySizedBox(
+                                          widthFactor: w,
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: accent,
+                                              borderRadius:
+                                                  BorderRadius.circular(99),
+                                              boxShadow: <BoxShadow>[
+                                                BoxShadow(
+                                                  color: accent.withValues(
+                                                    alpha: 0.50,
+                                                  ),
+                                                  blurRadius: 6,
                                                 ),
-                                                blurRadius: 6,
-                                              ),
-                                            ],
+                                              ],
+                                            ),
+                                            child: const SizedBox.expand(),
                                           ),
-                                          child: const SizedBox.expand(),
                                         ),
                                       ),
-                                    ),
-                                  );
-                                },
-                              ),
+                                    );
+                                  },
+                                ),
+                        ),
                       ),
                     ],
                   ),

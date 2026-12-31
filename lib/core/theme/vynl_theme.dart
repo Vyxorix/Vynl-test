@@ -169,7 +169,7 @@ abstract final class VynlTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: navIndicatorColor,
+        indicatorColor: Colors.transparent,
         indicatorShape: const StadiumBorder(),
         elevation: 0,
         height: 56,

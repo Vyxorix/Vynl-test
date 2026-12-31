@@ -46,133 +46,168 @@ class LibraryTrackTile extends StatelessWidget {
             ? '${track.artist} · ${track.album}'
             : track.artist);
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final activeStyleColor = isChecked
         ? colors.surfaceMuted
         : (isSelected
-            ? colors.surface.withValues(alpha: 0.92)
+            ? (isDark
+                ? Colors.white.withValues(alpha: 0.06)
+                : colors.surface)
             : Colors.transparent);
+    final activeBorder = isSelected && !isChecked && !isSelectionMode
+        ? Border.all(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : colors.border.withValues(alpha: 0.85),
+          )
+        : null;
 
-    return Material(
-      color: activeStyleColor,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: VynlSpacing.minTouchTarget + 12,
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: isSelected && !isSelectionMode ? VynlSpacing.xs : 0,
+        vertical: isSelected && !isSelectionMode ? 2 : 0,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: activeStyleColor,
+          borderRadius: BorderRadius.circular(
+            isSelected && !isSelectionMode ? 14 : 0,
           ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: VynlSpacing.md,
-              vertical: VynlSpacing.xs,
-            ),
-            child: Row(
-              children: <Widget>[
-                if (isSelectionMode)
-                  SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: Checkbox(
-                      value: isChecked,
-                      onChanged: (_) => onTap(),
-                      activeColor: colors.accent,
+          border: activeBorder,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(
+            isSelected && !isSelectionMode ? 14 : 0,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: VynlSpacing.minTouchTarget + 12,
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: isSelected && !isSelectionMode
+                      ? VynlSpacing.sm + 2
+                      : VynlSpacing.md,
+                  vertical: VynlSpacing.xs,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    if (isSelectionMode)
+                      SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Checkbox(
+                          value: isChecked,
+                          onChanged: (_) => onTap(),
+                          activeColor: colors.accent,
+                        ),
+                      )
+                    else if (showTrackNumber)
+                      SizedBox(
+                        width: 32,
+                        child: Text(
+                          track.trackNumber?.toString() ?? '–',
+                          textAlign: TextAlign.center,
+                          style: VynlTypography.tabular(
+                            textTheme.labelMedium?.copyWith(
+                              color: isSelected
+                                  ? colors.accent
+                                  : colors.inkSecondary,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      VynlArtwork(
+                        artworkPath: track.artworkPath,
+                        fallbackSeed: '${track.album}|${track.artist}',
+                        size: 46,
+                        borderRadius: 10,
+                        isActive: isSelected,
+                      ),
+                    const SizedBox(width: VynlSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            track.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodyMedium?.copyWith(
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: colors.inkPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
                     ),
-                  )
-                else if (showTrackNumber)
-                  SizedBox(
-                    width: 32,
-                    child: Text(
-                      track.trackNumber?.toString() ?? '–',
-                      textAlign: TextAlign.center,
-                      style: VynlTypography.tabular(
-                        textTheme.labelMedium?.copyWith(
-                          color:
-                              isSelected ? colors.accent : colors.inkSecondary,
+                    const SizedBox(width: VynlSpacing.xs),
+                    if (showOfflineBadge) ...<Widget>[
+                      Semantics(
+                        label: 'Available offline',
+                        child: Icon(
+                          Icons.offline_pin_outlined,
+                          size: 16,
+                          color: colors.inkSecondary,
                         ),
                       ),
-                    ),
-                  )
-                else
-                  VynlArtwork(
-                    artworkPath: track.artworkPath,
-                    fallbackSeed: '${track.album}|${track.artist}',
-                    size: 48,
-                    isActive: isSelected,
-                  ),
-                const SizedBox(width: VynlSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodyMedium?.copyWith(
-                          fontWeight:
-                              isSelected ? FontWeight.w600 : FontWeight.w500,
-                          color: isSelected ? colors.accent : colors.inkPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodySmall,
-                      ),
+                      const SizedBox(width: VynlSpacing.xxs),
                     ],
-                  ),
+                    if (isSelected && !isSelectionMode) ...<Widget>[
+                      Icon(
+                        Icons.equalizer_rounded,
+                        size: 17,
+                        color: colors.accent,
+                      ),
+                      const SizedBox(width: VynlSpacing.xs),
+                    ],
+                    Text(
+                      formatPlaybackDuration(track.duration),
+                      style: VynlTypography.tabular(textTheme.labelSmall),
+                    ),
+                    if (!isSelectionMode && onMorePressed != null)
+                      IconButton(
+                        tooltip: 'More actions for ${track.title}',
+                        onPressed: onMorePressed,
+                        icon: Icon(
+                          Icons.more_vert_rounded,
+                          size: 19,
+                          color: colors.inkSecondary,
+                        ),
+                      )
+                    else if (!isSelectionMode && onToggleLike != null)
+                      IconButton(
+                        tooltip: track.isLiked ? 'Unlike track' : 'Like track',
+                        onPressed: onToggleLike,
+                        icon: Icon(
+                          track.isLiked
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          size: 20,
+                          color: track.isLiked
+                              ? colors.accent
+                              : colors.inkSecondary,
+                        ),
+                      ),
+                    if (trailing != null) trailing!,
+                  ],
                 ),
-                const SizedBox(width: VynlSpacing.xs),
-                if (showOfflineBadge) ...<Widget>[
-                  Semantics(
-                    label: 'Available offline',
-                    child: Icon(
-                      Icons.offline_pin_outlined,
-                      size: 16,
-                      color: colors.inkSecondary,
-                    ),
-                  ),
-                  const SizedBox(width: VynlSpacing.xxs),
-                ],
-                if (isSelected && !isSelectionMode) ...<Widget>[
-                  Icon(
-                    Icons.equalizer_rounded,
-                    size: 16,
-                    color: colors.accent,
-                  ),
-                  const SizedBox(width: VynlSpacing.xxs),
-                ],
-                Text(
-                  formatPlaybackDuration(track.duration),
-                  style: VynlTypography.tabular(textTheme.labelSmall),
-                ),
-                if (!isSelectionMode && onMorePressed != null)
-                  IconButton(
-                    tooltip: 'More actions for ${track.title}',
-                    onPressed: onMorePressed,
-                    icon: Icon(
-                      Icons.more_vert_rounded,
-                      size: 20,
-                      color: colors.inkSecondary,
-                    ),
-                  )
-                else if (!isSelectionMode && onToggleLike != null)
-                  IconButton(
-                    tooltip: track.isLiked ? 'Unlike track' : 'Like track',
-                    onPressed: onToggleLike,
-                    icon: Icon(
-                      track.isLiked
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      size: 20,
-                      color:
-                          track.isLiked ? colors.accent : colors.inkSecondary,
-                    ),
-                  ),
-                if (trailing != null) trailing!,
-              ],
+              ),
             ),
           ),
         ),

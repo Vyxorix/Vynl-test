@@ -241,63 +241,26 @@ class _VynlShellState extends ConsumerState<VynlShell>
                 children: <Widget>[
                   Positioned.fill(child: bodyStack),
                   Positioned(
-                    left: VynlSpacing.sm,
-                    right: VynlSpacing.sm,
-                    bottom: VynlSpacing.xs,
+                    left: VynlSpacing.sm + 2,
+                    right: VynlSpacing.sm + 2,
+                    bottom: 0,
                     child: SafeArea(
                       top: false,
+                      minimum: const EdgeInsets.only(bottom: 10),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           const MiniPlayerBar(),
                           if (showMiniPlayer)
                             const SizedBox(height: VynlSpacing.xs),
-                          ClipRRect(
-                            borderRadius:
-                                BorderRadius.circular(VynlSpacing.pillRadius),
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: pillBg,
-                                  borderRadius: BorderRadius.circular(
-                                    VynlSpacing.pillRadius,
-                                  ),
-                                  border: Border.all(color: pillBorder),
-                                  boxShadow: <BoxShadow>[
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: isDark ? 0.45 : 0.10,
-                                      ),
-                                      blurRadius: 24,
-                                      offset: const Offset(0, 8),
-                                    ),
-                                  ],
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                  ),
-                                  child: NavigationBar(
-                                    height: 56,
-                                    selectedIndex: _selectedTab.index,
-                                    onDestinationSelected: (index) {
-                                      _selectTab(VynlTab.values[index]);
-                                    },
-                                    destinations: VynlTab.values
-                                        .map(
-                                          (tab) => NavigationDestination(
-                                            icon: Icon(tab.icon),
-                                            selectedIcon:
-                                                Icon(tab.selectedIcon),
-                                            label: tab.label,
-                                          ),
-                                        )
-                                        .toList(growable: false),
-                                  ),
-                                ),
-                              ),
-                            ),
+                          _FloatingPillNavBar(
+                            selectedIndex: _selectedTab.index,
+                            onSelected: (index) {
+                              _selectTab(VynlTab.values[index]);
+                            },
+                            pillBg: pillBg,
+                            pillBorder: pillBorder,
+                            isDark: isDark,
                           ),
                         ],
                       ),
@@ -306,6 +269,116 @@ class _VynlShellState extends ConsumerState<VynlShell>
                 ],
               ),
             ),
+    );
+  }
+}
+
+/// Sleek fixed-height floating capsule nav bar stripping Android system bar
+/// insets so 3-button and gesture bars never inflate the pill height.
+class _FloatingPillNavBar extends StatelessWidget {
+  const _FloatingPillNavBar({
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.pillBg,
+    required this.pillBorder,
+    required this.isDark,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+  final Color pillBg;
+  final Color pillBorder;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final alignmentX = switch (selectedIndex) {
+      0 => -1.0,
+      1 => 0.0,
+      _ => 1.0,
+    };
+    final activePillFill = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.08);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        child: Container(
+          height: 60,
+          decoration: BoxDecoration(
+            color: pillBg,
+            borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
+            border: Border.all(color: pillBorder),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.08),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            removeBottom: true,
+            child: MediaQuery.removeViewPadding(
+              context: context,
+              removeTop: true,
+              removeBottom: true,
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
+                    ),
+                    child: AnimatedAlign(
+                      duration: disableAnimations
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment(alignmentX, 0),
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / VynlTab.values.length,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: activePillFill,
+                            borderRadius: BorderRadius.circular(
+                              VynlSpacing.pillRadius,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 56,
+                    child: NavigationBar(
+                      height: 56,
+                      selectedIndex: selectedIndex,
+                      onDestinationSelected: onSelected,
+                      destinations: VynlTab.values
+                          .map(
+                            (tab) => NavigationDestination(
+                              icon: Icon(tab.icon),
+                              selectedIcon: Icon(tab.selectedIcon),
+                              label: tab.label,
+                            ),
+                          )
+                          .toList(growable: false),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

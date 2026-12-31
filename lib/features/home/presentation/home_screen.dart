@@ -2,16 +2,14 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:vynl/core/config/app_info.dart';
 import 'package:vynl/core/theme/artwork_palette.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
-import 'package:vynl/core/widgets/vynl_emblem.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
-import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/core/widgets/vynl_wordmark.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/library/presentation/library_track_tile.dart';
@@ -64,12 +62,15 @@ class HomeScreen extends ConsumerWidget {
         ),
       ),
     );
+    final hasEmbeddedArt = activeTrack?.artworkPath != null &&
+        activeTrack!.artworkPath!.isNotEmpty;
     final palette = paletteAsync.value ??
         ArtworkPalette.fallbackFor(
           colors,
           seed: activeTrack != null
               ? '${activeTrack.album}|${activeTrack.artist}'
               : null,
+          preferFixedAccent: hasEmbeddedArt,
         );
 
     final bottomDockClearance = playback.shouldShowMiniPlayer ? 152.0 : 96.0;
@@ -85,8 +86,8 @@ class HomeScreen extends ConsumerWidget {
               right: 0,
               child: AmbientArtworkGlow(
                 palette: palette,
-                height: 300,
-                intensity: 0.9,
+                height: 340,
+                intensity: 1.05,
               ),
             ),
           SafeArea(
@@ -104,19 +105,11 @@ class HomeScreen extends ConsumerWidget {
                     bottomDockClearance,
                   ),
                   children: <Widget>[
-                    Row(
+                    const Row(
                       children: <Widget>[
-                        const VynlEmblem(size: 26, semanticLabel: null),
-                        const SizedBox(width: VynlSpacing.xs),
-                        Text(
-                          AppInfo.appName,
-                          style: textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.4,
-                          ),
-                        ),
-                        const Spacer(),
-                        const ProfileSettingsButton(),
+                        VynlWordmark(height: 24),
+                        Spacer(),
+                        ProfileSettingsButton(),
                       ],
                     ),
                     const SizedBox(height: VynlSpacing.sm),
@@ -205,49 +198,43 @@ class HomeScreen extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: VynlSpacing.xxs),
-                        VynlSurfacePanel(
-                          padding: EdgeInsets.zero,
-                          borderRadius: VynlSpacing.panelRadius,
-                          child: Column(
-                            children: <Widget>[
-                              for (var i = 0;
-                                  i < library.recentTracks.length && i < 6;
-                                  i++) ...<Widget>[
-                                if (i > 0) const Divider(),
-                                LibraryTrackTile(
-                                  track: library.recentTracks[i],
-                                  isSelected: playback.shouldShowMiniPlayer &&
-                                      library.recentTracks[i].sourceKey ==
-                                          activeTrack?.id,
-                                  onTap: () {
-                                    unawaited(
-                                      ref
-                                          .read(
-                                            playbackControllerProvider.notifier,
-                                          )
-                                          .playQueue(
-                                            library.recentTracks
-                                                .map((t) => t.toTrackSummary())
-                                                .toList(growable: false),
-                                            initialIndex: i,
-                                          ),
-                                    );
-                                  },
-                                  onMorePressed: () {
-                                    final track = library.recentTracks[i];
-                                    unawaited(
-                                      showTrackActionsSheet(
-                                        context,
-                                        track: track,
-                                        onToggleLike: () => libraryController
-                                            .toggleTrackLiked(track),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ],
-                          ),
+                        Column(
+                          children: <Widget>[
+                            for (var i = 0;
+                                i < library.recentTracks.length && i < 6;
+                                i++)
+                              LibraryTrackTile(
+                                track: library.recentTracks[i],
+                                isSelected: playback.shouldShowMiniPlayer &&
+                                    library.recentTracks[i].sourceKey ==
+                                        activeTrack?.id,
+                                onTap: () {
+                                  unawaited(
+                                    ref
+                                        .read(
+                                          playbackControllerProvider.notifier,
+                                        )
+                                        .playQueue(
+                                          library.recentTracks
+                                              .map((t) => t.toTrackSummary())
+                                              .toList(growable: false),
+                                          initialIndex: i,
+                                        ),
+                                  );
+                                },
+                                onMorePressed: () {
+                                  final track = library.recentTracks[i];
+                                  unawaited(
+                                    showTrackActionsSheet(
+                                      context,
+                                      track: track,
+                                      onToggleLike: () => libraryController
+                                          .toggleTrackLiked(track),
+                                    ),
+                                  );
+                                },
+                              ),
+                          ],
                         ),
                       ],
                     ] else
@@ -356,28 +343,22 @@ class _RecentlyPlayedList extends ConsumerWidget {
         .map((entry) => entry.track.toTrackSummary())
         .toList(growable: false);
 
-    return VynlSurfacePanel(
-      padding: EdgeInsets.zero,
-      borderRadius: VynlSpacing.panelRadius,
-      child: Column(
-        children: <Widget>[
-          for (var i = 0; i < visible.length; i++) ...<Widget>[
-            if (i > 0) const Divider(),
-            LibraryTrackTile(
-              track: visible[i].track,
-              isSelected: visible[i].track.sourceKey == activeTrackId,
-              onTap: () {
-                unawaited(
-                  ref
-                      .read(playbackControllerProvider.notifier)
-                      .playQueue(summaries, initialIndex: i),
-                );
-              },
-              onMorePressed: () => onMorePressed(visible[i].track),
-            ),
-          ],
-        ],
-      ),
+    return Column(
+      children: <Widget>[
+        for (var i = 0; i < visible.length; i++)
+          LibraryTrackTile(
+            track: visible[i].track,
+            isSelected: visible[i].track.sourceKey == activeTrackId,
+            onTap: () {
+              unawaited(
+                ref
+                    .read(playbackControllerProvider.notifier)
+                    .playQueue(summaries, initialIndex: i),
+              );
+            },
+            onMorePressed: () => onMorePressed(visible[i].track),
+          ),
+      ],
     );
   }
 }
