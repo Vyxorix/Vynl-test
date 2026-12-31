@@ -54,10 +54,8 @@ final class AndroidPlatformActionsBridge implements PlatformActionsBridge {
           'isPlaying': isPlaying,
         },
       );
-    } on PlatformException {
-      // Widget updates are strictly best-effort.
-    } on MissingPluginException {
-      // Ignore in widget tests and non-Android hosts.
+    } on Object {
+      // Widget updates are strictly best-effort (safe without binding/plugin).
     }
   }
 }
