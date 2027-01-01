@@ -369,8 +369,9 @@ void main() {
       MaterialApp(theme: VynlTheme.light(), home: const PrivacyScreen()),
     );
     await tester.pumpAndSettle();
-    expect(find.text('LRCLIB (lrclib.net)'), findsOneWidget);
-    expect(find.textContaining('USE_BIOMETRIC'), findsOneWidget);
+    expect(find.text('Online music & saving offline'), findsOneWidget);
+    expect(find.text('Lyrics lookup'), findsOneWidget);
+    expect(find.textContaining('Fingerprint or face unlock'), findsOneWidget);
 
     await tester.pumpWidget(
       MaterialApp(theme: VynlTheme.light(), home: const LicensesScreen()),

@@ -176,6 +176,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: entry.$1,
+          themeAnimationDuration: Duration.zero,
           home: Scaffold(
             body: VynlFilterChip(
               label: const Text('Pinned'),
@@ -185,6 +186,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
       final chip = tester.widget<FilterChip>(find.byType(FilterChip));
       final renderedColor =
           DefaultTextStyle.of(tester.element(find.text('Pinned'))).style.color;

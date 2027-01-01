@@ -500,8 +500,8 @@ void main() {
     await tester.tap(find.text('Open Editor'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Find matches on LRCLIB'));
-    await tester.tap(find.text('Find matches on LRCLIB'));
+    await tester.ensureVisible(find.text('Find matching details'));
+    await tester.tap(find.text('Find matching details'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Review'));
     await tester.tap(find.text('Review'));

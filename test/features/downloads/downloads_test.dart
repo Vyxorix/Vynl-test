@@ -575,7 +575,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('No network connection'), findsOneWidget);
-    expect(find.text('Downloads & offline'), findsOneWidget);
+    expect(find.text('Offline storage'), findsOneWidget);
 
     // Enable Offline mode switch and confirm banner updates cleanly.
     await tester.tap(find.text('Offline mode'));
@@ -584,9 +584,9 @@ void main() {
 
     // Scroll to bottom to verify honest empty queue state.
     await tester.scrollUntilVisible(
-      find.text('No downloads'),
+      find.text('Nothing saved offline'),
       200,
     );
-    expect(find.text('No downloads'), findsOneWidget);
+    expect(find.text('Nothing saved offline'), findsOneWidget);
   });
 }
