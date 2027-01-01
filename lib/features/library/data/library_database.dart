@@ -134,7 +134,7 @@ final class DbTrackRecord {
 final class LibraryDatabase {
   LibraryDatabase._(this._dbPath, {this.singleInstance = true});
 
-  static const int schemaVersion = 8;
+  static const int schemaVersion = 9;
   static const String defaultFileName = 'vynl_library.db';
   static const String _keyLastScanMs = 'last_scan_ms';
 
@@ -188,6 +188,7 @@ final class LibraryDatabase {
         await _createListeningEventsV6(db);
         await _createBookmarksTableV7(db);
         await _createAnnotationsTableV8(db);
+        await _createOnlineCacheTablesV9(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -210,6 +211,9 @@ final class LibraryDatabase {
         }
         if (oldVersion < 8) {
           await _createAnnotationsTableV8(db);
+        }
+        if (oldVersion < 9) {
+          await _createOnlineCacheTablesV9(db);
         }
       },
     );
@@ -483,6 +487,41 @@ final class LibraryDatabase {
         rating INTEGER NOT NULL DEFAULT 0,
         notes TEXT NOT NULL DEFAULT '',
         tags TEXT NOT NULL DEFAULT '',
+        updated_at_ms INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createOnlineCacheTablesV9(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS online_track_cache (
+        track_url TEXT PRIMARY KEY,
+        video_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        thumbnail_url TEXT,
+        local_thumb_path TEXT,
+        cached_at_ms INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS online_playlist_cache (
+        playlist_url TEXT PRIMARY KEY,
+        playlist_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        uploader TEXT NOT NULL,
+        stream_count INTEGER NOT NULL DEFAULT 0,
+        thumbnail_url TEXT,
+        local_thumb_path TEXT,
+        items_json TEXT,
+        cached_at_ms INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS online_recommendations_cache (
+        cache_key TEXT PRIMARY KEY,
+        payload_json TEXT NOT NULL,
         updated_at_ms INTEGER NOT NULL
       )
     ''');

@@ -8,17 +8,21 @@ Vynl is built on a simple principle: **a music player should play your music wit
 - **No analytics or telemetry**: Vynl collects zero usage metrics, playback telemetry, device fingerprinting, or behavioral events.
 - **No crash-reporting SDKs**: Vynl includes no third-party crash reporters that automatically transmit device logs or stack traces.
 - **No advertising or tracking SDKs**: Zero ad networks, attribution SDKs, or cross-app identifiers are permitted in the codebase.
-- **No discovery or recommendation network traffic**: Because Vynl intentionally excludes music discovery and algorithmic recommendations, it never phones home to fetch trends, suggestions, or personalized feeds.
-- **On-device storage by default**: Track indexes, playlists, queues, listening activity (shown on Home), listening statistics (`listening_events`), local profile fields, and preferences remain strictly on your Android device. Users can pause event and history recording at any time via **Private listening session** or permanently wipe all statistics and listening history from **Listening stats**.
+- **Direct on-device online streaming (zero Vynl servers)**: Vynl never routes searches, stream URLs, or listening history through a Vynl backend server. Online audio extraction and optional related songs/playlists run directly from your Android device to YouTube via `NewPipeExtractor` (`GPL-3.0-only`) using your own Wi-Fi or mobile IP.
+- **On-device storage by default**: Track indexes, playlists, queues, listening activity (shown on Home), listening statistics (`listening_events`), local profile fields, cached online metadata/thumbnails, and preferences remain strictly on your Android device. Users can pause event and history recording at any time via **Private listening session**, clear online session cookies from **Settings → Privacy**, or disable all network traffic instantly via **Offline mode**.
 
 ## 2. Network & External Service Policy
 
-- **Phase 7 status**: Vynl performs **zero background network requests**. The only integrated online service is **LRCLIB** (`https://lrclib.net`), which is **disabled by default** (`Online lyrics (LRCLIB)` in Settings) and invoked strictly when the user enables it and explicitly taps Search. All MediaStore scanning, tag extraction, artwork caching, SQLite indexing, queue persistence, cached lyrics, manual LRC imports, storage inspection, and local audio playback work offline.
-- **Explicit user opt-in rule**: Any external music source or metadata/lyrics lookup must be disabled by default and triggered solely by explicit user configuration or action.
-- **Service disclosure**: Every external endpoint or service integrated into Vynl must be documented below before shipping:
+- **Online Music (YouTube / YouTube Music via `NewPipeExtractor`)**: Enabled by default in **Search** and **Home** recommendations while **Offline mode** is OFF, and toggled off instantly by **Offline mode** or inside **Settings → Music sources**.
+  - **Session cookies**: To reduce bot-check interruptions, Vynl stores YouTube session cookies (`CONSENT`, `VISITOR_INFO1_LIVE`, `PREF`) strictly inside app-private Android `SharedPreferences`, never logs or exports them in backups, and exposes **Clear online cookies** in **Settings → Privacy**.
+  - **Anti-abuse & rate limiting**: Search queries are debounced (`650ms`), metadata & thumbnails are cached locally in SQLite/disk, playlist audio streams are never pre-fetched (only the active track and at most 1 upcoming track resolve lazily), and HTTP `429`/`403`/`ReCaptchaException` responses trigger an immediate backoff pause with zero retry loops.
+  - **VPN note**: Residential Wi-Fi or mobile data is significantly less likely than datacenter VPN IPs to trigger YouTube bot checks.
+- **LRCLIB** (`https://lrclib.net`): Disabled by default (`Online lyrics (LRCLIB)` in Settings) and invoked strictly when enabled and triggered by the user.
+- **Service disclosure**: Every external endpoint or service integrated into Vynl is documented below:
 
-| Service / Endpoint | Purpose | Opt-in Required | Data Sent | Status |
+| Service / Endpoint | Purpose | Opt-in / Toggle | Data Sent | Status |
 | --- | --- | --- | --- | --- |
+| YouTube / YouTube Music (`NewPipeExtractor` direct on-device) | User search, audio stream resolution, explicit offline downloads, related songs/playlists | On by default (disabled by Offline mode or Music sources toggle) | Search query / video ID / playlist ID, direct session cookies (`CONSENT`, `VISITOR_INFO1_LIVE`, `PREF`) | Active |
 | LRCLIB (`https://lrclib.net/api/get`, `/api/search`) | User-triggered lyrics & optional track metadata lookup | Yes (off by default) | Track title, artist, album, duration, `User-Agent` (`Vynl/<version>` + repo URL) | Active (Phase 7) |
 
 *(LRCLIB licensing/rate-limit compliance: Vynl sends custom `User-Agent` / `X-User-Agent` headers, caches responses locally for offline reuse, spaces requests >= 500 ms apart, honors HTTP `429 Retry-After`, and always attributes LRCLIB in the UI. GitHub Actions runs purely at build time on source code to compile and ephemerally sign experimental APKs; it has no runtime presence inside the application.)*

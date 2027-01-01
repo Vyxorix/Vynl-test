@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
@@ -98,6 +99,17 @@ abstract final class VynlTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: textTheme.headlineSmall,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarIconBrightness:
+              isDark ? Brightness.light : Brightness.dark,
+          systemStatusBarContrastEnforced: false,
+          systemNavigationBarContrastEnforced: false,
+        ),
       ),
       cardTheme: CardThemeData(
         color: colors.surface,
@@ -176,7 +188,19 @@ abstract final class VynlTheme {
         secondarySelectedColor: colors.inkPrimary,
         side: BorderSide(color: colors.border),
         shape: const StadiumBorder(),
-        labelStyle: textTheme.labelMedium?.copyWith(color: colors.inkPrimary),
+        labelStyle: WidgetStateTextStyle.resolveWith((states) {
+          final base = textTheme.labelMedium ?? const TextStyle();
+          if (states.contains(WidgetState.disabled)) {
+            return base.copyWith(color: colors.inkSecondary);
+          }
+          if (states.contains(WidgetState.selected)) {
+            return base.copyWith(
+              color: colors.canvas,
+              fontWeight: FontWeight.w600,
+            );
+          }
+          return base.copyWith(color: colors.inkPrimary);
+        }),
         secondaryLabelStyle: textTheme.labelMedium?.copyWith(
           color: colors.canvas,
           fontWeight: FontWeight.w600,

@@ -7,6 +7,7 @@ import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
+import 'package:vynl/features/online/application/online_controller.dart';
 import 'package:vynl/features/sources/application/unified_search_service.dart';
 import 'package:vynl/features/sources/data/local_music_source_provider.dart';
 import 'package:vynl/features/sources/domain/music_source.dart';
@@ -92,6 +93,7 @@ class SourceRegistryController extends Notifier<SourceRegistryState> {
   SourceRegistryState build() {
     final store = ref.watch(localKeyValueStoreProvider);
     final local = ref.watch(localMusicSourceProvider);
+    final online = ref.watch(onlineMusicSourceProvider);
     final disabled = _decodeStringSet(
       store.getString(StorageKeys.disabledSourceIds),
     );
@@ -99,7 +101,7 @@ class SourceRegistryController extends Notifier<SourceRegistryState> {
       store.getString(StorageKeys.selectedSearchSourceIds),
     );
     return SourceRegistryState(
-      providers: <MusicSourceProvider>[local, ..._externalProviders],
+      providers: <MusicSourceProvider>[local, online, ..._externalProviders],
       disabledSourceIds: disabled,
       selectedSearchSourceIds: selected,
     );
@@ -117,8 +119,9 @@ class SourceRegistryController extends Notifier<SourceRegistryState> {
     );
     _externalProviders.add(provider);
     final local = ref.read(localMusicSourceProvider);
+    final online = ref.read(onlineMusicSourceProvider);
     state = state.copyWith(
-      providers: <MusicSourceProvider>[local, ..._externalProviders],
+      providers: <MusicSourceProvider>[local, online, ..._externalProviders],
     );
     return true;
   }
@@ -142,8 +145,9 @@ class SourceRegistryController extends Notifier<SourceRegistryState> {
     final nextErrors = Map<String, String>.from(state.errorMessagesBySource)
       ..remove(sourceId);
     final local = ref.read(localMusicSourceProvider);
+    final online = ref.read(onlineMusicSourceProvider);
     state = state.copyWith(
-      providers: <MusicSourceProvider>[local, ..._externalProviders],
+      providers: <MusicSourceProvider>[local, online, ..._externalProviders],
       disabledSourceIds: nextDisabled,
       selectedSearchSourceIds: nextSelected,
       errorMessagesBySource: nextErrors,

@@ -16,3 +16,10 @@
 
 # Flutter embedding optionally references Google Play Core deferred components.
 -dontwarn com.google.android.play.core.**
+
+# Keep NewPipeExtractor and Rhino JS cipher solver intact under R8 shrinking.
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.ClassFileWriter
+-dontwarn org.mozilla.javascript.tools.**
+-keep class org.schabi.newpipe.extractor.** { *; }
+-dontwarn org.schabi.newpipe.extractor.**

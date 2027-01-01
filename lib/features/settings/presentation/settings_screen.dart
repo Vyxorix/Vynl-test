@@ -18,6 +18,7 @@ import 'package:vynl/features/effects/presentation/equalizer_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
 import 'package:vynl/features/lyrics/application/lyrics_controller.dart';
+import 'package:vynl/features/online/application/online_controller.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/application/playback_enhancements.dart';
 import 'package:vynl/features/playback/data/replay_gain_reader.dart';
@@ -312,13 +313,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       runSpacing: VynlSpacing.xs,
                       children: <Widget>[
                         for (final section in VynlHomeSection.values)
-                          FilterChip(
-                            label: Text(section.label),
-                            selected: !hiddenHomeSections.contains(section.id),
-                            onSelected: (visible) => unawaited(
-                              hiddenHomeController.setVisible(section, visible),
+                          if (section != VynlHomeSection.recentlyAdded ||
+                              downloads.offlineMode)
+                            FilterChip(
+                              label: Text(section.label),
+                              selected:
+                                  !hiddenHomeSections.contains(section.id),
+                              onSelected: (visible) => unawaited(
+                                hiddenHomeController.setVisible(
+                                  section,
+                                  visible,
+                                ),
+                              ),
                             ),
-                          ),
                       ],
                     ),
                   ],
@@ -881,6 +888,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   );
                 },
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(
+                  Icons.cookie_outlined,
+                  color: colors.inkPrimary,
+                ),
+                title: const Text('Clear online session cookies'),
+                subtitle: const Text(
+                  'Reset YouTube session cookies stored on this device',
+                ),
+                onTap: () => unawaited(
+                  ref.read(onlineControllerProvider.notifier).clearCookies(),
+                ),
               ),
               const Divider(),
               ListTile(

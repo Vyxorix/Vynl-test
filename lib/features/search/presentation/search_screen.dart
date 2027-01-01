@@ -18,6 +18,9 @@ import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
+import 'package:vynl/features/online/application/online_controller.dart';
+import 'package:vynl/features/online/domain/online_models.dart';
+import 'package:vynl/features/online/presentation/online_playlist_screen.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/settings/application/visual_preferences.dart';
@@ -102,6 +105,7 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final TextEditingController _queryController = TextEditingController();
+  Timer? _onlineDebounce;
   String _query = '';
   String? _selectedHistoryItem;
   bool _isSearching = false;
@@ -110,11 +114,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   void dispose() {
+    _onlineDebounce?.cancel();
     _queryController.dispose();
     super.dispose();
   }
 
   void _clearQuery() {
+    _onlineDebounce?.cancel();
     _queryController.clear();
     _searchTicket++;
     setState(() {
@@ -132,10 +138,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
     _queryController.text = query;
     _queryController.selection = TextSelection.collapsed(offset: query.length);
-    unawaited(_onQueryChanged(query));
+    unawaited(_onQueryChanged(query, immediateOnline: true));
   }
 
-  Future<void> _onQueryChanged(String value) async {
+  Future<void> _onQueryChanged(
+    String value, {
+    bool immediateOnline = false,
+  }) async {
+    _onlineDebounce?.cancel();
     final trimmed = value.trim();
     final ticket = ++_searchTicket;
     setState(() {
@@ -156,24 +166,65 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final offlineMode = ref.read(downloadsControllerProvider).offlineMode;
     final searchService = ref.read(unifiedSearchServiceProvider);
 
-    final aggregated = await searchService.search(
-      query: trimmed,
-      providers: providers,
-      offlineMode: offlineMode,
-    );
+    final localProviders = providers
+        .where((p) => !p.descriptor.capabilities.requiresNetwork)
+        .toList(growable: false);
+    final onlineProviders = providers
+        .where((p) => p.descriptor.capabilities.requiresNetwork)
+        .toList(growable: false);
 
-    if (!mounted || ticket != _searchTicket) {
+    // Search local library immediately so typing feels instant.
+    if (localProviders.isNotEmpty) {
+      final localAggregated = await searchService.search(
+        query: trimmed,
+        providers: localProviders,
+        offlineMode: offlineMode,
+      );
+      if (!mounted || ticket != _searchTicket) {
+        return;
+      }
+      setState(() {
+        _result = localAggregated;
+        _isSearching = onlineProviders.isNotEmpty &&
+            !offlineMode &&
+            trimmed.length >= 2;
+      });
+    }
+
+    // Debounce direct YouTube requests (650ms, min 2 chars) to prevent spam.
+    if (onlineProviders.isEmpty || offlineMode || trimmed.length < 2) {
+      if (mounted && ticket == _searchTicket) {
+        setState(() => _isSearching = false);
+      }
       return;
     }
 
-    ref
-        .read(sourceRegistryProvider.notifier)
-        .recordSearchOutcomes(aggregated.outcomes);
+    Future<void> runFullSearch() async {
+      final aggregated = await searchService.search(
+        query: trimmed,
+        providers: providers,
+        offlineMode: offlineMode,
+      );
+      if (!mounted || ticket != _searchTicket) {
+        return;
+      }
+      ref
+          .read(sourceRegistryProvider.notifier)
+          .recordSearchOutcomes(aggregated.outcomes);
+      setState(() {
+        _result = aggregated;
+        _isSearching = false;
+      });
+    }
 
-    setState(() {
-      _result = aggregated;
-      _isSearching = false;
-    });
+    if (immediateOnline) {
+      await runFullSearch();
+    } else {
+      _onlineDebounce = Timer(
+        const Duration(milliseconds: 650),
+        () => unawaited(runFullSearch()),
+      );
+    }
   }
 
   @override
@@ -186,6 +237,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
     final downloadsState = ref.watch(downloadsControllerProvider);
     final recentSearches = ref.watch(recentSearchesControllerProvider);
+    final onlineState = ref.watch(onlineControllerProvider);
+    final onlineCtrl = ref.read(onlineControllerProvider.notifier);
     final disableBlur = ref.watch(
       visualAndScanPrefsProvider.select((p) => p.disableBlur),
     );
@@ -406,7 +459,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         ),
                       ),
                     ),
-                    if (trimmed.isEmpty && recentSearches.isNotEmpty)
+                    if (trimmed.isEmpty &&
+                        (recentSearches.isNotEmpty ||
+                            (!downloadsState.offlineMode &&
+                                (!onlineState.recommendations.isEmpty ||
+                                    onlineState.isBackedOff))))
                       SliverPadding(
                         padding:
                             EdgeInsets.symmetric(horizontal: horizontalPadding),
@@ -414,78 +471,249 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              VynlSectionHeader(
-                                title: 'Recent searches',
-                                trailing: TextButton(
-                                  onPressed: () {
-                                    setState(() => _selectedHistoryItem = null);
-                                    unawaited(
-                                      ref
-                                          .read(
-                                            recentSearchesControllerProvider
-                                                .notifier,
-                                          )
-                                          .clearAll(),
-                                    );
-                                  },
-                                  child: Text(
-                                    'Clear all',
-                                    style: textTheme.labelMedium?.copyWith(
-                                      color: colors.accent,
+                              if (recentSearches.isNotEmpty) ...<Widget>[
+                                VynlSectionHeader(
+                                  title: 'Recent searches',
+                                  trailing: TextButton(
+                                    onPressed: () {
+                                      setState(
+                                        () => _selectedHistoryItem = null,
+                                      );
+                                      unawaited(
+                                        ref
+                                            .read(
+                                              recentSearchesControllerProvider
+                                                  .notifier,
+                                            )
+                                            .clearAll(),
+                                      );
+                                    },
+                                    child: Text(
+                                      'Clear all',
+                                      style: textTheme.labelMedium?.copyWith(
+                                        color: colors.accent,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: VynlSpacing.xs,
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: VynlSpacing.xs,
+                                  ),
+                                  child: Text(
+                                    'Hold any item to remove it',
+                                    style: textTheme.labelSmall,
+                                  ),
                                 ),
-                                child: Text(
-                                  'Hold any item to remove it',
-                                  style: textTheme.labelSmall,
-                                ),
-                              ),
-                              VynlSurfacePanel(
-                                padding: EdgeInsets.zero,
-                                borderRadius: VynlSpacing.panelRadius,
-                                child: Column(
-                                  children: <Widget>[
-                                    for (var i = 0;
-                                        i < recentSearches.length;
-                                        i++) ...<Widget>[
-                                      if (i > 0) const Divider(),
-                                      _RecentSearchTile(
-                                        query: recentSearches[i],
-                                        isSelected: _selectedHistoryItem ==
+                                VynlSurfacePanel(
+                                  padding: EdgeInsets.zero,
+                                  borderRadius: VynlSpacing.panelRadius,
+                                  child: Column(
+                                    children: <Widget>[
+                                      for (var i = 0;
+                                          i < recentSearches.length;
+                                          i++) ...<Widget>[
+                                        if (i > 0) const Divider(),
+                                        _RecentSearchTile(
+                                          query: recentSearches[i],
+                                          isSelected: _selectedHistoryItem ==
+                                              recentSearches[i],
+                                          onTap: () => _applyHistoryQuery(
                                             recentSearches[i],
-                                        onTap: () => _applyHistoryQuery(
-                                          recentSearches[i],
+                                          ),
+                                          onLongPress: () {
+                                            setState(() {
+                                              _selectedHistoryItem =
+                                                  recentSearches[i];
+                                            });
+                                          },
+                                          onRemove: () {
+                                            final target = recentSearches[i];
+                                            setState(
+                                              () => _selectedHistoryItem = null,
+                                            );
+                                            unawaited(
+                                              ref
+                                                  .read(
+                                                    recentSearchesControllerProvider
+                                                        .notifier,
+                                                  )
+                                                  .removeQuery(target),
+                                            );
+                                          },
                                         ),
-                                        onLongPress: () {
-                                          setState(() {
-                                            _selectedHistoryItem =
-                                                recentSearches[i];
-                                          });
-                                        },
-                                        onRemove: () {
-                                          final target = recentSearches[i];
-                                          setState(
-                                            () => _selectedHistoryItem = null,
-                                          );
-                                          unawaited(
-                                            ref
-                                                .read(
-                                                  recentSearchesControllerProvider
-                                                      .notifier,
-                                                )
-                                                .removeQuery(target),
-                                          );
-                                        },
-                                      ),
+                                      ],
                                     ],
-                                  ],
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(height: VynlSpacing.lg),
+                              ],
+                              if (!downloadsState.offlineMode) ...<Widget>[
+                                if (onlineState.isBackedOff &&
+                                    onlineState.backoffMessage !=
+                                        null) ...<Widget>[
+                                  VynlSurfacePanel(
+                                    child: Row(
+                                      children: <Widget>[
+                                        Icon(
+                                          Icons.cloud_off_rounded,
+                                          size: 18,
+                                          color: colors.accent,
+                                        ),
+                                        const SizedBox(width: VynlSpacing.sm),
+                                        Expanded(
+                                          child: Text(
+                                            onlineState.backoffMessage!,
+                                            style: textTheme.bodySmall,
+                                          ),
+                                        ),
+                                        TextButton(
+                                          onPressed: () => unawaited(
+                                            onlineCtrl.clearBackoffAndRetry(),
+                                          ),
+                                          child: const Text('Retry'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: VynlSpacing.md),
+                                ],
+                                if (onlineState.recommendations.playlists
+                                    .isNotEmpty) ...<Widget>[
+                                  const VynlSectionHeader(
+                                    title: 'Recommended playlists',
+                                  ),
+                                  const SizedBox(height: VynlSpacing.xs),
+                                  SizedBox(
+                                    height: 158,
+                                    child: ListView.separated(
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: onlineState
+                                          .recommendations.playlists.length,
+                                      separatorBuilder: (context, index) =>
+                                          const SizedBox(width: VynlSpacing.sm),
+                                      itemBuilder: (context, index) {
+                                        final pl = onlineState
+                                            .recommendations.playlists[index];
+                                        return InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                          onTap: () {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute<void>(
+                                                builder: (_) =>
+                                                    OnlinePlaylistScreen(
+                                                  playlist: pl,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          child: SizedBox(
+                                            width: 112,
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: <Widget>[
+                                                VynlArtwork(
+                                                  artworkPath:
+                                                      pl.localThumbPath,
+                                                  fallbackSeed:
+                                                      '${pl.title}|'
+                                                      '${pl.uploader}',
+                                                  size: 112,
+                                                  borderRadius: 14,
+                                                ),
+                                                const SizedBox(
+                                                  height: VynlSpacing.xs,
+                                                ),
+                                                Text(
+                                                  pl.title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: textTheme.bodyMedium
+                                                      ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  pl.uploader,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: textTheme.labelSmall,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(height: VynlSpacing.md),
+                                ],
+                                if (onlineState.recommendations.songs
+                                    .isNotEmpty) ...<Widget>[
+                                  const VynlSectionHeader(
+                                    title: 'Recommended songs',
+                                  ),
+                                  const SizedBox(height: VynlSpacing.xxs),
+                                  for (var i = 0;
+                                      i <
+                                              onlineState.recommendations.songs
+                                                  .length &&
+                                          i < 6;
+                                      i++)
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: VynlArtwork(
+                                        artworkPath: onlineState.recommendations
+                                            .songs[i].localThumbPath,
+                                        fallbackSeed: '${onlineState
+                                            .recommendations.songs[i].title}|'
+                                            '${onlineState
+                                                .recommendations.songs[i].artist}',
+                                        size: 44,
+                                        borderRadius: 10,
+                                      ),
+                                      title: Text(
+                                        onlineState
+                                            .recommendations.songs[i].title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: Text(
+                                        onlineState
+                                            .recommendations.songs[i].artist,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      onTap: () {
+                                        final recs =
+                                            onlineState.recommendations.songs;
+                                        final queue = recs
+                                            .map(
+                                              (t) => t.toTrackSummary(
+                                                localFilePath: onlineCtrl
+                                                    .localFilePathForUrl(t.url),
+                                              ),
+                                            )
+                                            .toList(growable: false);
+                                        unawaited(
+                                          ref
+                                              .read(
+                                                playbackControllerProvider
+                                                    .notifier,
+                                              )
+                                              .playQueue(
+                                                queue,
+                                                initialIndex: i,
+                                              ),
+                                        );
+                                      },
+                                    ),
+                                ],
+                              ],
                             ],
                           ),
                         ),
@@ -656,6 +884,62 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         textTheme.labelSmall,
                                       ),
                                     ),
+                                    if (item.sourceId ==
+                                        OnlineSourceConstants.sourceId)
+                                      IconButton(
+                                        tooltip: onlineState
+                                                .completedDownloadsById
+                                                .containsKey(item.trackId)
+                                            ? 'Available offline'
+                                            : 'Download track',
+                                        onPressed: onlineState
+                                                    .completedDownloadsById
+                                                    .containsKey(
+                                                  item.trackId,
+                                                ) ||
+                                                onlineState.activeDownloadIds
+                                                    .contains(item.trackId)
+                                            ? null
+                                            : () => unawaited(
+                                                  onlineCtrl
+                                                      .downloadOnlineTrack(
+                                                    OnlineTrack(
+                                                      id: item.trackId,
+                                                      url: item.streamUri ?? '',
+                                                      title: item.title,
+                                                      artist: item.artist,
+                                                      durationMs: item
+                                                          .duration
+                                                          .inMilliseconds,
+                                                      thumbnailUrl:
+                                                          item.artworkUri,
+                                                      localThumbPath:
+                                                          item.artworkPath,
+                                                    ),
+                                                  ),
+                                                ),
+                                        icon: onlineState.activeDownloadIds
+                                                .contains(item.trackId)
+                                            ? const SizedBox(
+                                                width: 16,
+                                                height: 16,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                ),
+                                              )
+                                            : Icon(
+                                                onlineState
+                                                        .completedDownloadsById
+                                                        .containsKey(
+                                                  item.trackId,
+                                                )
+                                                    ? Icons.offline_pin_rounded
+                                                    : Icons.download_outlined,
+                                                size: 19,
+                                                color: colors.inkSecondary,
+                                              ),
+                                      ),
                                     IconButton(
                                       tooltip: 'More actions for ${item.title}',
                                       onPressed: () {

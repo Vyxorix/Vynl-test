@@ -7,6 +7,8 @@ import 'package:vynl/core/diagnostics/local_log.dart';
 import 'package:vynl/core/storage/local_key_value_store.dart';
 import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
+import 'package:vynl/features/online/application/online_controller.dart';
+import 'package:vynl/features/online/domain/online_models.dart';
 import 'package:vynl/features/playback/application/playback_enhancements.dart';
 import 'package:vynl/features/playback/data/playback_persistence_repository.dart';
 import 'package:vynl/features/playback/data/replay_gain_reader.dart';
@@ -297,25 +299,28 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     final startIdx = mappedIndex >= 0 ? mappedIndex : 0;
     final cleanQueue =
         playableItems.map((item) => item.track).toList(growable: false);
+    final activeSelected = cleanQueue[startIdx];
+    final isOnlineTrack =
+        OnlineSourceConstants.isYouTubeTrackUrl(activeSelected.streamUri);
 
     // Save current long-audio (>15m) progress before switching tracks.
     _saveLongAudioPosition(state.track, state.position);
     var resolvedInitialPos = initialPosition;
     if (resolvedInitialPos == Duration.zero) {
-      final remembered = _loadLongAudioPosition(cleanQueue[startIdx]);
+      final remembered = _loadLongAudioPosition(activeSelected);
       if (remembered != null) {
         resolvedInitialPos = remembered;
       }
     }
 
     // Update UI synchronously on frame 1 before any platform call awaits.
-    _engineHasLoadedQueue = true;
+    _engineHasLoadedQueue = !isOnlineTrack;
     _engineWasActive = false;
     _lastObservedIndex = startIdx;
     _lastRecordedHistoryTrackId = null;
     state = state.copyWith(
       status: PlaybackStatus.loading,
-      track: cleanQueue[startIdx],
+      track: activeSelected,
       queue: cleanQueue,
       currentIndex: startIdx,
       position: resolvedInitialPos,
@@ -331,6 +336,44 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       return;
     }
 
+    List<PlayableQueueItem> engineItems = playableItems;
+    var engineStartIdx = startIdx;
+    if (isOnlineTrack) {
+      final onlineCtrl = ref.read(onlineControllerProvider.notifier);
+      final localDownload =
+          onlineCtrl.localFilePathForUrl(activeSelected.streamUri);
+      if (localDownload != null) {
+        engineItems = <PlayableQueueItem>[
+          PlayableQueueItem(
+            track: activeSelected,
+            uri: Uri.file(localDownload),
+          ),
+        ];
+        engineStartIdx = 0;
+      } else {
+        final resolved = await onlineCtrl.resolveStreamUrl(
+          activeSelected.streamUri!,
+        );
+        if (!ref.mounted || state.track?.id != activeSelected.id) {
+          return;
+        }
+        final resolvedUri =
+            resolved != null ? Uri.tryParse(resolved.streamUrl) : null;
+        if (resolvedUri == null) {
+          final onlineErr = ref.read(onlineControllerProvider).errorMessage;
+          state = state.copyWith(
+            status: PlaybackStatus.error,
+            errorMessage: onlineErr ?? 'Unable to resolve online audio stream.',
+          );
+          return;
+        }
+        engineItems = <PlayableQueueItem>[
+          PlayableQueueItem(track: activeSelected, uri: resolvedUri),
+        ];
+        engineStartIdx = 0;
+      }
+    }
+
     final engine = ref.read(audioEngineProvider);
     final enhancements = ref.read(playbackEnhancementsProvider);
     await engine.setRepeatMode(state.repeatMode);
@@ -339,8 +382,8 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     await engine.setSkipSilenceEnabled(enhancements.skipSilence);
     await refreshReplayGain();
     await engine.loadQueue(
-      playableItems,
-      initialIndex: startIdx,
+      engineItems,
+      initialIndex: engineStartIdx,
       initialPosition: resolvedInitialPos,
       autoPlay: true,
     );
@@ -926,6 +969,38 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     } else if (_crossfadeInActive) {
       _crossfadeInActive = false;
       unawaited(_pushEffectiveVolume(crossfadeFactor: 1.0));
+    }
+
+    // Lazily pre-resolve at most ONE upcoming online track near track end.
+    if (event.status == PlaybackStatus.playing &&
+        activeTrack != null &&
+        activeTrack.duration.inSeconds > 30 &&
+        state.currentIndex + 1 < state.queue.length) {
+      final remainingSec =
+          (activeTrack.duration - event.position).inSeconds;
+      final ratio =
+          event.position.inMilliseconds / activeTrack.duration.inMilliseconds;
+      if (ratio >= 0.8 || remainingSec <= 25) {
+        final next = state.queue[state.currentIndex + 1];
+        ref
+            .read(onlineControllerProvider.notifier)
+            .prefetchNextIfNeeded(next.streamUri);
+      }
+    }
+
+    // Advance lazily through online queues when the single loaded track ends.
+    if (!_engineHasLoadedQueue &&
+        event.status == PlaybackStatus.completed &&
+        previousStatus != PlaybackStatus.completed &&
+        state.hasNext) {
+      final nextIdx = PlaybackQueueMath.resolveNextIndex(
+        queueLength: state.queue.length,
+        currentIndex: state.currentIndex,
+        repeatMode: state.repeatMode,
+      );
+      if (nextIdx != null) {
+        unawaited(playQueue(state.queue, initialIndex: nextIdx));
+      }
     }
 
     // Stop cleanly at end-of-track when Sleep Timer end-of-track mode is armed.

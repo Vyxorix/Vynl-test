@@ -446,6 +446,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               right: 2,
               top: 120,
               bottom: 168,
+              width: 88,
               child: _AlphaIndexRail(
                 tracks: visibleTracks,
                 sortBy: state.filter.sortBy,
@@ -1309,7 +1310,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 }
 
-class _AlphaIndexRail extends StatelessWidget {
+class _AlphaIndexRail extends StatefulWidget {
   const _AlphaIndexRail({
     required this.tracks,
     required this.sortBy,
@@ -1320,14 +1321,25 @@ class _AlphaIndexRail extends StatelessWidget {
   final LibrarySortOption sortBy;
   final ValueChanged<int> onJumpToIndex;
 
+  @override
+  State<_AlphaIndexRail> createState() => _AlphaIndexRailState();
+}
+
+class _AlphaIndexRailState extends State<_AlphaIndexRail> {
   static const String _letters = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+  String? _activeLetter;
+  String _displayedLetter = '';
+  int _activeSlot = -1;
+  double _activeDy = 0;
+  int? _lastJumpedIndex;
 
   Map<String, int> _buildIndexMap() {
     final map = <String, int>{};
-    for (var i = 0; i < tracks.length; i++) {
-      final raw = (sortBy == LibrarySortOption.artist
-              ? tracks[i].artist
-              : tracks[i].title)
+    for (var i = 0; i < widget.tracks.length; i++) {
+      final raw = (widget.sortBy == LibrarySortOption.artist
+              ? widget.tracks[i].artist
+              : widget.tracks[i].title)
           .trim()
           .toUpperCase();
       if (raw.isEmpty) {
@@ -1341,67 +1353,236 @@ class _AlphaIndexRail extends StatelessWidget {
     return map;
   }
 
-  void _handleLocalDy(double dy, double height, Map<String, int> indexMap) {
+  int? _resolveNearestTarget(int slot, Map<String, int> indexMap) {
+    final exact = indexMap[_letters[slot]];
+    if (exact != null) {
+      return exact;
+    }
+    for (var offset = 1; offset < _letters.length; offset++) {
+      final prev = slot - offset;
+      if (prev >= 0) {
+        final match = indexMap[_letters[prev]];
+        if (match != null) {
+          return match;
+        }
+      }
+      final next = slot + offset;
+      if (next < _letters.length) {
+        final match = indexMap[_letters[next]];
+        if (match != null) {
+          return match;
+        }
+      }
+    }
+    return null;
+  }
+
+  void _updateAtDy(double dy, double height, Map<String, int> indexMap) {
     if (height <= 0 || indexMap.isEmpty) {
       return;
     }
-    final ratio = (dy / height).clamp(0.0, 0.9999);
-    final letter = _letters[(ratio * _letters.length).floor()];
-    final target = indexMap[letter];
-    if (target != null) {
-      HapticFeedback.selectionClick();
-      onJumpToIndex(target);
+    final clampedDy = dy.clamp(0.0, height);
+    final ratio = (clampedDy / height).clamp(0.0, 0.9999);
+    final slot = (ratio * _letters.length).floor();
+    final letter = _letters[slot];
+    final target = _resolveNearestTarget(slot, indexMap);
+
+    if (_activeLetter != letter || (_activeDy - clampedDy).abs() > 0.5) {
+      setState(() {
+        _activeLetter = letter;
+        _displayedLetter = letter;
+        _activeSlot = slot;
+        _activeDy = clampedDy;
+      });
     }
+    if (target != null && target != _lastJumpedIndex) {
+      _lastJumpedIndex = target;
+      HapticFeedback.selectionClick();
+      widget.onJumpToIndex(target);
+    }
+  }
+
+  void _clearActive() {
+    if (_activeLetter == null && _lastJumpedIndex == null) {
+      return;
+    }
+    setState(() {
+      _activeLetter = null;
+      _activeSlot = -1;
+      _lastJumpedIndex = null;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.vynlColors;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final animDuration =
+        disableAnimations ? Duration.zero : const Duration(milliseconds: 120);
     final indexMap = _buildIndexMap();
     if (indexMap.length < 3) {
       return const SizedBox.shrink();
     }
+
     return LayoutBuilder(
-      builder: (context, constraints) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (d) => _handleLocalDy(
-          d.localPosition.dy,
-          constraints.maxHeight,
-          indexMap,
-        ),
-        onVerticalDragUpdate: (d) => _handleLocalDy(
-          d.localPosition.dy,
-          constraints.maxHeight,
-          indexMap,
-        ),
-        child: Container(
-          width: 22,
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          decoration: BoxDecoration(
-            color: colors.canvas.withValues(alpha: 0.35),
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: <Widget>[
-              for (var i = 0; i < _letters.length; i++)
-                Text(
-                  _letters[i],
-                  style: TextStyle(
-                    fontSize: 9,
-                    height: 1.0,
-                    fontWeight: indexMap.containsKey(_letters[i])
-                        ? FontWeight.w700
-                        : FontWeight.w400,
-                    color: indexMap.containsKey(_letters[i])
-                        ? colors.inkPrimary
-                        : colors.inkSecondary.withValues(alpha: 0.35),
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        final bubbleTop = (_activeDy - 22).clamp(
+          0.0,
+          (height - 44).clamp(0.0, height),
+        );
+
+        return Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.centerRight,
+          children: <Widget>[
+            Positioned(
+              right: 36,
+              top: bubbleTop,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _activeLetter != null ? 1.0 : 0.0,
+                  duration: animDuration,
+                  child: AnimatedScale(
+                    scale: _activeLetter != null ? 1.0 : 0.78,
+                    duration: animDuration,
+                    curve: Curves.easeOutCubic,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colors.inkPrimary,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.24),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        _displayedLetter,
+                        style: TextStyle(
+                          color: colors.canvas,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-            ],
-          ),
-        ),
-      ),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (d) => _updateAtDy(
+                  d.localPosition.dy,
+                  height,
+                  indexMap,
+                ),
+                onTapUp: (_) => _clearActive(),
+                onTapCancel: _clearActive,
+                onLongPressStart: (d) => _updateAtDy(
+                  d.localPosition.dy,
+                  height,
+                  indexMap,
+                ),
+                onLongPressMoveUpdate: (d) => _updateAtDy(
+                  d.localPosition.dy,
+                  height,
+                  indexMap,
+                ),
+                onLongPressEnd: (_) => _clearActive(),
+                onLongPressCancel: _clearActive,
+                onVerticalDragStart: (d) => _updateAtDy(
+                  d.localPosition.dy,
+                  height,
+                  indexMap,
+                ),
+                onVerticalDragUpdate: (d) => _updateAtDy(
+                  d.localPosition.dy,
+                  height,
+                  indexMap,
+                ),
+                onVerticalDragEnd: (_) => _clearActive(),
+                onVerticalDragCancel: _clearActive,
+                child: SizedBox(
+                  width: 28,
+                  height: height,
+                  child: Center(
+                    child: AnimatedContainer(
+                      duration: animDuration,
+                      width: _activeLetter != null ? 24 : 20,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      decoration: BoxDecoration(
+                        color: colors.canvas.withValues(
+                          alpha: _activeLetter != null ? 0.82 : 0.40,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        border: _activeLetter != null
+                            ? Border.all(
+                                color: colors.border.withValues(alpha: 0.7),
+                              )
+                            : null,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          for (var i = 0; i < _letters.length; i++)
+                            Builder(
+                              builder: (_) {
+                                final ch = _letters[i];
+                                final hasBucket = indexMap.containsKey(ch);
+                                final distance = _activeSlot >= 0
+                                    ? (i - _activeSlot).abs()
+                                    : 99;
+                                final isHeld = distance == 0;
+                                final isNeighbor = distance == 1;
+                                final fontSize = isHeld
+                                    ? 13.0
+                                    : isNeighbor
+                                        ? 10.5
+                                        : 9.0;
+                                final color = isHeld
+                                    ? colors.accent
+                                    : isNeighbor
+                                        ? colors.inkPrimary
+                                        : hasBucket
+                                            ? colors.inkPrimary
+                                            : colors.inkSecondary.withValues(
+                                                alpha: 0.35,
+                                              );
+                                return AnimatedDefaultTextStyle(
+                                  duration: animDuration,
+                                  style: TextStyle(
+                                    fontSize: fontSize,
+                                    height: 1.0,
+                                    fontWeight: isHeld
+                                        ? FontWeight.w800
+                                        : hasBucket || isNeighbor
+                                            ? FontWeight.w700
+                                            : FontWeight.w400,
+                                    color: color,
+                                  ),
+                                  child: Text(ch),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

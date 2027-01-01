@@ -223,9 +223,9 @@ void main() {
       ),
     );
     expect(registry.registerProvider(external), isTrue);
-    expect(container.read(sourceRegistryProvider).providers.length, 2);
+    expect(container.read(sourceRegistryProvider).providers.length, 3);
 
-    // Offline mode hides requiresNetwork provider cleanly.
+    // Offline mode hides requiresNetwork providers cleanly.
     await container
         .read(downloadsControllerProvider.notifier)
         .setOfflineMode(true);
@@ -233,7 +233,7 @@ void main() {
     await container
         .read(downloadsControllerProvider.notifier)
         .setOfflineMode(false);
-    expect(container.read(enabledMusicSourcesProvider).length, 2);
+    expect(container.read(enabledMusicSourcesProvider).length, 3);
 
     // Search source filter isolates selected provider.
     await registry.toggleSearchSourceFilter('ext_archive');
@@ -250,11 +250,11 @@ void main() {
       await registry.setProviderEnabled('ext_archive', enabled: false),
       isTrue,
     );
-    expect(container.read(enabledMusicSourcesProvider).length, 1);
+    expect(container.read(enabledMusicSourcesProvider).length, 2);
 
     // Unregistering cleans up provider and persisted filters.
     expect(await registry.unregisterProvider('ext_archive'), isTrue);
-    expect(container.read(sourceRegistryProvider).providers.length, 1);
+    expect(container.read(sourceRegistryProvider).providers.length, 2);
     expect(
       container.read(sourceRegistryProvider).disabledSourceIds,
       isEmpty,

@@ -117,8 +117,9 @@ class SourcesScreen extends ConsumerWidget {
                 ],
                 const SizedBox(height: VynlSpacing.md),
                 Text(
-                  'Additional sources appear here once added and stay off '
-                  'until you enable them.',
+                  'YouTube Music connects directly from your device with zero '
+                  'Vynl servers. Residential Wi-Fi or mobile data works more '
+                  'reliably than VPNs or datacenter IPs.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],

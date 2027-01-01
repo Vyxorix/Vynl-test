@@ -20,23 +20,14 @@ This document defines mandatory, permanent rules for every AI coding agent and c
 - **No hardcoded secrets**: Never commit API keys, tokens, passwords, signing keystores, or `key.properties` files.
 - **Verify before claiming**: Never mark a feature complete or claim a check/build works without running and observing verification results. Never mark a roadmap item complete merely because its UI exists.
 
-## 3. Product Scope — No Discovery System
+## 3. Product Scope — Online Streaming & Recommendations (Owner Direction, 2027-01-01)
 
-Vynl intentionally **does not include a music discovery or recommendation system**. This is a permanent product decision, not an unbuilt feature.
-
-Agents must **never** introduce:
-- A Discover tab or navigation destination.
-- Algorithmic music recommendations or "Made for you" mixes.
-- Personalized song, album, or artist suggestions.
-- Discovery feeds or trending music charts.
-- Endless radio, autoplay-similar-tracks, or recommendation queues.
-- Discovery-specific background jobs or network requests.
-
-Scope of core destinations:
-- **Home**: Displays only the user's existing music, local listening activity, and personal library shortcuts—never reinterpret Home as a recommendation feed.
-- **Search**: Searches only local library content and external sources the user explicitly enabled.
-
-Do not add any discovery functionality without explicit written direction from the project owner (Vyxorix).
+Per explicit written direction from the project owner (Vyxorix) on `2027-01-01`:
+- **Navigation stays 3 tabs**: `Home`, `Search`, and `Library`. Do not add a 4th Discover tab.
+- **Direct on-device online streaming (`NewPipeExtractor`, `GPL-3.0-only`)**: Enabled by default for user-initiated Search, Play, and explicit offline downloads inside Vynl. Zero Vynl backend/proxy servers, zero telemetry, zero ads, and zero mandatory accounts.
+- **Lightweight recommendations**: On-device taste signals (local plays, likes, ratings, `#tags`) combined with direct on-device YouTube Music related songs/playlists may appear in `Home` and `Search` (before typing) **only while Offline Mode is OFF**.
+- **Offline Mode behavior**: Turning Offline Mode ON halts all online requests, recommendations, and downloads immediately and switches `Home` back to showing local `Recently added` tracks (and exposes the `Recently added` toggle in Settings only when Offline Mode is ON).
+- **Extractor hygiene**: Persist session cookies locally in app-private storage (never exported or logged; clearable in Settings → Privacy), debounce Search (`650ms`), rate-limit requests, never pre-fetch playlist streams (resolve only the playing track and at most 1 upcoming track lazily), cache metadata/thumbnails in SQLite/disk, and back off immediately on HTTP `429`/`403`/`ReCaptchaException` with zero automatic retry loops.
 
 ## 4. Experimental Development Mode
 

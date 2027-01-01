@@ -10,10 +10,14 @@ import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
 import 'package:vynl/core/widgets/vynl_wordmark.dart';
+import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/library/presentation/library_track_tile.dart';
 import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
+import 'package:vynl/features/online/application/online_controller.dart';
+import 'package:vynl/features/online/domain/online_models.dart';
+import 'package:vynl/features/online/presentation/online_playlist_screen.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
@@ -45,6 +49,11 @@ class HomeScreen extends ConsumerWidget {
       visualAndScanPrefsProvider.select((p) => p.disableBlur),
     );
     final hiddenSections = ref.watch(homeHiddenSectionsProvider);
+    final offlineMode = ref.watch(
+      downloadsControllerProvider.select((s) => s.offlineMode),
+    );
+    final onlineState = ref.watch(onlineControllerProvider);
+    final onlineCtrl = ref.read(onlineControllerProvider.notifier);
     final library = ref.watch(libraryControllerProvider);
     final libraryController = ref.read(libraryControllerProvider.notifier);
     final playlistsState = ref.watch(playlistsControllerProvider);
@@ -157,6 +166,49 @@ class HomeScreen extends ConsumerWidget {
                             : const SizedBox.shrink(),
                       ),
                     ),
+                    if (!offlineMode) ...<Widget>[
+                      if (onlineState.isBackedOff &&
+                          onlineState.backoffMessage != null) ...<Widget>[
+                        _OnlineBackoffBanner(
+                          message: onlineState.backoffMessage!,
+                          onRetry: () =>
+                              unawaited(onlineCtrl.clearBackoffAndRetry()),
+                        ),
+                        const SizedBox(height: VynlSpacing.md),
+                      ],
+                      if (onlineState.recommendations.playlists.isNotEmpty) ...<
+                          Widget>[
+                        const VynlSectionHeader(title: 'Recommended playlists'),
+                        const SizedBox(height: VynlSpacing.xs),
+                        _RecommendedPlaylistsShelf(
+                          playlists: onlineState.recommendations.playlists,
+                        ),
+                        const SizedBox(height: VynlSpacing.lg),
+                      ],
+                      if (onlineState.recommendations.songs.isNotEmpty) ...<
+                          Widget>[
+                        VynlSectionHeader(
+                          title: 'Recommended for you',
+                          trailing: onlineState.recommendations.seedLabel !=
+                                  null
+                              ? Text(
+                                  onlineState.recommendations.seedLabel!,
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: colors.inkSecondary,
+                                  ),
+                                )
+                              : null,
+                        ),
+                        const SizedBox(height: VynlSpacing.xxs),
+                        _RecommendedSongsList(
+                          songs: onlineState.recommendations.songs,
+                          activeTrackId: playback.shouldShowMiniPlayer
+                              ? activeTrack?.id
+                              : null,
+                        ),
+                        const SizedBox(height: VynlSpacing.lg),
+                      ],
+                    ],
                     if (library.totalTrackCount > 0) ...<Widget>[
                       if (pinned.isNotEmpty &&
                           !hiddenSections.contains(
@@ -191,7 +243,8 @@ class HomeScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: VynlSpacing.lg),
                       ],
-                      if (library.recentTracks.isNotEmpty &&
+                      if (offlineMode &&
+                          library.recentTracks.isNotEmpty &&
                           !hiddenSections.contains(
                             VynlHomeSection.recentlyAdded.id,
                           )) ...<Widget>[
@@ -251,7 +304,7 @@ class HomeScreen extends ConsumerWidget {
                           ],
                         ),
                       ],
-                    ] else
+                    ] else if (offlineMode)
                       Padding(
                         padding: const EdgeInsets.only(top: VynlSpacing.xl),
                         child: VynlEmptyState(
@@ -518,6 +571,240 @@ class _ContinueListeningPanel extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _OnlineBackoffBanner extends StatelessWidget {
+  const _OnlineBackoffBanner({
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.vynlColors;
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(VynlSpacing.sm),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(VynlSpacing.panelRadius),
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(Icons.cloud_off_rounded, size: 18, color: colors.accent),
+          const SizedBox(width: VynlSpacing.sm),
+          Expanded(
+            child: Text(
+              message,
+              style: textTheme.bodySmall?.copyWith(color: colors.inkPrimary),
+            ),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecommendedPlaylistsShelf extends StatelessWidget {
+  const _RecommendedPlaylistsShelf({required this.playlists});
+
+  final List<OnlinePlaylist> playlists;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return SizedBox(
+      height: 164,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: playlists.length,
+        separatorBuilder: (context, index) =>
+            const SizedBox(width: VynlSpacing.sm),
+        itemBuilder: (context, index) {
+          final playlist = playlists[index];
+          return InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => OnlinePlaylistScreen(playlist: playlist),
+                ),
+              );
+            },
+            child: SizedBox(
+              width: 116,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  VynlArtwork(
+                    artworkPath: playlist.localThumbPath,
+                    fallbackSeed: '${playlist.title}|${playlist.uploader}',
+                    size: 116,
+                    borderRadius: 14,
+                  ),
+                  const SizedBox(height: VynlSpacing.xs),
+                  Text(
+                    playlist.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    playlist.uploader,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RecommendedSongsList extends ConsumerWidget {
+  const _RecommendedSongsList({
+    required this.songs,
+    required this.activeTrackId,
+  });
+
+  final List<OnlineTrack> songs;
+  final String? activeTrackId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.vynlColors;
+    final textTheme = Theme.of(context).textTheme;
+    final onlineState = ref.watch(onlineControllerProvider);
+    final onlineCtrl = ref.read(onlineControllerProvider.notifier);
+    final visible = songs.take(6).toList(growable: false);
+    final queue = visible
+        .map(
+          (t) => t.toTrackSummary(
+            localFilePath: onlineCtrl.localFilePathForUrl(t.url),
+          ),
+        )
+        .toList(growable: false);
+
+    return Column(
+      children: <Widget>[
+        for (var i = 0; i < visible.length; i++)
+          Builder(
+            builder: (_) {
+              final track = visible[i];
+              final isActive = 'yt_${track.id}' == activeTrackId;
+              final isDownloaded =
+                  onlineState.completedDownloadsById.containsKey(track.id);
+              final isDownloading =
+                  onlineState.activeDownloadIds.contains(track.id);
+              return InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  unawaited(
+                    ref
+                        .read(playbackControllerProvider.notifier)
+                        .playQueue(queue, initialIndex: i),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: VynlSpacing.xs,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      VynlArtwork(
+                        artworkPath: track.localThumbPath,
+                        fallbackSeed: '${track.title}|${track.artist}',
+                        size: 46,
+                        borderRadius: 10,
+                        isActive: isActive,
+                      ),
+                      const SizedBox(width: VynlSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              track.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontWeight: isActive
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: isActive
+                                    ? colors.accent
+                                    : colors.inkPrimary,
+                              ),
+                            ),
+                            Text(
+                              track.artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (track.durationMs > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Text(
+                            formatPlaybackDuration(
+                              Duration(milliseconds: track.durationMs),
+                            ),
+                            style: VynlTypography.tabular(textTheme.labelSmall),
+                          ),
+                        ),
+                      IconButton(
+                        tooltip: isDownloaded
+                            ? 'Available offline'
+                            : 'Download track',
+                        onPressed: isDownloaded || isDownloading
+                            ? null
+                            : () => unawaited(
+                                  onlineCtrl.downloadOnlineTrack(track),
+                                ),
+                        icon: isDownloading
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                isDownloaded
+                                    ? Icons.offline_pin_rounded
+                                    : Icons.download_outlined,
+                                size: 19,
+                                color: isDownloaded
+                                    ? colors.accent
+                                    : colors.inkSecondary,
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
     );
   }
 }

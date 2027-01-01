@@ -1,0 +1,723 @@
+package com.vyxorix.vynl
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.Headers
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request
+import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.exceptions.HttpResponseException
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
+import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.deliverysource.uri.UriDeliverySource
+import org.schabi.newpipe.extractor.stream.interfaces.AudioStream
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Direct on-device YouTube / YouTube Music extractor powered by NewPipeExtractor.
+ *
+ * Guarantees:
+ * - Zero Vynl backend servers; requests go directly from user device IP.
+ * - App-private cookie jar (CONSENT / VISITOR_INFO1_LIVE / PREF), never
+ *   exported in backups and clearable anytime via clearCookies().
+ * - Serialized stream extraction + minimum search spacing.
+ * - Immediate circuit-breaker backoff on HTTP 429 / 403 / ReCaptchaException.
+ */
+internal class OnlineAudioBridge(
+    private val context: Context,
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val searchExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val streamExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val downloadExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val cancelDownload = AtomicBoolean(false)
+
+    private val cookieJar = VynlSessionCookieJar(context)
+    private val httpClient: OkHttpClient =
+        OkHttpClient.Builder()
+            .cookieJar(cookieJar)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+
+    @Volatile private var initialized: Boolean = false
+    @Volatile private var backoffUntilMs: Long = 0L
+    @Volatile private var lastBackoffReason: String? = null
+    @Volatile private var lastSearchAtMs: Long = 0L
+
+    private fun ensureInitialized() {
+        if (initialized) return
+        synchronized(this) {
+            if (!initialized) {
+                NewPipe.init(OkHttpNewPipeDownloader(httpClient))
+                initialized = true
+            }
+        }
+    }
+
+    fun onMethodCall(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
+        when (call.method) {
+            "getStatus" -> result.success(buildStatusMap())
+            "resetBackoff" -> {
+                backoffUntilMs = 0L
+                lastBackoffReason = null
+                result.success(buildStatusMap())
+            }
+            "clearCookies" -> {
+                cookieJar.clearAll()
+                result.success(true)
+            }
+            "search" -> {
+                val query = call.argument<String>("query")?.trim().orEmpty()
+                val filter = call.argument<String>("filter") ?: "music_songs"
+                if (query.length < 2) {
+                    result.success(emptyMap<String, Any?>())
+                    return
+                }
+                checkBackoffOrRun(result, searchExecutor) {
+                    enforceSearchSpacing()
+                    performSearch(query, filter)
+                }
+            }
+            "resolveStream" -> {
+                val url = call.argument<String>("url")?.trim().orEmpty()
+                if (url.isEmpty()) {
+                    result.error("INVALID_URL", "Missing track URL.", null)
+                    return
+                }
+                checkBackoffOrRun(result, streamExecutor) {
+                    performResolveStream(url)
+                }
+            }
+            "getPlaylist" -> {
+                val url = call.argument<String>("url")?.trim().orEmpty()
+                if (url.isEmpty()) {
+                    result.error("INVALID_URL", "Missing playlist URL.", null)
+                    return
+                }
+                checkBackoffOrRun(result, searchExecutor) {
+                    performGetPlaylist(url)
+                }
+            }
+            "cacheThumbnail" -> {
+                val url = call.argument<String>("url")?.trim().orEmpty()
+                val cacheKey = call.argument<String>("cacheKey")?.trim().orEmpty()
+                if (url.isEmpty() || cacheKey.isEmpty()) {
+                    result.success(null)
+                    return
+                }
+                downloadExecutor.execute {
+                    val path = runCatching { downloadThumbnail(url, cacheKey) }.getOrNull()
+                    mainHandler.post { result.success(path) }
+                }
+            }
+            "downloadAudioStream" -> {
+                val streamUrl = call.argument<String>("streamUrl")?.trim().orEmpty()
+                val destinationPath = call.argument<String>("destinationPath")?.trim().orEmpty()
+                val tempPath = call.argument<String>("tempPath")?.trim().orEmpty()
+                if (streamUrl.isEmpty() || destinationPath.isEmpty() || tempPath.isEmpty()) {
+                    result.error("INVALID_ARGS", "Missing download arguments.", null)
+                    return
+                }
+                cancelDownload.set(false)
+                downloadExecutor.execute {
+                    try {
+                        val map = performDownloadAudio(streamUrl, destinationPath, tempPath)
+                        mainHandler.post { result.success(map) }
+                    } catch (e: Throwable) {
+                        mainHandler.post {
+                            handleError(result, e)
+                        }
+                    }
+                }
+            }
+            "cancelDownload" -> {
+                cancelDownload.set(true)
+                result.success(true)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun buildStatusMap(): Map<String, Any?> {
+        val remainingSec = ((backoffUntilMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+        return mapOf(
+            "extractorVersion" to EXTRACTOR_VERSION,
+            "backoffRemainingSec" to remainingSec,
+            "backoffReason" to if (remainingSec > 0L) lastBackoffReason else null,
+        )
+    }
+
+    private fun checkBackoffOrRun(
+        result: MethodChannel.Result,
+        executor: ExecutorService,
+        work: () -> Any?,
+    ) {
+        val remainingSec = ((backoffUntilMs - System.currentTimeMillis()) / 1000L)
+        if (remainingSec > 0L) {
+            result.error(
+                "BACKOFF_ACTIVE",
+                lastBackoffReason
+                    ?: "Temporarily paused after rate limiting. Wait a few minutes or toggle Airplane Mode for a fresh mobile IP.",
+                mapOf("backoffRemainingSec" to remainingSec),
+            )
+            return
+        }
+        executor.execute {
+            try {
+                ensureInitialized()
+                val out = work()
+                mainHandler.post { result.success(out) }
+            } catch (e: Throwable) {
+                mainHandler.post { handleError(result, e) }
+            }
+        }
+    }
+
+    private fun enforceSearchSpacing() {
+        val now = System.currentTimeMillis()
+        val elapsed = now - lastSearchAtMs
+        if (elapsed in 0 until MIN_SEARCH_SPACING_MS) {
+            try {
+                Thread.sleep(MIN_SEARCH_SPACING_MS - elapsed)
+            } catch (_: InterruptedException) {
+            }
+        }
+        lastSearchAtMs = System.currentTimeMillis()
+    }
+
+    private fun handleError(
+        result: MethodChannel.Result,
+        error: Throwable,
+    ) {
+        val msg = error.message.orEmpty()
+        when {
+            error is ReCaptchaException ||
+                msg.contains("429") ||
+                msg.contains("Too Many Requests", ignoreCase = true) ||
+                msg.contains("not a bot", ignoreCase = true) -> {
+                triggerBackoff(
+                    "Temporarily blocked by YouTube. Wait a few minutes or toggle Airplane Mode for a fresh mobile IP.",
+                )
+                result.error("RATE_LIMITED", lastBackoffReason, buildStatusMap())
+            }
+            error is HttpResponseException && msg.contains("403") -> {
+                triggerBackoff(
+                    "YouTube declined this stream request (403). Wait a few minutes, toggle Airplane Mode, or update Vynl if the issue persists.",
+                )
+                result.error("FORBIDDEN", lastBackoffReason, buildStatusMap())
+            }
+            msg.contains("403") -> {
+                triggerBackoff(
+                    "YouTube declined this stream request (403). Wait a few minutes, toggle Airplane Mode, or update Vynl if the issue persists.",
+                )
+                result.error("FORBIDDEN", lastBackoffReason, buildStatusMap())
+            }
+            else -> {
+                result.error(
+                    "EXTRACTOR_ERROR",
+                    if (msg.isNotBlank()) msg else "Online source unavailable right now.",
+                    buildStatusMap(),
+                )
+            }
+        }
+    }
+
+    private fun triggerBackoff(reason: String) {
+        backoffUntilMs = System.currentTimeMillis() + BACKOFF_DURATION_MS
+        lastBackoffReason = reason
+    }
+
+    private fun performSearch(
+        query: String,
+        filter: String,
+    ): Map<String, Any?> {
+        val yt = ServiceList.YouTube
+        val contentFilter =
+            when (filter) {
+                "music_playlists" -> YoutubeSearchQueryHandlerFactory.MUSIC_PLAYLISTS
+                "playlists" -> YoutubeSearchQueryHandlerFactory.PLAYLISTS
+                "all" -> YoutubeSearchQueryHandlerFactory.ALL
+                else -> YoutubeSearchQueryHandlerFactory.MUSIC_SONGS
+            }
+        val handler = yt.searchQHFactory.fromQuery(query, listOf(contentFilter), "")
+        val info = SearchInfo.getInfo(yt, handler)
+
+        val tracks = ArrayList<Map<String, Any?>>()
+        val playlists = ArrayList<Map<String, Any?>>()
+
+        for (item in info.relatedItems) {
+            when (item) {
+                is StreamInfoItem -> {
+                    val thumb = pickBestThumb(item.thumbnails.map { it.url })
+                    val durationMs = (item.duration.coerceAtLeast(0L)) * 1000L
+                    if (durationMs in 1L..30_000L && item.name.contains("#shorts", true)) {
+                        continue
+                    }
+                    tracks.add(
+                        mapOf(
+                            "id" to extractVideoId(item.url),
+                            "url" to item.url,
+                            "title" to item.name,
+                            "artist" to (item.uploaderName ?: "YouTube Music"),
+                            "durationMs" to durationMs,
+                            "thumbnailUrl" to thumb,
+                        ),
+                    )
+                }
+                is PlaylistInfoItem -> {
+                    playlists.add(
+                        mapOf(
+                            "id" to extractPlaylistId(item.url),
+                            "url" to item.url,
+                            "title" to item.name,
+                            "uploader" to (item.uploaderName ?: "YouTube Music"),
+                            "streamCount" to item.streamCount,
+                            "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
+                        ),
+                    )
+                }
+            }
+        }
+
+        return mapOf(
+            "tracks" to tracks,
+            "playlists" to playlists,
+        )
+    }
+
+    private fun performResolveStream(url: String): Map<String, Any?> {
+        val info = StreamInfo.getInfo(ServiceList.YouTube, url)
+        val audioStreams =
+            info.streams
+                .filterIsInstance<AudioStream>()
+                .filter { it.deliverySource is UriDeliverySource }
+
+        if (audioStreams.isEmpty()) {
+            throw IllegalStateException("No playable audio stream found.")
+        }
+
+        // Prefer efficient M4A/AAC or OPUS streams around 128-160 kbps for ExoPlayer.
+        val chosen =
+            audioStreams.maxByOrNull { s ->
+                val fmt = s.mediaFormat?.name.orEmpty()
+                val fmtScore =
+                    when {
+                        fmt.equals("M4A", true) -> 200
+                        fmt.equals("OPUS", true) -> 180
+                        fmt.equals("MP3", true) -> 120
+                        else -> 50
+                    }
+                val bitrate = s.averageBitrate ?: 0
+                val brScore = if (bitrate in 96..192) bitrate else bitrate / 2
+                fmtScore + brScore
+            } ?: audioStreams.first()
+
+        val uriObj = (chosen.deliverySource as UriDeliverySource).uri
+        val streamUrl = uriObj.uri
+        val ext =
+            when (chosen.mediaFormat?.name?.uppercase()) {
+                "OPUS" -> "opus"
+                "MP3" -> "mp3"
+                else -> "m4a"
+            }
+        val expiresMs =
+            if (uriObj.expirationTimestamp > 0L) {
+                uriObj.expirationTimestamp * 1000L
+            } else {
+                System.currentTimeMillis() + DEFAULT_STREAM_TTL_MS
+            }
+
+        val relatedTracks = ArrayList<Map<String, Any?>>()
+        val relatedPlaylists = ArrayList<Map<String, Any?>>()
+        for (item in info.relatedItems) {
+            when (item) {
+                is StreamInfoItem -> {
+                    if (relatedTracks.size >= 15) continue
+                    relatedTracks.add(
+                        mapOf(
+                            "id" to extractVideoId(item.url),
+                            "url" to item.url,
+                            "title" to item.name,
+                            "artist" to (item.uploaderName ?: "YouTube Music"),
+                            "durationMs" to (item.duration.coerceAtLeast(0L)) * 1000L,
+                            "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
+                        ),
+                    )
+                }
+                is PlaylistInfoItem -> {
+                    if (relatedPlaylists.size >= 8) continue
+                    relatedPlaylists.add(
+                        mapOf(
+                            "id" to extractPlaylistId(item.url),
+                            "url" to item.url,
+                            "title" to item.name,
+                            "uploader" to (item.uploaderName ?: "YouTube Music"),
+                            "streamCount" to item.streamCount,
+                            "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
+                        ),
+                    )
+                }
+            }
+        }
+
+        return mapOf(
+            "streamUrl" to streamUrl,
+            "extension" to ext,
+            "codec" to chosen.codec,
+            "bitrateKbps" to (chosen.averageBitrate ?: 0),
+            "sampleRateHz" to (chosen.sampleRate ?: 0),
+            "expiresAtMs" to expiresMs,
+            "relatedTracks" to relatedTracks,
+            "relatedPlaylists" to relatedPlaylists,
+        )
+    }
+
+    /**
+     * Metadata-only playlist load: NEVER calls StreamInfo.getInfo() for tracks.
+     */
+    private fun performGetPlaylist(url: String): Map<String, Any?> {
+        val info = PlaylistInfo.getInfo(ServiceList.YouTube, url)
+        val tracks = ArrayList<Map<String, Any?>>()
+        for (item in info.relatedItems) {
+            if (item is StreamInfoItem) {
+                tracks.add(
+                    mapOf(
+                        "id" to extractVideoId(item.url),
+                        "url" to item.url,
+                        "title" to item.name,
+                        "artist" to (item.uploaderName ?: "YouTube Music"),
+                        "durationMs" to (item.duration.coerceAtLeast(0L)) * 1000L,
+                        "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
+                    ),
+                )
+            }
+        }
+        return mapOf(
+            "id" to extractPlaylistId(url),
+            "url" to url,
+            "title" to info.name,
+            "uploader" to (info.uploaderName ?: "YouTube Music"),
+            "thumbnailUrl" to pickBestThumb(info.thumbnails.map { it.url }),
+            "tracks" to tracks,
+        )
+    }
+
+    private fun downloadThumbnail(url: String, cacheKey: String): String? {
+        val dir = File(context.filesDir, "vynl_artwork")
+        if (!dir.exists()) dir.mkdirs()
+        val hash = sha256Short(cacheKey)
+        val target = File(dir, "online_$hash.jpg")
+        if (target.exists() && target.length() > 0L) {
+            return target.absolutePath
+        }
+        val req = okhttp3.Request.Builder().url(url).get().build()
+        httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val bytes = resp.body.bytes()
+            if (bytes.isEmpty()) return null
+            FileOutputStream(target).use { out ->
+                out.write(bytes)
+                out.flush()
+            }
+        }
+        return target.absolutePath
+    }
+
+    private fun performDownloadAudio(
+        streamUrl: String,
+        destinationPath: String,
+        tempPath: String,
+    ): Map<String, Any?> {
+        val destFile = File(destinationPath)
+        val tempFile = File(tempPath)
+        destFile.parentFile?.mkdirs()
+
+        val existingBytes = if (tempFile.exists()) tempFile.length() else 0L
+        val reqBuilder = okhttp3.Request.Builder().url(streamUrl).get()
+        if (existingBytes > 0L) {
+            reqBuilder.header("Range", "bytes=$existingBytes-")
+        }
+
+        httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            if (resp.code == 429) {
+                throw ReCaptchaException("Rate limited downloading audio", streamUrl)
+            }
+            if (resp.code == 403) {
+                throw HttpResponseException("HTTP 403 Forbidden for $streamUrl")
+            }
+            if (!resp.isSuccessful && resp.code != 206) {
+                throw IllegalStateException("Download HTTP ${resp.code}")
+            }
+
+            val append = resp.code == 206 && existingBytes > 0L
+            val contentLen = resp.body.contentLength().coerceAtLeast(0L)
+            val totalBytes = if (append && contentLen > 0L) existingBytes + contentLen else contentLen
+            var written = if (append) existingBytes else 0L
+            val digest = MessageDigest.getInstance("SHA-256")
+
+            FileOutputStream(tempFile, append).use { out ->
+                resp.body.byteStream().use { input ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        if (cancelDownload.get()) {
+                            return mapOf("cancelled" to true, "bytesDownloaded" to written)
+                        }
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        out.write(buffer, 0, read)
+                        written += read
+                    }
+                    out.flush()
+                }
+            }
+
+            if (destFile.exists()) destFile.delete()
+            if (!tempFile.renameTo(destFile)) {
+                tempFile.copyTo(destFile, overwrite = true)
+                tempFile.delete()
+            }
+
+            destFile.inputStream().use { input ->
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val r = input.read(buf)
+                    if (r <= 0) break
+                    digest.update(buf, 0, r)
+                }
+            }
+            val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+            return mapOf(
+                "cancelled" to false,
+                "filePath" to destFile.absolutePath,
+                "bytesDownloaded" to written,
+                "totalBytes" to if (totalBytes > 0L) totalBytes else written,
+                "sha256" to sha256,
+            )
+        }
+    }
+
+    private fun pickBestThumb(urls: List<String>): String? {
+        if (urls.isEmpty()) return null
+        return urls.lastOrNull { it.startsWith("http") } ?: urls.firstOrNull()
+    }
+
+    private fun extractVideoId(url: String): String {
+        val marker = "v="
+        val idx = url.indexOf(marker)
+        if (idx >= 0) {
+            return url.substring(idx + marker.length).substringBefore('&').take(24)
+        }
+        return url.substringAfterLast('/').substringBefore('?').take(24)
+    }
+
+    private fun extractPlaylistId(url: String): String {
+        val marker = "list="
+        val idx = url.indexOf(marker)
+        if (idx >= 0) {
+            return url.substring(idx + marker.length).substringBefore('&').take(48)
+        }
+        return sha256Short(url)
+    }
+
+    private fun sha256Short(raw: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(raw.toByteArray(Charsets.UTF_8))
+        return digest.take(10).joinToString("") { "%02x".format(it) }
+    }
+
+    fun dispose() {
+        cancelDownload.set(true)
+        searchExecutor.shutdownNow()
+        streamExecutor.shutdownNow()
+        downloadExecutor.shutdownNow()
+    }
+
+    companion object {
+        const val CHANNEL_NAME = "com.vyxorix.vynl/online_audio"
+        const val EXTRACTOR_VERSION = "0.27.3"
+        private const val MIN_SEARCH_SPACING_MS = 800L
+        private const val BACKOFF_DURATION_MS = 180_000L
+        private const val DEFAULT_STREAM_TTL_MS = 4 * 60 * 60 * 1000L
+    }
+}
+
+private class OkHttpNewPipeDownloader(
+    private val client: OkHttpClient,
+) : Downloader() {
+    override fun execute(request: Request): Response {
+        val httpMethod = request.httpMethod()
+        val url = request.url()
+        val headers = request.headers()
+        val dataToSend = request.dataToSend()
+
+        val headerBuilder = Headers.Builder()
+        var hasUserAgent = false
+        for ((key, values) in headers) {
+            if (key.equals("User-Agent", ignoreCase = true)) {
+                hasUserAgent = true
+            }
+            for (value in values) {
+                headerBuilder.add(key, value)
+            }
+        }
+        if (!hasUserAgent) {
+            headerBuilder.add("User-Agent", DEFAULT_USER_AGENT)
+        }
+
+        val body =
+            if (dataToSend != null) {
+                val contentType =
+                    headers["Content-Type"]?.firstOrNull() ?: "application/octet-stream"
+                dataToSend.toRequestBody(contentType.toMediaType())
+            } else if (httpMethod.equals("POST", ignoreCase = true)) {
+                "".toRequestBody(null)
+            } else {
+                null
+            }
+
+        val okReq =
+            okhttp3.Request.Builder()
+                .url(url)
+                .headers(headerBuilder.build())
+                .method(httpMethod, body)
+                .build()
+
+        client.newCall(okReq).execute().use { resp ->
+            if (resp.code == 429) {
+                throw ReCaptchaException("reCaptcha Challenge requested", url)
+            }
+            val bodyString = resp.body.string()
+            val responseHeaders = HashMap<String, List<String>>()
+            for (name in resp.headers.names()) {
+                responseHeaders[name] = resp.headers.values(name)
+            }
+            return Response(
+                resp.code,
+                resp.message,
+                responseHeaders,
+                bodyString,
+                resp.request.url.toString(),
+            )
+        }
+    }
+
+    companion object {
+        private const val DEFAULT_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+    }
+}
+
+/**
+ * Lightweight app-private cookie jar preserving YouTube session continuity
+ * (CONSENT, VISITOR_INFO1_LIVE, PREF). Never logged and never exported in backups.
+ */
+private class VynlSessionCookieJar(
+    context: Context,
+) : CookieJar {
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val memory = HashMap<String, MutableMap<String, String>>()
+
+    init {
+        synchronized(this) {
+            for ((key, value) in prefs.all) {
+                if (value is String && key.contains('|')) {
+                    val host = key.substringBefore('|')
+                    val name = key.substringAfter('|')
+                    memory.getOrPut(host) { HashMap() }[name] = value
+                }
+            }
+            // Seed minimal consent cookie so requests stay on the player payload.
+            val ytMap = memory.getOrPut("youtube.com") { HashMap() }
+            if (!ytMap.containsKey("CONSENT")) {
+                ytMap["CONSENT"] = "YES+cb"
+                prefs.edit().putString("youtube.com|CONSENT", "YES+cb").apply()
+            }
+        }
+    }
+
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        val domainKey = normalizeDomain(url.host)
+        synchronized(this) {
+            val map = memory.getOrPut(domainKey) { HashMap() }
+            val editor = prefs.edit()
+            for (cookie in cookies) {
+                if (cookie.name == "CONSENT" ||
+                    cookie.name == "VISITOR_INFO1_LIVE" ||
+                    cookie.name == "PREF" ||
+                    cookie.name == "SOCS"
+                ) {
+                    map[cookie.name] = cookie.value
+                    editor.putString("$domainKey|${cookie.name}", cookie.value)
+                }
+            }
+            editor.apply()
+        }
+    }
+
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val domainKey = normalizeDomain(url.host)
+        val out = ArrayList<Cookie>()
+        synchronized(this) {
+            val map = memory[domainKey] ?: return emptyList()
+            for ((name, value) in map) {
+                val cookie =
+                    Cookie.Builder()
+                        .name(name)
+                        .value(value)
+                        .domain(domainKey)
+                        .path("/")
+                        .build()
+                out.add(cookie)
+            }
+        }
+        return out
+    }
+
+    fun clearAll() {
+        synchronized(this) {
+            memory.clear()
+            prefs.edit().clear().apply()
+        }
+    }
+
+    private fun normalizeDomain(host: String): String {
+        val lower = host.lowercase()
+        return when {
+            lower.endsWith("youtube.com") -> "youtube.com"
+            lower.endsWith("googlevideo.com") -> "googlevideo.com"
+            else -> lower
+        }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "vynl_online_cookies"
+    }
+}
