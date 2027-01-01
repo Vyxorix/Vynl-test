@@ -1334,7 +1334,8 @@ class _AlphaIndexRail extends StatelessWidget {
         continue;
       }
       final ch = raw[0];
-      final bucket = ch.compareTo('A') >= 0 && ch.compareTo('Z') <= 0 ? ch : '#';
+      final bucket =
+          ch.compareTo('A') >= 0 && ch.compareTo('Z') <= 0 ? ch : '#';
       map.putIfAbsent(bucket, () => i);
     }
     return map;

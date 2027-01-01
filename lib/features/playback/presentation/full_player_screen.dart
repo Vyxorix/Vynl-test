@@ -886,8 +886,10 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
             (
               'Output capability',
               <String>[
-                ?effects.capabilities.activeDevice.encodingHint,
-                ?effects.capabilities.activeDevice.sampleRateHint,
+                if (effects.capabilities.activeDevice.encodingHint != null)
+                  effects.capabilities.activeDevice.encodingHint!,
+                if (effects.capabilities.activeDevice.sampleRateHint != null)
+                  effects.capabilities.activeDevice.sampleRateHint!,
               ].join(' · '),
             ),
           (
