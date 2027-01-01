@@ -10,6 +10,7 @@ import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/features/online/application/online_controller.dart';
 import 'package:vynl/features/online/domain/online_models.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
+import 'package:vynl/features/playback/domain/playback_models.dart';
 
 /// Displays metadata-only tracks for an online playlist (never pre-fetches
 /// audio streams; extracts only the single track the user taps to play).

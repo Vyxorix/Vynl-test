@@ -336,15 +336,15 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       return;
     }
 
-    List<PlayableQueueItem> engineItems = playableItems;
+    List<PlayableMediaItem> engineItems = playableItems;
     var engineStartIdx = startIdx;
     if (isOnlineTrack) {
       final onlineCtrl = ref.read(onlineControllerProvider.notifier);
       final localDownload =
           onlineCtrl.localFilePathForUrl(activeSelected.streamUri);
       if (localDownload != null) {
-        engineItems = <PlayableQueueItem>[
-          PlayableQueueItem(
+        engineItems = <PlayableMediaItem>[
+          PlayableMediaItem(
             track: activeSelected,
             uri: Uri.file(localDownload),
           ),
@@ -367,8 +367,8 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
           );
           return;
         }
-        engineItems = <PlayableQueueItem>[
-          PlayableQueueItem(track: activeSelected, uri: resolvedUri),
+        engineItems = <PlayableMediaItem>[
+          PlayableMediaItem(track: activeSelected, uri: resolvedUri),
         ];
         engineStartIdx = 0;
       }
