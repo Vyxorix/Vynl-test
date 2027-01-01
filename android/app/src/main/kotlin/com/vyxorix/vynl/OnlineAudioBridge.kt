@@ -23,10 +23,9 @@ import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
-import org.schabi.newpipe.extractor.stream.deliverysource.uri.UriDeliverySource
-import org.schabi.newpipe.extractor.stream.interfaces.AudioStream
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -315,10 +314,8 @@ internal class OnlineAudioBridge(
 
     private fun performResolveStream(url: String): Map<String, Any?> {
         val info = StreamInfo.getInfo(ServiceList.YouTube, url)
-        val audioStreams =
-            info.streams
-                .filterIsInstance<AudioStream>()
-                .filter { it.deliverySource is UriDeliverySource }
+        val audioStreams: List<AudioStream> =
+            info.audioStreams.filter { it.content.isNotBlank() }
 
         if (audioStreams.isEmpty()) {
             throw IllegalStateException("No playable audio stream found.")
@@ -327,30 +324,27 @@ internal class OnlineAudioBridge(
         // Prefer efficient M4A/AAC or OPUS streams around 128-160 kbps for ExoPlayer.
         val chosen =
             audioStreams.maxByOrNull { s ->
-                val fmt = s.mediaFormat?.name.orEmpty()
+                val fmt = s.format?.name.orEmpty()
                 val fmtScore =
                     when {
                         fmt.equals("M4A", true) -> 200
                         fmt.equals("OPUS", true) -> 180
+                        fmt.equals("WEBMA_OPUS", true) -> 170
                         fmt.equals("MP3", true) -> 120
                         else -> 50
                     }
-                val bitrate = s.averageBitrate ?: 0
+                val bitrate = s.averageBitrate
                 val brScore = if (bitrate in 96..192) bitrate else bitrate / 2
                 fmtScore + brScore
             } ?: audioStreams.first()
 
-        val uriObj = (chosen.deliverySource as UriDeliverySource).uri
-        val streamUrl = uriObj.uri
-        val ext =
-            when (chosen.mediaFormat?.name?.uppercase()) {
-                "OPUS" -> "opus"
-                "MP3" -> "mp3"
-                else -> "m4a"
-            }
+        val streamUrl = chosen.content
+        val ext = chosen.format?.suffix?.takeIf { it.isNotBlank() } ?: "m4a"
+        val expireSec =
+            Regex("[?&]expire=(\\d+)").find(streamUrl)?.groupValues?.getOrNull(1)?.toLongOrNull()
         val expiresMs =
-            if (uriObj.expirationTimestamp > 0L) {
-                uriObj.expirationTimestamp * 1000L
+            if (expireSec != null && expireSec > 0L) {
+                expireSec * 1000L
             } else {
                 System.currentTimeMillis() + DEFAULT_STREAM_TTL_MS
             }
@@ -392,8 +386,8 @@ internal class OnlineAudioBridge(
             "streamUrl" to streamUrl,
             "extension" to ext,
             "codec" to chosen.codec,
-            "bitrateKbps" to (chosen.averageBitrate ?: 0),
-            "sampleRateHz" to (chosen.sampleRate ?: 0),
+            "bitrateKbps" to chosen.averageBitrate,
+            "sampleRateHz" to 0,
             "expiresAtMs" to expiresMs,
             "relatedTracks" to relatedTracks,
             "relatedPlaylists" to relatedPlaylists,
