@@ -225,9 +225,8 @@ class HomeScreen extends ConsumerWidget {
                         const SizedBox(height: VynlSpacing.xxs),
                         _RecommendedSongsList(
                           songs: onlineState.recommendations.songs,
-                          activeTrackId: shouldShowMiniPlayer
-                              ? activeTrack?.id
-                              : null,
+                          activeTrackId:
+                              shouldShowMiniPlayer ? activeTrack?.id : null,
                           allowNetwork: hasNetwork,
                         ),
                         const SizedBox(height: VynlSpacing.lg),
@@ -251,9 +250,8 @@ class HomeScreen extends ConsumerWidget {
                         const SizedBox(height: VynlSpacing.xs),
                         _RecentlyPlayedList(
                           entries: recentlyPlayed,
-                          activeTrackId: shouldShowMiniPlayer
-                              ? activeTrack?.id
-                              : null,
+                          activeTrackId:
+                              shouldShowMiniPlayer ? activeTrack?.id : null,
                           onMorePressed: (track) {
                             unawaited(
                               showTrackActionsSheet(

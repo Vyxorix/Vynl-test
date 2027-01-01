@@ -446,9 +446,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                   () => _showOnlineLibrary = nextOnline,
                                 );
                                 unawaited(
-                                  ref
-                                      .read(localKeyValueStoreProvider)
-                                      .setBool(
+                                  ref.read(localKeyValueStoreProvider).setBool(
                                         StorageKeys.libraryShowOnline,
                                         nextOnline,
                                       ),

@@ -620,8 +620,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                                   artworkPath:
                                                       pl.localThumbPath,
                                                   artworkUrl: pl.thumbnailUrl,
-                                                  allowNetwork: downloadsState
-                                                      .hasNetwork,
+                                                  allowNetwork:
+                                                      downloadsState.hasNetwork,
                                                   fallbackSeed: '${pl.title}|'
                                                       '${pl.uploader}',
                                                   size: 112,

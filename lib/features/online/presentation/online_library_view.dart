@@ -58,8 +58,7 @@ class OnlineLibrarySlivers extends ConsumerWidget {
                 _FolderRow(
                   icon: Icons.favorite_rounded,
                   title: 'Liked',
-                  subtitle:
-                      '$likedCount ${likedCount == 1 ? 'song' : 'songs'}',
+                  subtitle: '$likedCount ${likedCount == 1 ? 'song' : 'songs'}',
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -301,8 +300,7 @@ class OnlineLikedTracksScreen extends ConsumerWidget {
                       final queue = likedTracks
                           .map(
                             (t) => t.toTrackSummary(
-                              localFilePath:
-                                  onlineCtrl.localFilePathForTrack(
+                              localFilePath: onlineCtrl.localFilePathForTrack(
                                 trackId: t.id,
                                 url: t.url,
                               ),
