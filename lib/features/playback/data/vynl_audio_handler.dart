@@ -13,16 +13,16 @@ import 'package:vynl/features/playback/domain/playback_queue.dart';
 /// `MediaSession` notifications/lock-screen/Bluetooth media controls.
 final class VynlAudioHandler extends BaseAudioHandler
     with QueueHandler, SeekHandler {
-  static const String _defaultUserAgent =
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) '
-      'Gecko/20100101 Firefox/128.0';
-
   VynlAudioHandler()
       : _player = AudioPlayer(
           handleInterruptions: false,
           userAgent: _defaultUserAgent,
           useProxyForRequestHeaders: false,
         );
+
+  static const String _defaultUserAgent =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) '
+      'Gecko/20100101 Firefox/128.0';
 
   final AudioPlayer _player;
   final StreamController<AudioEngineEvent> _eventsController =
