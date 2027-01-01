@@ -105,6 +105,7 @@ class MiniPlayerBar extends ConsumerWidget {
                     actionTooltip: actionTooltip,
                     subtitleText: subtitleText,
                     disableAnimations: disableAnimations,
+                    allowNetwork: allowNetwork,
                     controller: controller,
                   )
                 : BackdropFilter(
@@ -122,6 +123,7 @@ class MiniPlayerBar extends ConsumerWidget {
                       actionTooltip: actionTooltip,
                       subtitleText: subtitleText,
                       disableAnimations: disableAnimations,
+                      allowNetwork: allowNetwork,
                       controller: controller,
                     ),
                   ),
@@ -144,6 +146,7 @@ class MiniPlayerBar extends ConsumerWidget {
     required String actionTooltip,
     required String subtitleText,
     required bool disableAnimations,
+    required bool allowNetwork,
     required PlaybackController controller,
   }) {
     final textTheme = Theme.of(context).textTheme;

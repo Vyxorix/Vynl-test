@@ -453,12 +453,11 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
     final audioInfo = audioInfoAsync.value ??
         (onlineStreamInfo != null
             ? AudioTechnicalInfo(
-                codecLabel: (onlineStreamInfo.codec?.isNotEmpty == true
-                        ? onlineStreamInfo.codec!
-                        : onlineStreamInfo.extension)
-                    .toUpperCase(),
-                bitrateKbps: onlineStreamInfo.bitrateKbps > 0
-                    ? onlineStreamInfo.bitrateKbps
+                mimeType:
+                    '${onlineStreamInfo.codec ?? ''} ${onlineStreamInfo.extension}'
+                        .trim(),
+                bitrateBps: onlineStreamInfo.bitrateKbps > 0
+                    ? onlineStreamInfo.bitrateKbps * 1000
                     : null,
               )
             : null);

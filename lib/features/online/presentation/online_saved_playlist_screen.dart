@@ -10,7 +10,6 @@ import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/online/application/online_controller.dart';
-import 'package:vynl/features/online/domain/online_models.dart';
 import 'package:vynl/features/online/presentation/online_playlist_sheets.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
