@@ -33,7 +33,6 @@ class MiniPlayerBar extends ConsumerWidget {
       visualAndScanPrefsProvider.select((p) => p.disableBlur),
     );
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textTheme = Theme.of(context).textTheme;
     final controller = ref.read(playbackControllerProvider.notifier);
     final paletteAsync = ref.watch(
       artworkPaletteProvider(
