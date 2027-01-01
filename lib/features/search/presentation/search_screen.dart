@@ -185,9 +185,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       }
       setState(() {
         _result = localAggregated;
-        _isSearching = onlineProviders.isNotEmpty &&
-            !offlineMode &&
-            trimmed.length >= 2;
+        _isSearching =
+            onlineProviders.isNotEmpty && !offlineMode && trimmed.length >= 2;
       });
     }
 
@@ -617,8 +616,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                                 VynlArtwork(
                                                   artworkPath:
                                                       pl.localThumbPath,
-                                                  fallbackSeed:
-                                                      '${pl.title}|'
+                                                  fallbackSeed: '${pl.title}|'
                                                       '${pl.uploader}',
                                                   size: 112,
                                                   borderRadius: 14,
@@ -669,10 +667,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                       leading: VynlArtwork(
                                         artworkPath: onlineState.recommendations
                                             .songs[i].localThumbPath,
-                                        fallbackSeed: '${onlineState
-                                            .recommendations.songs[i].title}|'
-                                            '${onlineState
-                                                .recommendations.songs[i].artist}',
+                                        fallbackSeed:
+                                            '${onlineState.recommendations.songs[i].title}|'
+                                            '${onlineState.recommendations.songs[i].artist}',
                                         size: 44,
                                         borderRadius: 10,
                                       ),
@@ -908,8 +905,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                                       url: item.streamUri ?? '',
                                                       title: item.title,
                                                       artist: item.artist,
-                                                      durationMs: item
-                                                          .duration
+                                                      durationMs: item.duration
                                                           .inMilliseconds,
                                                       thumbnailUrl:
                                                           item.artworkUri,

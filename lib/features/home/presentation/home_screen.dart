@@ -176,8 +176,8 @@ class HomeScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: VynlSpacing.md),
                       ],
-                      if (onlineState.recommendations.playlists.isNotEmpty) ...<
-                          Widget>[
+                      if (onlineState
+                          .recommendations.playlists.isNotEmpty) ...<Widget>[
                         const VynlSectionHeader(title: 'Recommended playlists'),
                         const SizedBox(height: VynlSpacing.xs),
                         _RecommendedPlaylistsShelf(
@@ -185,19 +185,19 @@ class HomeScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: VynlSpacing.lg),
                       ],
-                      if (onlineState.recommendations.songs.isNotEmpty) ...<
-                          Widget>[
+                      if (onlineState
+                          .recommendations.songs.isNotEmpty) ...<Widget>[
                         VynlSectionHeader(
                           title: 'Recommended for you',
-                          trailing: onlineState.recommendations.seedLabel !=
-                                  null
-                              ? Text(
-                                  onlineState.recommendations.seedLabel!,
-                                  style: textTheme.labelSmall?.copyWith(
-                                    color: colors.inkSecondary,
-                                  ),
-                                )
-                              : null,
+                          trailing:
+                              onlineState.recommendations.seedLabel != null
+                                  ? Text(
+                                      onlineState.recommendations.seedLabel!,
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: colors.inkSecondary,
+                                      ),
+                                    )
+                                  : null,
                         ),
                         const SizedBox(height: VynlSpacing.xxs),
                         _RecommendedSongsList(

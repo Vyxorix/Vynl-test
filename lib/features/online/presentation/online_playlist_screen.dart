@@ -38,12 +38,11 @@ class _OnlinePlaylistScreenState extends ConsumerState<OnlinePlaylistScreen> {
   }
 
   Future<void> _fetch({bool forceRefresh = false}) async {
-    final result = await ref
-        .read(onlineControllerProvider.notifier)
-        .loadPlaylist(
-          widget.playlist.url,
-          forceRefresh: forceRefresh,
-        );
+    final result =
+        await ref.read(onlineControllerProvider.notifier).loadPlaylist(
+              widget.playlist.url,
+              forceRefresh: forceRefresh,
+            );
     if (!mounted) {
       return;
     }

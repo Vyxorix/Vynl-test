@@ -198,9 +198,8 @@ class OnlineController extends Notifier<OnlineState> {
         if (error.isBackoff) {
           state = state.copyWith(
             isResolvingStream: false,
-            backoffRemainingSec: error.backoffRemainingSec > 0
-                ? error.backoffRemainingSec
-                : 180,
+            backoffRemainingSec:
+                error.backoffRemainingSec > 0 ? error.backoffRemainingSec : 180,
             backoffMessage: error.message,
             errorMessage: error.message,
           );

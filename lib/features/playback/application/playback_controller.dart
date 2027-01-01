@@ -976,8 +976,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
         activeTrack != null &&
         activeTrack.duration.inSeconds > 30 &&
         state.currentIndex + 1 < state.queue.length) {
-      final remainingSec =
-          (activeTrack.duration - event.position).inSeconds;
+      final remainingSec = (activeTrack.duration - event.position).inSeconds;
       final ratio =
           event.position.inMilliseconds / activeTrack.duration.inMilliseconds;
       if (ratio >= 0.8 || remainingSec <= 25) {
