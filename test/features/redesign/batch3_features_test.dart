@@ -3,6 +3,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vynl/core/storage/local_key_value_store.dart';
+import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/features/backup/data/backup_repository.dart';
 import 'package:vynl/features/backup/domain/backup_models.dart';
 import 'package:vynl/features/effects/domain/audio_effects_models.dart';
@@ -48,7 +49,9 @@ void main() {
       () async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
-    final store = await LocalKeyValueStore.create();
+    final store = await SharedPreferencesKeyValueStore.create(
+      allowList: StorageKeys.allowList,
+    );
     final db1 = await LibraryDatabase.openInMemory();
     final db2 = await LibraryDatabase.openInMemory();
     addTearDown(() async {
