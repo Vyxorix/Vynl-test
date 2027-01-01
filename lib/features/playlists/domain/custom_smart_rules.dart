@@ -46,8 +46,7 @@ class CustomSmartRule {
           !(track.genre ?? '').toLowerCase().contains(genreQ)) {
         continue;
       }
-      if (tagQ.isNotEmpty &&
-          !(ann?.tags ?? '').toLowerCase().contains(tagQ)) {
+      if (tagQ.isNotEmpty && !(ann?.tags ?? '').toLowerCase().contains(tagQ)) {
         continue;
       }
       if (minDurationMin > 0 && track.duration.inMinutes < minDurationMin) {

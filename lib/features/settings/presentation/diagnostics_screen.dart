@@ -37,9 +37,8 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
           ),
           IconButton(
             tooltip: 'Clear log',
-            onPressed: entries.isEmpty
-                ? null
-                : () => setState(VynlLocalLog.clear),
+            onPressed:
+                entries.isEmpty ? null : () => setState(VynlLocalLog.clear),
             icon: const Icon(Icons.delete_outline_rounded),
           ),
         ],

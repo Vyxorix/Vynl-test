@@ -123,9 +123,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen>
           IconButton(
             tooltip: 'Import AutoEq .txt',
             onPressed: () async {
-              final picked = await ref
-                  .read(backupFileBridgeProvider)
-                  .pickBackupFile();
+              final picked =
+                  await ref.read(backupFileBridgeProvider).pickBackupFile();
               if (picked == null || picked.content.trim().isEmpty) {
                 return;
               }
