@@ -105,9 +105,9 @@ class DuplicatesScreen extends ConsumerWidget {
                                 ref
                                     .read(playbackControllerProvider.notifier)
                                     .playQueue(
-                                      <TrackSummary>[copy.toTrackSummary()],
-                                      initialIndex: 0,
-                                    ),
+                                  <TrackSummary>[copy.toTrackSummary()],
+                                  initialIndex: 0,
+                                ),
                               );
                             },
                             icon: const Icon(Icons.play_arrow_rounded),

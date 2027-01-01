@@ -257,9 +257,8 @@ String _decodeUtf16(Uint8List bytes, {required bool bigEndian}) {
   }
   final codes = <int>[];
   for (var i = start; i + 1 < bytes.length; i += 2) {
-    final unit = be
-        ? (bytes[i] << 8) | bytes[i + 1]
-        : bytes[i] | (bytes[i + 1] << 8);
+    final unit =
+        be ? (bytes[i] << 8) | bytes[i + 1] : bytes[i] | (bytes[i + 1] << 8);
     if (unit == 0) break;
     codes.add(unit);
   }

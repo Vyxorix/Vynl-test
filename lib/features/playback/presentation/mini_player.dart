@@ -145,177 +145,168 @@ class MiniPlayerBar extends ConsumerWidget {
   }) {
     final textTheme = Theme.of(context).textTheme;
     return DecoratedBox(
-                decoration: BoxDecoration(
-                  color: glassColor,
-                  borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
-                  border: Border.all(color: borderColor),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color:
-                          Colors.black.withValues(alpha: isDark ? 0.42 : 0.1),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: Stack(
-                    alignment: Alignment.bottomCenter,
+      decoration: BoxDecoration(
+        color: glassColor,
+        borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
+        border: Border.all(color: borderColor),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.1),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Stack(
+          alignment: Alignment.bottomCenter,
+          children: <Widget>[
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragEnd: (details) {
+                final velocity = details.primaryVelocity ?? 0;
+                if (velocity < -260 && state.hasNext) {
+                  unawaited(controller.skipToNext());
+                } else if (velocity > 260 && state.hasPrevious) {
+                  unawaited(controller.skipToPrevious());
+                }
+              },
+              child: InkWell(
+                borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
+                onTap: () => _openFullPlayer(context, disableAnimations),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    8,
+                    7,
+                    6,
+                    7,
+                  ),
+                  child: Row(
                     children: <Widget>[
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onHorizontalDragEnd: (details) {
-                          final velocity = details.primaryVelocity ?? 0;
-                          if (velocity < -260 && state.hasNext) {
-                            unawaited(controller.skipToNext());
-                          } else if (velocity > 260 && state.hasPrevious) {
-                            unawaited(controller.skipToPrevious());
-                          }
-                        },
-                        child: InkWell(
-                          borderRadius:
-                              BorderRadius.circular(VynlSpacing.pillRadius),
-                          onTap: () =>
-                              _openFullPlayer(context, disableAnimations),
-                          child: Padding(
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                              8,
-                              7,
-                              6,
-                              7,
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                Hero(
-                                  tag: 'vynl_active_artwork',
-                                  child: VynlArtwork(
-                                    artworkPath: track.artworkPath,
-                                    fallbackSeed:
-                                        '${track.album}|${track.artist}',
-                                    size: 40,
-                                    borderRadius: 10,
-                                    fallbackIcon: state.isPlaying
-                                        ? Icons.graphic_eq_rounded
-                                        : Icons.music_note_rounded,
-                                    isActive: state.isPlaying,
-                                  ),
-                                ),
-                                const SizedBox(width: VynlSpacing.sm),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: <Widget>[
-                                      Text(
-                                        track.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: textTheme.bodyMedium?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.2,
-                                        ),
-                                      ),
-                                      Text(
-                                        subtitleText,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: textTheme.bodySmall?.copyWith(
-                                          height: 1.2,
-                                          color: state.hasError
-                                              ? colors.error
-                                              : colors.inkSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: actionTooltip,
-                                  onPressed: state.isLoading
-                                      ? null
-                                      : () {
-                                          unawaited(
-                                            controller.togglePlayPause(),
-                                          );
-                                        },
-                                  icon: Icon(actionIcon, size: 24),
-                                ),
-                                IconButton(
-                                  tooltip: 'Next track',
-                                  onPressed: state.hasNext
-                                      ? () {
-                                          unawaited(controller.skipToNext());
-                                        }
-                                      : null,
-                                  icon: const Icon(
-                                    Icons.skip_next_rounded,
-                                    size: 24,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                      Hero(
+                        tag: 'vynl_active_artwork',
+                        child: VynlArtwork(
+                          artworkPath: track.artworkPath,
+                          fallbackSeed: '${track.album}|${track.artist}',
+                          size: 40,
+                          borderRadius: 10,
+                          fallbackIcon: state.isPlaying
+                              ? Icons.graphic_eq_rounded
+                              : Icons.music_note_rounded,
+                          isActive: state.isPlaying,
                         ),
                       ),
-                      Positioned(
-                        left: 28,
-                        right: 28,
-                        bottom: 2,
-                        height: 2,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(99),
-                          child: state.isLoading
-                              ? LinearProgressIndicator(
-                                  color: accent,
-                                  backgroundColor: colors.surfaceMuted,
-                                )
-                              : SmoothPlaybackPosition(
-                                  trackId: track.id,
-                                  anchorPosition: state.position,
-                                  totalDuration: track.duration,
-                                  isPlaying: state.isPlaying,
-                                  speed: state.speed,
-                                  builder: (context, pos, fraction) {
-                                    final w =
-                                        state.isCompleted ? 1.0 : fraction;
-                                    return ColoredBox(
-                                      color: isDark
-                                          ? Colors.white.withValues(alpha: 0.09)
-                                          : colors.inkPrimary
-                                              .withValues(alpha: 0.10),
-                                      child: Align(
-                                        alignment:
-                                            AlignmentDirectional.centerStart,
-                                        child: FractionallySizedBox(
-                                          widthFactor: w,
-                                          child: DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              color: accent,
-                                              borderRadius:
-                                                  BorderRadius.circular(99),
-                                              boxShadow: <BoxShadow>[
-                                                BoxShadow(
-                                                  color: accent.withValues(
-                                                    alpha: 0.50,
-                                                  ),
-                                                  blurRadius: 6,
-                                                ),
-                                              ],
-                                            ),
-                                            child: const SizedBox.expand(),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
+                      const SizedBox(width: VynlSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              track.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                height: 1.2,
+                              ),
+                            ),
+                            Text(
+                              subtitleText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall?.copyWith(
+                                height: 1.2,
+                                color: state.hasError
+                                    ? colors.error
+                                    : colors.inkSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: actionTooltip,
+                        onPressed: state.isLoading
+                            ? null
+                            : () {
+                                unawaited(
+                                  controller.togglePlayPause(),
+                                );
+                              },
+                        icon: Icon(actionIcon, size: 24),
+                      ),
+                      IconButton(
+                        tooltip: 'Next track',
+                        onPressed: state.hasNext
+                            ? () {
+                                unawaited(controller.skipToNext());
+                              }
+                            : null,
+                        icon: const Icon(
+                          Icons.skip_next_rounded,
+                          size: 24,
                         ),
                       ),
                     ],
                   ),
                 ),
+              ),
+            ),
+            Positioned(
+              left: 28,
+              right: 28,
+              bottom: 2,
+              height: 2,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: state.isLoading
+                    ? LinearProgressIndicator(
+                        color: accent,
+                        backgroundColor: colors.surfaceMuted,
+                      )
+                    : SmoothPlaybackPosition(
+                        trackId: track.id,
+                        anchorPosition: state.position,
+                        totalDuration: track.duration,
+                        isPlaying: state.isPlaying,
+                        speed: state.speed,
+                        builder: (context, pos, fraction) {
+                          final w = state.isCompleted ? 1.0 : fraction;
+                          return ColoredBox(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.09)
+                                : colors.inkPrimary.withValues(alpha: 0.10),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: FractionallySizedBox(
+                                widthFactor: w,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: accent,
+                                    borderRadius: BorderRadius.circular(99),
+                                    boxShadow: <BoxShadow>[
+                                      BoxShadow(
+                                        color: accent.withValues(
+                                          alpha: 0.50,
+                                        ),
+                                        blurRadius: 6,
+                                      ),
+                                    ],
+                                  ),
+                                  child: const SizedBox.expand(),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -48,17 +48,26 @@ Uint8List _buildId3v23Uslt(String text) {
   final frameLen = body.length;
   final tagSize = 10 + frameLen;
   return Uint8List.fromList(<int>[
-    0x49, 0x44, 0x33, 3, 0, 0,
+    0x49,
+    0x44,
+    0x33,
+    3,
+    0,
+    0,
     (tagSize >> 21) & 0x7F,
     (tagSize >> 14) & 0x7F,
     (tagSize >> 7) & 0x7F,
     tagSize & 0x7F,
-    0x55, 0x53, 0x4C, 0x54,
+    0x55,
+    0x53,
+    0x4C,
+    0x54,
     (frameLen >> 24) & 0xFF,
     (frameLen >> 16) & 0xFF,
     (frameLen >> 8) & 0xFF,
     frameLen & 0xFF,
-    0, 0,
+    0,
+    0,
     ...body,
   ]);
 }

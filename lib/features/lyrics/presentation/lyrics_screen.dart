@@ -40,9 +40,7 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(
-          ref
-              .read(lyricsControllerProvider.notifier)
-              .loadCachedForTrack(
+          ref.read(lyricsControllerProvider.notifier).loadCachedForTrack(
                 widget.track.id,
                 filePath: widget.track.filePath,
               ),
@@ -153,9 +151,7 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           unawaited(
-            ref
-                .read(lyricsControllerProvider.notifier)
-                .loadCachedForTrack(
+            ref.read(lyricsControllerProvider.notifier).loadCachedForTrack(
                   activeTrack.id,
                   filePath: activeTrack.filePath,
                 ),

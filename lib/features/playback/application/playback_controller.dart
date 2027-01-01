@@ -102,8 +102,8 @@ class SavedQueueSnapshot {
       id: id,
       name: name,
       tracks: tracks,
-      currentIndex: ((raw['currentIndex'] as int?) ?? 0)
-          .clamp(0, tracks.length - 1),
+      currentIndex:
+          ((raw['currentIndex'] as int?) ?? 0).clamp(0, tracks.length - 1),
       positionMs: ((raw['positionMs'] as int?) ?? 0).clamp(0, 86400000),
     );
   }
