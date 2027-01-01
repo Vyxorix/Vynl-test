@@ -378,7 +378,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       //    offline), 2. memory index, 3. direct SQLite fallback so offline
       //    copies ALWAYS play locally even with zero internet connection.
       final explicitLocal = activeSelected.filePath;
-      String? localDownload = (explicitLocal != null &&
+      final String? localDownload = (explicitLocal != null &&
               explicitLocal.isNotEmpty &&
               File(explicitLocal).existsSync())
           ? explicitLocal
@@ -408,7 +408,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
         }
         final resolvedUri =
             resolved != null ? Uri.tryParse(resolved.streamUrl) : null;
-        if (resolvedUri == null) {
+        if (resolved == null || resolvedUri == null) {
           _isResolvingOnlineTrack = false;
           final onlineErr = ref.read(onlineControllerProvider).errorMessage;
           state = state.copyWith(
