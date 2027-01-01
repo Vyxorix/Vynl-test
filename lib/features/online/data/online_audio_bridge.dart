@@ -209,7 +209,9 @@ final class AndroidOnlineAudioBridge implements OnlineAudioBridge {
       }
       return OnlineStreamResolution(
         streamUrl: streamUrl,
+        proxyUrl: raw?['proxyUrl'] as String?,
         fallbackStreamUrl: raw?['fallbackStreamUrl'] as String?,
+        fallbackProxyUrl: raw?['fallbackProxyUrl'] as String?,
         headers: headers,
         extension: (raw?['extension'] as String?) ?? 'm4a',
         expiresAtMs: (raw?['expiresAtMs'] as num?)?.toInt() ??

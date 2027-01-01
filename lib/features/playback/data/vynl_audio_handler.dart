@@ -793,7 +793,10 @@ final class VynlAudioHandler extends BaseAudioHandler
     final headers = (rawHeaders != null && rawHeaders.isNotEmpty)
         ? Map<String, String>.of(rawHeaders)
         : <String, String>{};
-    final isRemote = item.uri.scheme == 'http' || item.uri.scheme == 'https';
+    final isLoopback =
+        item.uri.host == '127.0.0.1' || item.uri.host == 'localhost';
+    final isRemote = !isLoopback &&
+        (item.uri.scheme == 'http' || item.uri.scheme == 'https');
     if (isRemote &&
         !headers.keys.any((key) => key.toLowerCase() == 'user-agent')) {
       headers['User-Agent'] = _defaultUserAgent;

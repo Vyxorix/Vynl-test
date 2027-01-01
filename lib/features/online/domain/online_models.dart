@@ -301,7 +301,9 @@ class OnlineStreamResolution {
     required this.streamUrl,
     required this.extension,
     required this.expiresAtMs,
+    this.proxyUrl,
     this.fallbackStreamUrl,
+    this.fallbackProxyUrl,
     this.headers = const <String, String>{},
     this.codec,
     this.bitrateKbps = 0,
@@ -311,7 +313,9 @@ class OnlineStreamResolution {
   });
 
   final String streamUrl;
+  final String? proxyUrl;
   final String? fallbackStreamUrl;
+  final String? fallbackProxyUrl;
   final Map<String, String> headers;
   final String extension;
   final int expiresAtMs;

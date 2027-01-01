@@ -32,10 +32,19 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.io.BufferedOutputStream
+import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStreamReader
 import java.io.RandomAccessFile
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.LinkedHashMap
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
@@ -73,6 +82,11 @@ internal class OnlineAudioBridge(
             .writeTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
             .build()
+    private val streamProxy =
+        LocalOkHttpStreamProxy(
+            client = httpClient,
+            headersProvider = ::headersForStream,
+        )
 
     @Volatile private var initialized: Boolean = false
     @Volatile private var backoffUntilMs: Long = 0L
@@ -443,9 +457,17 @@ internal class OnlineAudioBridge(
             }
         }
 
+        val proxyUrl = runCatching { streamProxy.register(streamUrl, ext) }.getOrNull()
+        val fallbackExt = fallback?.format?.suffix?.takeIf { it.isNotBlank() } ?: ext
+        val fallbackProxyUrl = fallback?.let {
+            runCatching { streamProxy.register(it.content, fallbackExt) }.getOrNull()
+        }
+
         return mapOf(
             "streamUrl" to streamUrl,
+            "proxyUrl" to proxyUrl,
             "fallbackStreamUrl" to fallback?.content,
+            "fallbackProxyUrl" to fallbackProxyUrl,
             "headers" to headersForStream(streamUrl),
             "extension" to ext,
             "codec" to chosen.codec,
@@ -824,17 +846,9 @@ internal class OnlineAudioBridge(
         }
     }
 
-    private fun okhttp3.Request.Builder.applyHeaders(
-        headers: Map<String, String>,
-    ): okhttp3.Request.Builder {
-        for ((k, v) in headers) {
-            header(k, v)
-        }
-        return this
-    }
-
     private fun probeStreamStatus(url: String): String {
         val headers = headersForStream(url)
+        val proxyDiag = streamProxy.lastDiagnostic
         val clientTag = when {
             YoutubeParsingHelper.isVisionOsStreamingUrl(url) -> "visionos"
             YoutubeParsingHelper.isWebStreamingUrl(url) -> "web"
@@ -872,9 +886,9 @@ internal class OnlineAudioBridge(
                 } else {
                     ""
                 }
-            "HTTP $code0 client=$clientTag ct=$ct cr=$cr$midPart"
+            "HTTP $code0 client=$clientTag ct=$ct cr=$cr$midPart proxy=[$proxyDiag]"
         } catch (e: Throwable) {
-            "Probe error: ${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+            "Probe error: ${e.javaClass.simpleName}: ${e.message.orEmpty()} proxy=[$proxyDiag]"
         }
     }
 
@@ -963,6 +977,7 @@ internal class OnlineAudioBridge(
 
     fun dispose() {
         cancelDownload.set(true)
+        streamProxy.dispose()
         searchExecutor.shutdownNow()
         streamExecutor.shutdownNow()
         downloadExecutor.shutdownNow()
@@ -1131,5 +1146,243 @@ private class VynlSessionCookieJar(
 
     companion object {
         private const val PREFS_NAME = "vynl_online_cookies"
+    }
+}
+
+private fun okhttp3.Request.Builder.applyHeaders(
+    headers: Map<String, String>,
+): okhttp3.Request.Builder {
+    for ((k, v) in headers) {
+        header(k, v)
+    }
+    return this
+}
+
+/**
+ * In-process loopback-only (127.0.0.1) HTTP relay so ExoPlayer streams online
+ * audio through the exact same OkHttp client, HTTP/2 stack, TLS, and per-client
+ * headers used for verified offline saves. Protected by random per-stream tokens.
+ */
+private class LocalOkHttpStreamProxy(
+    private val client: OkHttpClient,
+    private val headersProvider: (String) -> Map<String, String>,
+) {
+    private data class ProxiedStream(
+        val upstreamUrl: String,
+        val extension: String,
+    )
+
+    private val lock = Any()
+    private val secureRandom = SecureRandom()
+    private val streams =
+        object : LinkedHashMap<String, ProxiedStream>(16, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<String, ProxiedStream>?,
+            ): Boolean = size > MAX_STREAMS
+        }
+    private val workerPool: ExecutorService =
+        Executors.newCachedThreadPool { r ->
+            Thread(r, "vynl-proxy-worker").apply { isDaemon = true }
+        }
+
+    @Volatile private var serverSocket: ServerSocket? = null
+    @Volatile private var port: Int = 0
+    @Volatile private var acceptThread: Thread? = null
+    @Volatile private var disposed: Boolean = false
+    @Volatile var lastDiagnostic: String = "unused"
+        private set
+
+    fun register(upstreamUrl: String, extension: String): String {
+        ensureStarted()
+        val rawBytes = ByteArray(16)
+        secureRandom.nextBytes(rawBytes)
+        val token = rawBytes.joinToString("") { "%02x".format(it) }
+        val safeExt = extension.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "m4a" }
+        synchronized(streams) {
+            streams[token] = ProxiedStream(upstreamUrl, safeExt)
+        }
+        return "http://127.0.0.1:$port/s/$token.$safeExt"
+    }
+
+    private fun ensureStarted() {
+        synchronized(lock) {
+            if (disposed) {
+                throw IllegalStateException("Stream proxy disposed")
+            }
+            val existing = serverSocket
+            if (existing != null && !existing.isClosed) {
+                return
+            }
+            val socket = ServerSocket(0, 16, InetAddress.getLoopbackAddress())
+            serverSocket = socket
+            port = socket.localPort
+            val thread = Thread({
+                while (!socket.isClosed && !disposed) {
+                    val clientSocket =
+                        try {
+                            socket.accept()
+                        } catch (_: IOException) {
+                            break
+                        }
+                    workerPool.execute { handleClient(clientSocket) }
+                }
+            }, "vynl-proxy-accept")
+            thread.isDaemon = true
+            acceptThread = thread
+            thread.start()
+        }
+    }
+
+    private fun handleClient(socket: Socket) {
+        socket.use { sock ->
+            sock.soTimeout = 10_000
+            val out = BufferedOutputStream(sock.getOutputStream(), IO_BUFFER_BYTES)
+            try {
+                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.ISO_8859_1))
+                val requestLine = reader.readLine() ?: return
+                val parts = requestLine.split(' ')
+                if (parts.size < 2) {
+                    writeSimpleResponse(out, 400, "Bad Request")
+                    return
+                }
+                val method = parts[0].uppercase()
+                if (method != "GET" && method != "HEAD") {
+                    writeSimpleResponse(out, 405, "Method Not Allowed")
+                    return
+                }
+                val path = parts[1].substringBefore('?')
+                var rangeHeader: String? = null
+                var headerCount = 0
+                while (headerCount < 64) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                    headerCount++
+                    val colon = line.indexOf(':')
+                    if (colon > 0) {
+                        val name = line.substring(0, colon).trim()
+                        if (name.equals("Range", ignoreCase = true)) {
+                            rangeHeader = line.substring(colon + 1).trim()
+                        }
+                    }
+                }
+                if (!path.startsWith("/s/")) {
+                    writeSimpleResponse(out, 404, "Not Found")
+                    return
+                }
+                val token = path.removePrefix("/s/").substringBefore('.')
+                val target = synchronized(streams) { streams[token] }
+                if (target == null) {
+                    writeSimpleResponse(out, 404, "Not Found")
+                    return
+                }
+
+                val reqBuilder = okhttp3.Request.Builder()
+                    .url(target.upstreamUrl)
+                    .applyHeaders(headersProvider(target.upstreamUrl))
+                    .header("Accept-Encoding", "identity")
+                if (!rangeHeader.isNullOrBlank()) {
+                    reqBuilder.header("Range", rangeHeader)
+                }
+                if (method == "HEAD") {
+                    reqBuilder.head()
+                } else {
+                    reqBuilder.get()
+                }
+
+                client.newCall(reqBuilder.build()).execute().use { resp ->
+                    val ct = resp.header("Content-Type")?.takeIf { it.isNotBlank() }
+                        ?: defaultMimeType(target.extension)
+                    val cr = resp.header("Content-Range").orEmpty()
+                    val body = resp.body
+                    val contentLen = body?.contentLength() ?: -1L
+                    val reason = resp.message.ifBlank {
+                        when (resp.code) {
+                            200 -> "OK"
+                            206 -> "Partial Content"
+                            403 -> "Forbidden"
+                            404 -> "Not Found"
+                            416 -> "Range Not Satisfiable"
+                            else -> "Status"
+                        }
+                    }
+                    lastDiagnostic =
+                        "HTTP ${resp.code} range=${rangeHeader ?: "none"} ct=${ct.substringBefore(';')} cr=$cr"
+
+                    val headerText = StringBuilder()
+                        .append("HTTP/1.1 ").append(resp.code).append(' ').append(reason).append("\r\n")
+                        .append("Content-Type: ").append(ct).append("\r\n")
+                        .append("Accept-Ranges: bytes\r\n")
+                    if (cr.isNotEmpty()) {
+                        headerText.append("Content-Range: ").append(cr).append("\r\n")
+                    }
+                    if (contentLen >= 0L) {
+                        headerText.append("Content-Length: ").append(contentLen).append("\r\n")
+                    }
+                    headerText.append("Connection: close\r\n\r\n")
+                    out.write(headerText.toString().toByteArray(Charsets.ISO_8859_1))
+                    out.flush()
+
+                    if (method == "HEAD" || body == null) {
+                        return
+                    }
+                    var sent = 0L
+                    try {
+                        body.byteStream().use { input ->
+                            val buf = ByteArray(IO_BUFFER_BYTES)
+                            while (!disposed) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                out.write(buf, 0, n)
+                                sent += n.toLong()
+                            }
+                            out.flush()
+                        }
+                        if (sent > 0L) {
+                            lastDiagnostic = "$lastDiagnostic sent=$sent"
+                        }
+                    } catch (_: IOException) {
+                        // Normal when ExoPlayer seeks or skips and closes the socket.
+                        if (sent > 0L) {
+                            lastDiagnostic = "$lastDiagnostic sent=$sent"
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                lastDiagnostic = "ERR ${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+                runCatching { writeSimpleResponse(out, 502, "Bad Gateway") }
+            }
+        }
+    }
+
+    private fun writeSimpleResponse(out: BufferedOutputStream, code: Int, reason: String) {
+        val raw = "HTTP/1.1 $code $reason\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        out.write(raw.toByteArray(Charsets.ISO_8859_1))
+        out.flush()
+    }
+
+    private fun defaultMimeType(ext: String): String =
+        when (ext.lowercase()) {
+            "m4a", "mp4", "aac" -> "audio/mp4"
+            "mp3" -> "audio/mpeg"
+            "opus", "webm", "weba" -> "audio/webm"
+            "ogg", "oga" -> "audio/ogg"
+            else -> "application/octet-stream"
+        }
+
+    fun dispose() {
+        disposed = true
+        synchronized(lock) {
+            runCatching { serverSocket?.close() }
+            serverSocket = null
+        }
+        synchronized(streams) {
+            streams.clear()
+        }
+        workerPool.shutdownNow()
+    }
+
+    companion object {
+        private const val MAX_STREAMS = 16
+        private const val IO_BUFFER_BYTES = 64 * 1024
     }
 }

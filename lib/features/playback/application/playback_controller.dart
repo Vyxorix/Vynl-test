@@ -408,8 +408,9 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
             state.track?.id != activeSelected.id) {
           return;
         }
-        final resolvedUri =
-            resolved != null ? Uri.tryParse(resolved.streamUrl) : null;
+        final resolvedUri = resolved != null
+            ? Uri.tryParse(resolved.proxyUrl ?? resolved.streamUrl)
+            : null;
         if (resolved == null || resolvedUri == null) {
           _isResolvingOnlineTrack = false;
           final onlineErr = ref.read(onlineControllerProvider).errorMessage;
@@ -419,14 +420,20 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
           );
           return;
         }
+        final useProxy =
+            resolved.proxyUrl != null && resolved.proxyUrl!.isNotEmpty;
         _activePrimaryStreamUrl = resolved.streamUrl;
-        _activeFallbackStreamUrl = resolved.fallbackStreamUrl;
-        _activeStreamHeaders = resolved.headers;
+        _activeFallbackStreamUrl =
+            resolved.fallbackProxyUrl ?? resolved.fallbackStreamUrl;
+        _activeStreamHeaders =
+            useProxy ? const <String, String>{} : resolved.headers;
         engineItems = <PlayableMediaItem>[
           PlayableMediaItem(
             track: activeSelected,
             uri: resolvedUri,
-            headers: resolved.headers.isNotEmpty ? resolved.headers : null,
+            headers: !useProxy && resolved.headers.isNotEmpty
+                ? resolved.headers
+                : null,
           ),
         ];
         engineStartIdx = 0;
