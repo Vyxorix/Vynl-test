@@ -720,6 +720,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const Divider(),
               SwitchListTile(
+                value: ref.watch(dataSaverEnabledProvider),
+                onChanged: (enabled) => unawaited(
+                  ref
+                      .read(dataSaverEnabledProvider.notifier)
+                      .setEnabled(enabled),
+                ),
+                title: const Text('Data saver'),
+                subtitle: const Text(
+                  'Only prepare 1 song ahead to save mobile data',
+                ),
+                contentPadding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.xxs,
+                ),
+              ),
+              const Divider(),
+              SwitchListTile(
                 value: onlineLyricsEnabled,
                 onChanged: (enabled) => unawaited(
                   ref

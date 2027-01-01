@@ -194,8 +194,21 @@ final class AndroidOnlineAudioBridge implements OnlineAudioBridge {
           }
         }
       }
+      final rawHeaders = raw?['headers'];
+      final headers = <String, String>{};
+      if (rawHeaders is Map<Object?, Object?>) {
+        for (final entry in rawHeaders.entries) {
+          final k = entry.key?.toString();
+          final v = entry.value?.toString();
+          if (k != null && k.isNotEmpty && v != null && v.isNotEmpty) {
+            headers[k] = v;
+          }
+        }
+      }
       return OnlineStreamResolution(
         streamUrl: streamUrl,
+        fallbackStreamUrl: raw?['fallbackStreamUrl'] as String?,
+        headers: headers,
         extension: (raw?['extension'] as String?) ?? 'm4a',
         expiresAtMs: (raw?['expiresAtMs'] as num?)?.toInt() ??
             DateTime.now().add(const Duration(hours: 4)).millisecondsSinceEpoch,

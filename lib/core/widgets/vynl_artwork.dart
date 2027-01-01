@@ -54,17 +54,30 @@ class VynlArtwork extends StatelessWidget {
   final bool isActive;
 
   static String? normalizeHttpUrl(String? raw) {
-    final trimmed = raw?.trim();
+    var trimmed = raw?.trim();
     if (trimmed == null || trimmed.isEmpty) {
       return null;
     }
     if (trimmed.startsWith('//')) {
-      return 'https:$trimmed';
+      trimmed = 'https:$trimmed';
     }
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return trimmed;
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      return null;
     }
-    return null;
+    // Upgrade low-res Google/music cover art URLs to crisp 1080px HD.
+    if (trimmed.contains('googleusercontent.com') ||
+        trimmed.contains('ggpht.com')) {
+      final sizeRe = RegExp(r'=w\d+-h\d+[^/?&]*|=s\d+[^/?&]*');
+      if (sizeRe.hasMatch(trimmed)) {
+        return trimmed.replaceFirst(sizeRe, '=w1080-h1080-l90-rj');
+      }
+    }
+    if (trimmed.contains('i.ytimg.com/vi/')) {
+      return trimmed
+          .replaceAll('/default.jpg', '/sddefault.jpg')
+          .replaceAll('/mqdefault.jpg', '/sddefault.jpg');
+    }
+    return trimmed;
   }
 
   @override
@@ -74,7 +87,7 @@ class VynlArtwork extends StatelessWidget {
     final hasFile = path != null && path.isNotEmpty;
     final normalizedUrl = allowNetwork ? normalizeHttpUrl(artworkUrl) : null;
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final decodePx = (size * dpr).round().clamp(48, 1024);
+    final decodePx = (size * dpr).round().clamp(64, 1440);
 
     Widget buildNetworkOrFallback() {
       if (normalizedUrl == null) {

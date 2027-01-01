@@ -83,8 +83,8 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
     final controller = ref.read(playbackControllerProvider.notifier);
     final savedQueues = ref.watch(savedQueuesProvider);
     final sleepTimer = ref.watch(sleepTimerProvider);
-    final allowNetwork = !ref.watch(
-      downloadsControllerProvider.select((d) => d.offlineMode),
+    final allowNetwork = ref.watch(
+      downloadsControllerProvider.select((d) => d.hasNetwork),
     );
     final queue = state.queue;
     final trimmedQuery = _query.trim().toLowerCase();

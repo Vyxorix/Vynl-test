@@ -301,6 +301,8 @@ class OnlineStreamResolution {
     required this.streamUrl,
     required this.extension,
     required this.expiresAtMs,
+    this.fallbackStreamUrl,
+    this.headers = const <String, String>{},
     this.codec,
     this.bitrateKbps = 0,
     this.sampleRateHz = 0,
@@ -309,6 +311,8 @@ class OnlineStreamResolution {
   });
 
   final String streamUrl;
+  final String? fallbackStreamUrl;
+  final Map<String, String> headers;
   final String extension;
   final int expiresAtMs;
   final String? codec;

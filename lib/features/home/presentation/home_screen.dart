@@ -45,7 +45,15 @@ class HomeScreen extends ConsumerWidget {
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final playback = ref.watch(playbackControllerProvider);
+    final activeTrack = ref.watch(
+      playbackControllerProvider.select((s) => s.track),
+    );
+    final shouldShowMiniPlayer = ref.watch(
+      playbackControllerProvider.select((s) => s.shouldShowMiniPlayer),
+    );
+    final shouldShowContinueListening = ref.watch(
+      playbackControllerProvider.select((s) => s.shouldShowContinueListening),
+    );
     final showContinuePref = ref.watch(showContinueListeningProvider);
     final disableBlur = ref.watch(
       visualAndScanPrefsProvider.select((p) => p.disableBlur),
@@ -53,6 +61,9 @@ class HomeScreen extends ConsumerWidget {
     final hiddenSections = ref.watch(homeHiddenSectionsProvider);
     final offlineMode = ref.watch(
       downloadsControllerProvider.select((s) => s.offlineMode),
+    );
+    final hasNetwork = ref.watch(
+      downloadsControllerProvider.select((s) => s.hasNetwork),
     );
     final onlineState = ref.watch(onlineControllerProvider);
     final onlineCtrl = ref.read(onlineControllerProvider.notifier);
@@ -62,9 +73,7 @@ class HomeScreen extends ConsumerWidget {
     final horizontalPadding = VynlSpacing.pageHorizontalPadding(
       MediaQuery.sizeOf(context).width,
     );
-    final activeTrack = playback.track;
-    final showContinueCard =
-        showContinuePref && playback.shouldShowContinueListening;
+    final showContinueCard = showContinuePref && shouldShowContinueListening;
     final pinned = playlistsState.pinnedPlaylists;
     final recentlyPlayed = playlistsState.recentlyPlayed;
 
@@ -89,7 +98,7 @@ class HomeScreen extends ConsumerWidget {
           preferFixedAccent: hasEmbeddedArt,
         );
 
-    final bottomDockClearance = playback.shouldShowMiniPlayer ? 152.0 : 96.0;
+    final bottomDockClearance = shouldShowMiniPlayer ? 152.0 : 96.0;
 
     return Scaffold(
       backgroundColor: colors.canvas,
@@ -157,7 +166,9 @@ class HomeScreen extends ConsumerWidget {
                                     const SizedBox(height: VynlSpacing.xs),
                                     RepaintBoundary(
                                       child: _ContinueListeningPanel(
-                                        playback: playback,
+                                        playback: ref.watch(
+                                          playbackControllerProvider,
+                                        ),
                                         track: activeTrack,
                                         palette: palette,
                                       ),
@@ -193,7 +204,7 @@ class HomeScreen extends ConsumerWidget {
                         const SizedBox(height: VynlSpacing.xs),
                         _RecommendedPlaylistsShelf(
                           playlists: onlineState.recommendations.playlists,
-                          allowNetwork: !offlineMode,
+                          allowNetwork: hasNetwork,
                         ),
                         const SizedBox(height: VynlSpacing.lg),
                       ],
@@ -214,10 +225,10 @@ class HomeScreen extends ConsumerWidget {
                         const SizedBox(height: VynlSpacing.xxs),
                         _RecommendedSongsList(
                           songs: onlineState.recommendations.songs,
-                          activeTrackId: playback.shouldShowMiniPlayer
+                          activeTrackId: shouldShowMiniPlayer
                               ? activeTrack?.id
                               : null,
-                          allowNetwork: !offlineMode,
+                          allowNetwork: hasNetwork,
                         ),
                         const SizedBox(height: VynlSpacing.lg),
                       ],
@@ -240,7 +251,7 @@ class HomeScreen extends ConsumerWidget {
                         const SizedBox(height: VynlSpacing.xs),
                         _RecentlyPlayedList(
                           entries: recentlyPlayed,
-                          activeTrackId: playback.shouldShowMiniPlayer
+                          activeTrackId: shouldShowMiniPlayer
                               ? activeTrack?.id
                               : null,
                           onMorePressed: (track) {
@@ -285,7 +296,7 @@ class HomeScreen extends ConsumerWidget {
                                 i++)
                               LibraryTrackTile(
                                 track: library.recentTracks[i],
-                                isSelected: playback.shouldShowMiniPlayer &&
+                                isSelected: shouldShowMiniPlayer &&
                                     library.recentTracks[i].sourceKey ==
                                         activeTrack?.id,
                                 onTap: () {

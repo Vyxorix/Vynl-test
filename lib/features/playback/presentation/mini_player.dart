@@ -21,8 +21,8 @@ class MiniPlayerBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(playbackControllerProvider);
-    final allowNetwork = !ref.watch(
-      downloadsControllerProvider.select((d) => d.offlineMode),
+    final allowNetwork = ref.watch(
+      downloadsControllerProvider.select((d) => d.hasNetwork),
     );
     final track = state.track;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);

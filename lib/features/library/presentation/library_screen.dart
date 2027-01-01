@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vynl/core/storage/local_key_value_store.dart';
+import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/core/theme/artwork_palette.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
@@ -50,6 +52,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   bool _selectionMode = false;
   bool _showOnlineLibrary = false;
   final Set<String> _selectedKeys = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _showOnlineLibrary = ref
+            .read(localKeyValueStoreProvider)
+            .getBool(StorageKeys.libraryShowOnline) ??
+        false;
+  }
 
   @override
   void dispose() {
@@ -427,11 +438,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               selected: <bool>{_showOnlineLibrary},
                               showSelectedIcon: false,
                               onSelectionChanged: (selection) {
+                                final nextOnline = selection.first;
                                 if (_selectionMode) {
                                   _exitSelection();
                                 }
                                 setState(
-                                  () => _showOnlineLibrary = selection.first,
+                                  () => _showOnlineLibrary = nextOnline,
+                                );
+                                unawaited(
+                                  ref
+                                      .read(localKeyValueStoreProvider)
+                                      .setBool(
+                                        StorageKeys.libraryShowOnline,
+                                        nextOnline,
+                                      ),
                                 );
                               },
                             ),

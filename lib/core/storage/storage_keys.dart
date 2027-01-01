@@ -33,6 +33,8 @@ abstract final class StorageKeys {
   static const String homeHiddenSections = 'vynl.home_hidden_sections';
   static const String lastBackupAtMs = 'vynl.last_backup_at_ms';
   static const String backupReminderDays = 'vynl.backup_reminder_days';
+  static const String libraryShowOnline = 'vynl.library_show_online';
+  static const String dataSaverEnabled = 'vynl.data_saver_enabled';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -67,5 +69,7 @@ abstract final class StorageKeys {
     homeHiddenSections,
     lastBackupAtMs,
     backupReminderDays,
+    libraryShowOnline,
+    dataSaverEnabled,
   };
 }

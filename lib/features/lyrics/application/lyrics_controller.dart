@@ -105,6 +105,67 @@ class LyricsController extends Notifier<LyricsState> {
     state = state.copyWith(showTranslation: show);
   }
 
+  /// Quietly fetches and SQLite-caches lyrics in the background right when a
+  /// song starts playing so lyrics open instantaneously later.
+  Future<void> prefetchForTrack(TrackSummary track) async {
+    final isOnlineTrack =
+        OnlineSourceConstants.isOnlineTrackUrl(track.streamUri);
+    if (!isOnlineTrack && !state.onlineLyricsEnabled) {
+      return;
+    }
+    final downloads = ref.read(downloadsControllerProvider);
+    if (downloads.offlineMode ||
+        downloads.networkType == NetworkConnectionType.none) {
+      return;
+    }
+    final repo = ref.read(lyricsRepositoryProvider);
+    final cached = await repo.getByTrackKey(track.id);
+    if (cached != null && !cached.isEmpty) {
+      return;
+    }
+    try {
+      final service = ref.read(lyricsLookupServiceProvider);
+      var result = await service.lookupExact(
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        duration: track.duration,
+      );
+      if (result.status == LyricsLookupStatus.notFound) {
+        result = await service.search('${track.artist} ${track.title}'.trim());
+      }
+      if (!ref.mounted ||
+          result.status != LyricsLookupStatus.found ||
+          result.candidates.isEmpty) {
+        return;
+      }
+      final best = result.candidates.first;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final doc = LyricsDocument(
+        trackSourceKey: track.id,
+        sourceName: best.sourceName,
+        sourceId: best.sourceId,
+        syncedLrc: best.syncedLrc,
+        plainLyrics: best.plainLyrics,
+        isInstrumental: best.isInstrumental,
+        isUserEdited: false,
+        offsetMs: LrcParser.extractOffsetMs(best.syncedLrc ?? '') ?? 0,
+        fetchedAtMs: nowMs,
+        updatedAtMs: nowMs,
+      );
+      await repo.upsert(doc);
+      if (ref.mounted && state.activeTrackKey == track.id) {
+        state = state.copyWith(
+          document: doc,
+          candidates: result.candidates,
+          statusMessage: null,
+        );
+      }
+    } on Object {
+      // Background prefetch must never disrupt audio playback.
+    }
+  }
+
   /// Loads locally cached, sidecar `.lrc`, or embedded lyrics. For online
   /// tracks (while Offline Mode is off), automatically fetches and caches
   /// lyrics directly without asking for a local file.

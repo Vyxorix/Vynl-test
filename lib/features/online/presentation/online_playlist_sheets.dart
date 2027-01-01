@@ -47,8 +47,8 @@ class _AddOnlineTrackSheetState extends ConsumerState<_AddOnlineTrackSheet> {
   Widget build(BuildContext context) {
     final onlineState = ref.watch(onlineControllerProvider);
     final onlineCtrl = ref.read(onlineControllerProvider.notifier);
-    final allowNetwork = !ref.watch(
-      downloadsControllerProvider.select((d) => d.offlineMode),
+    final allowNetwork = ref.watch(
+      downloadsControllerProvider.select((d) => d.hasNetwork),
     );
     final textTheme = Theme.of(context).textTheme;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
@@ -192,8 +192,8 @@ class _OnlinePlaylistEditorSheetState
   Widget build(BuildContext context) {
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
-    final allowNetwork = !ref.watch(
-      downloadsControllerProvider.select((d) => d.offlineMode),
+    final allowNetwork = ref.watch(
+      downloadsControllerProvider.select((d) => d.hasNetwork),
     );
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 

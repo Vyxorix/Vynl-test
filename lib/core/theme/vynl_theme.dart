@@ -336,6 +336,31 @@ abstract final class VynlTheme {
           side: BorderSide(color: colors.border),
         ),
       ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        shadowColor: Colors.black.withValues(alpha: isDark ? 0.55 : 0.16),
+        menuPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+            color: colors.border.withValues(alpha: isDark ? 0.9 : 1.0),
+          ),
+        ),
+        textStyle: textTheme.bodyMedium?.copyWith(
+          color: colors.inkPrimary,
+          fontWeight: FontWeight.w500,
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>((states) {
+          final disabled = states.contains(WidgetState.disabled);
+          return textTheme.bodyMedium?.copyWith(
+            color: disabled ? colors.inkSecondary : colors.inkPrimary,
+            fontWeight: FontWeight.w500,
+          );
+        }),
+        iconColor: colors.accent,
+      ),
       extensions: <ThemeExtension<dynamic>>[colors],
     );
   }

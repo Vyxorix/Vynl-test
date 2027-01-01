@@ -187,16 +187,17 @@ class MusicSourceTrack {
     return '$normTitle|$normArtist';
   }
 
-  TrackSummary toTrackSummary() {
+  TrackSummary toTrackSummary({String? localFilePath}) {
     return TrackSummary(
       id: trackId,
       title: title,
       artist: artist,
       album: album,
       duration: duration,
+      artworkUri: artworkUri,
       artworkPath: artworkPath,
       contentUri: contentUri,
-      filePath: filePath,
+      filePath: localFilePath ?? filePath,
       streamUri: streamUri,
       sourceLabel: sourceLabel,
     );

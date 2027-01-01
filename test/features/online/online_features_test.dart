@@ -199,16 +199,34 @@ void main() {
     }
   });
 
-  test('VynlArtwork normalizes protocol-relative URLs', () {
+  test('VynlArtwork normalizes protocol-relative URLs and upgrades to HD', () {
     expect(
-      VynlArtwork.normalizeHttpUrl('//i.ytimg.com/vi/abc/hqdefault.jpg'),
-      'https://i.ytimg.com/vi/abc/hqdefault.jpg',
+      VynlArtwork.normalizeHttpUrl('//i.ytimg.com/vi/abc/default.jpg'),
+      'https://i.ytimg.com/vi/abc/sddefault.jpg',
+    );
+    expect(
+      VynlArtwork.normalizeHttpUrl(
+        'https://lh3.googleusercontent.com/abc=w120-h120-l90-rj',
+      ),
+      'https://lh3.googleusercontent.com/abc=w1080-h1080-l90-rj',
     );
     expect(
       VynlArtwork.normalizeHttpUrl('https://example.com/a.jpg'),
       'https://example.com/a.jpg',
     );
     expect(VynlArtwork.normalizeHttpUrl('ftp://example.com/a.jpg'), isNull);
+    expect(
+      StorageKeys.allowList.contains(StorageKeys.libraryShowOnline),
+      isTrue,
+    );
+    expect(
+      StorageKeys.allowList.contains(StorageKeys.dataSaverEnabled),
+      isTrue,
+    );
+    expect(
+      VynlTheme.dark().popupMenuTheme.shape,
+      isA<RoundedRectangleBorder>(),
+    );
   });
 
   test('RecommendationEngine matches language and avoids repeats/skips', () {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:vynl/core/diagnostics/local_log.dart';
 import 'package:vynl/core/storage/local_key_value_store.dart';
 import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
+import 'package:vynl/features/lyrics/application/lyrics_controller.dart';
 import 'package:vynl/features/online/application/online_controller.dart';
 import 'package:vynl/features/online/domain/online_models.dart';
 import 'package:vynl/features/playback/application/playback_enhancements.dart';
@@ -193,6 +195,9 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
   bool _engineWasActive = false;
   bool _isResolvingOnlineTrack = false;
   int _playGeneration = 0;
+  String? _activeFallbackStreamUrl;
+  Map<String, String> _activeStreamHeaders = const <String, String>{};
+  String? _retriedFallbackTrackId;
   bool _requestedNotificationPermission = false;
   DateTime _lastPositionPersistAt = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastObservedIndex = -1;
@@ -363,10 +368,27 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
 
     List<PlayableMediaItem> engineItems = playableItems;
     var engineStartIdx = startIdx;
+    _activeFallbackStreamUrl = null;
+    _activeStreamHeaders = const <String, String>{};
+    _retriedFallbackTrackId = null;
+
     if (isOnlineTrack) {
       final onlineCtrl = ref.read(onlineControllerProvider.notifier);
-      final localDownload =
-          onlineCtrl.localFilePathForUrl(activeSelected.streamUri);
+      // 1. Prefer an explicit local file path on the track (e.g. from Saved
+      //    offline), 2. memory index, 3. direct SQLite fallback so offline
+      //    copies ALWAYS play locally even with zero internet connection.
+      final explicitLocal = activeSelected.filePath;
+      String? localDownload = (explicitLocal != null &&
+              explicitLocal.isNotEmpty &&
+              File(explicitLocal).existsSync())
+          ? explicitLocal
+          : await onlineCtrl.lookupOfflineFileFromDb(
+              trackId: activeSelected.id,
+              url: activeSelected.streamUri,
+            );
+      if (!ref.mounted || generation != _playGeneration) {
+        return;
+      }
       if (localDownload != null) {
         engineItems = <PlayableMediaItem>[
           PlayableMediaItem(
@@ -395,8 +417,14 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
           );
           return;
         }
+        _activeFallbackStreamUrl = resolved.fallbackStreamUrl;
+        _activeStreamHeaders = resolved.headers;
         engineItems = <PlayableMediaItem>[
-          PlayableMediaItem(track: activeSelected, uri: resolvedUri),
+          PlayableMediaItem(
+            track: activeSelected,
+            uri: resolvedUri,
+            headers: resolved.headers.isNotEmpty ? resolved.headers : null,
+          ),
         ];
         engineStartIdx = 0;
       }
@@ -418,6 +446,17 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       initialPosition: resolvedInitialPos,
       autoPlay: true,
     );
+    // Start fetching lyrics & preloading next 1–2 tracks silently right away.
+    unawaited(
+      ref.read(lyricsControllerProvider.notifier).prefetchForTrack(
+            activeSelected,
+          ),
+    );
+    if (isOnlineTrack) {
+      ref
+          .read(onlineControllerProvider.notifier)
+          .preloadUpcomingTracks(cleanQueue, startIdx);
+    }
   }
 
   /// Inserts [tracks] directly after the active track (or starts playback).
@@ -968,6 +1007,35 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
         event.errorMessage != null &&
         event.errorMessage!.isNotEmpty &&
         event.errorMessage != previousError) {
+      // Automatically retry once using the ranked fallback progressive stream
+      // before surfacing a playback error to the user.
+      if (!_engineHasLoadedQueue &&
+          activeTrack != null &&
+          _activeFallbackStreamUrl != null &&
+          _retriedFallbackTrackId != activeTrack.id) {
+        final fallbackUri = Uri.tryParse(_activeFallbackStreamUrl!);
+        if (fallbackUri != null) {
+          _retriedFallbackTrackId = activeTrack.id;
+          _activeFallbackStreamUrl = null;
+          unawaited(
+            ref.read(audioEngineProvider).loadQueue(
+              <PlayableMediaItem>[
+                PlayableMediaItem(
+                  track: activeTrack,
+                  uri: fallbackUri,
+                  headers: _activeStreamHeaders.isNotEmpty
+                      ? _activeStreamHeaders
+                      : null,
+                ),
+              ],
+              initialIndex: 0,
+              initialPosition: Duration.zero,
+              autoPlay: true,
+            ),
+          );
+          return;
+        }
+      }
       VynlLocalLog.record('playback', event.errorMessage!);
     }
 

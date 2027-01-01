@@ -29,8 +29,8 @@ class OnlineSavedPlaylistScreen extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final onlineState = ref.watch(onlineControllerProvider);
     final onlineCtrl = ref.read(onlineControllerProvider.notifier);
-    final allowNetwork = !ref.watch(
-      downloadsControllerProvider.select((d) => d.offlineMode),
+    final allowNetwork = ref.watch(
+      downloadsControllerProvider.select((d) => d.hasNetwork),
     );
     final playlist =
         onlineState.savedPlaylists.where((p) => p.id == playlistId).firstOrNull;

@@ -28,15 +28,19 @@ import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.AudioStream
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Direct on-device YouTube / YouTube Music extractor powered by NewPipeExtractor.
@@ -62,9 +66,9 @@ internal class OnlineAudioBridge(
     private val httpClient: OkHttpClient =
         OkHttpClient.Builder()
             .cookieJar(cookieJar)
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
-            .writeTimeout(25, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
             .build()
 
@@ -350,29 +354,36 @@ internal class OnlineAudioBridge(
 
     private fun performResolveStream(url: String): Map<String, Any?> {
         val info = StreamInfo.getInfo(ServiceList.YouTube, url)
-        val audioStreams: List<AudioStream> =
-            info.audioStreams.filter { it.content.isNotBlank() }
+        val allUrlStreams: List<AudioStream> =
+            info.audioStreams.filter { it.isUrl && it.content.isNotBlank() }
+        val progressiveStreams =
+            allUrlStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+        val audioStreams =
+            if (progressiveStreams.isNotEmpty()) progressiveStreams else allUrlStreams
 
         if (audioStreams.isEmpty()) {
             throw IllegalStateException("No playable audio stream found.")
         }
 
-        // Prefer efficient M4A/AAC or OPUS streams around 128-160 kbps for ExoPlayer.
-        val chosen =
-            audioStreams.maxByOrNull { s ->
+        // Strongly prefer progressive M4A/AAC (~128 kbps) for universal
+        // Android ExoPlayer decoding; keep a ranked fallback URL too.
+        val ranked =
+            audioStreams.sortedByDescending { s ->
                 val fmt = s.format?.name.orEmpty()
                 val fmtScore =
                     when {
-                        fmt.equals("M4A", true) -> 200
-                        fmt.equals("OPUS", true) -> 180
-                        fmt.equals("WEBMA_OPUS", true) -> 170
-                        fmt.equals("MP3", true) -> 120
+                        fmt.equals("M4A", true) -> 400
+                        fmt.equals("MP3", true) -> 300
+                        fmt.equals("OPUS", true) -> 200
+                        fmt.equals("WEBMA_OPUS", true) -> 180
                         else -> 50
                     }
                 val bitrate = s.averageBitrate
                 val brScore = if (bitrate in 96..192) bitrate else bitrate / 2
                 fmtScore + brScore
-            } ?: audioStreams.first()
+            }
+        val chosen = ranked.first()
+        val fallback = ranked.drop(1).firstOrNull { it.content != chosen.content }
 
         val streamUrl = chosen.content
         val ext = chosen.format?.suffix?.takeIf { it.isNotBlank() } ?: "m4a"
@@ -421,6 +432,8 @@ internal class OnlineAudioBridge(
 
         return mapOf(
             "streamUrl" to streamUrl,
+            "fallbackStreamUrl" to fallback?.content,
+            "headers" to mapOf("User-Agent" to DEFAULT_MEDIA_USER_AGENT),
             "extension" to ext,
             "codec" to chosen.codec,
             "bitrateKbps" to chosen.averageBitrate,
@@ -538,7 +551,19 @@ internal class OnlineAudioBridge(
         val tempFile = File(tempPath)
         destFile.parentFile?.mkdirs()
 
-        val existingBytes = if (tempFile.exists()) tempFile.length() else 0L
+        // Probe total content length so we can fetch in parallel Range chunks
+        // (dramatically faster when the server throttles single connections).
+        val contentLen = probeContentLength(streamUrl)
+        if (contentLen > MIN_PARALLEL_BYTES) {
+            val parallelResult = runCatching {
+                downloadParallelRanges(streamUrl, tempFile, destFile, contentLen)
+            }.getOrNull()
+            if (parallelResult != null) {
+                return parallelResult
+            }
+        }
+
+        val existingBytes = if (tempFile.exists() && tempFile.length() < contentLen.coerceAtLeast(Long.MAX_VALUE)) tempFile.length() else 0L
         val reqBuilder = okhttp3.Request.Builder()
             .url(streamUrl)
             .header("User-Agent", DEFAULT_MEDIA_USER_AGENT)
@@ -560,14 +585,13 @@ internal class OnlineAudioBridge(
 
             val append = resp.code == 206 && existingBytes > 0L
             val respBody = resp.body ?: throw IllegalStateException("Empty download body")
-            val contentLen = respBody.contentLength().coerceAtLeast(0L)
-            val totalBytes = if (append && contentLen > 0L) existingBytes + contentLen else contentLen
+            val bodyLen = respBody.contentLength().coerceAtLeast(0L)
+            val totalBytes = if (append && bodyLen > 0L) existingBytes + bodyLen else bodyLen
             var written = if (append) existingBytes else 0L
-            val digest = MessageDigest.getInstance("SHA-256")
 
             FileOutputStream(tempFile, append).use { out ->
                 respBody.byteStream().use { input ->
-                    val buffer = ByteArray(16 * 1024)
+                    val buffer = ByteArray(64 * 1024)
                     while (true) {
                         if (cancelDownload.get()) {
                             return mapOf("cancelled" to true, "bytesDownloaded" to written)
@@ -581,42 +605,153 @@ internal class OnlineAudioBridge(
                 }
             }
 
-            if (destFile.exists()) destFile.delete()
-            if (!tempFile.renameTo(destFile)) {
-                tempFile.copyTo(destFile, overwrite = true)
-                tempFile.delete()
-            }
+            return finalizeDownload(tempFile, destFile, written, totalBytes)
+        }
+    }
 
-            destFile.inputStream().use { input ->
-                val buf = ByteArray(16 * 1024)
-                while (true) {
-                    val r = input.read(buf)
-                    if (r <= 0) break
-                    digest.update(buf, 0, r)
+    private fun probeContentLength(streamUrl: String): Long {
+        val fromQuery =
+            Regex("[?&]clen=(\\d+)").find(streamUrl)?.groupValues?.getOrNull(1)?.toLongOrNull()
+        if (fromQuery != null && fromQuery > 0L) {
+            return fromQuery
+        }
+        return runCatching {
+            val req = okhttp3.Request.Builder()
+                .url(streamUrl)
+                .header("User-Agent", DEFAULT_MEDIA_USER_AGENT)
+                .header("Range", "bytes=0-0")
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                val cr = resp.header("Content-Range")
+                cr?.substringAfter('/')?.toLongOrNull() ?: resp.body?.contentLength() ?: 0L
+            }
+        }.getOrDefault(0L)
+    }
+
+    private fun downloadParallelRanges(
+        streamUrl: String,
+        tempFile: File,
+        destFile: File,
+        totalLength: Long,
+    ): Map<String, Any?> {
+        RandomAccessFile(tempFile, "rw").use { raf ->
+            raf.setLength(totalLength)
+        }
+        val chunkSize = 1024L * 1024L // 1 MB chunks bypass single-stream throttling.
+        val ranges = ArrayList<Pair<Long, Long>>()
+        var start = 0L
+        while (start < totalLength) {
+            val end = (start + chunkSize - 1L).coerceAtMost(totalLength - 1L)
+            ranges.add(start to end)
+            start = end + 1L
+        }
+        val writtenTotal = AtomicLong(0L)
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val tasks = ranges.map { (rStart, rEnd) ->
+                Callable<Boolean> {
+                    if (cancelDownload.get()) return@Callable false
+                    val req = okhttp3.Request.Builder()
+                        .url(streamUrl)
+                        .header("User-Agent", DEFAULT_MEDIA_USER_AGENT)
+                        .header("Range", "bytes=$rStart-$rEnd")
+                        .get()
+                        .build()
+                    httpClient.newCall(req).execute().use { resp ->
+                        if (resp.code == 429) {
+                            throw ReCaptchaException("Rate limited downloading audio", streamUrl)
+                        }
+                        if (resp.code != 206 && !resp.isSuccessful) {
+                            throw IllegalStateException("Range HTTP ${resp.code}")
+                        }
+                        val body = resp.body ?: throw IllegalStateException("Empty range body")
+                        RandomAccessFile(tempFile, "rw").use { raf ->
+                            raf.seek(rStart)
+                            val buf = ByteArray(64 * 1024)
+                            body.byteStream().use { input ->
+                                while (true) {
+                                    if (cancelDownload.get()) return@Callable false
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    raf.write(buf, 0, n)
+                                    writtenTotal.addAndGet(n.toLong())
+                                }
+                            }
+                        }
+                    }
+                    true
                 }
             }
-            val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
-            return mapOf(
-                "cancelled" to false,
-                "filePath" to destFile.absolutePath,
-                "bytesDownloaded" to written,
-                "totalBytes" to if (totalBytes > 0L) totalBytes else written,
-                "sha256" to sha256,
-            )
+            val futures = pool.invokeAll(tasks)
+            for (f in futures) {
+                if (!f.get()) {
+                    return mapOf("cancelled" to true, "bytesDownloaded" to writtenTotal.get())
+                }
+            }
+        } finally {
+            pool.shutdownNow()
         }
+        return finalizeDownload(tempFile, destFile, totalLength, totalLength)
+    }
+
+    private fun finalizeDownload(
+        tempFile: File,
+        destFile: File,
+        written: Long,
+        totalBytes: Long,
+    ): Map<String, Any?> {
+        if (destFile.exists()) destFile.delete()
+        if (!tempFile.renameTo(destFile)) {
+            tempFile.copyTo(destFile, overwrite = true)
+            tempFile.delete()
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        destFile.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val r = input.read(buf)
+                if (r <= 0) break
+                digest.update(buf, 0, r)
+            }
+        }
+        val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+        return mapOf(
+            "cancelled" to false,
+            "filePath" to destFile.absolutePath,
+            "bytesDownloaded" to written,
+            "totalBytes" to if (totalBytes > 0L) totalBytes else written,
+            "sha256" to sha256,
+        )
     }
 
     private fun pickBestThumb(urls: List<String>): String? {
         if (urls.isEmpty()) return null
         val cleaned = urls.mapNotNull { raw ->
             val trimmed = raw.trim()
-            when {
+            val full = when {
                 trimmed.startsWith("https://") || trimmed.startsWith("http://") -> trimmed
                 trimmed.startsWith("//") -> "https:$trimmed"
                 else -> null
-            }
+            } ?: return@mapNotNull null
+            upgradeThumbToHd(full)
         }
         return cleaned.lastOrNull()
+    }
+
+    private fun upgradeThumbToHd(url: String): String {
+        if (url.contains("googleusercontent.com") || url.contains("ggpht.com")) {
+            val re = Regex("=w\\d+-h\\d+[^/?&]*|=s\\d+[^/?&]*")
+            if (re.containsMatchIn(url)) {
+                return url.replaceFirst(re, "=w1080-h1080-l90-rj")
+            }
+        }
+        if (url.contains("i.ytimg.com/vi/")) {
+            return url
+                .replace("/default.jpg", "/sddefault.jpg")
+                .replace("/mqdefault.jpg", "/sddefault.jpg")
+        }
+        return url
     }
 
     private fun extractVideoId(url: String): String {
@@ -657,6 +792,7 @@ internal class OnlineAudioBridge(
         private const val MIN_SEARCH_SPACING_MS = 800L
         private const val BACKOFF_DURATION_MS = 180_000L
         private const val DEFAULT_STREAM_TTL_MS = 4 * 60 * 60 * 1000L
+        private const val MIN_PARALLEL_BYTES = 512 * 1024L
         private const val DEFAULT_MEDIA_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
     }

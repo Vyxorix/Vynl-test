@@ -341,9 +341,9 @@ class _ArtworkFrameState extends ConsumerState<_ArtworkFrame> {
                         child: VynlArtwork(
                           artworkPath: track.artworkPath,
                           artworkUrl: track.artworkUri,
-                          allowNetwork: !ref.watch(
+                          allowNetwork: ref.watch(
                             downloadsControllerProvider
-                                .select((d) => d.offlineMode),
+                                .select((d) => d.hasNetwork),
                           ),
                           fallbackSeed: '${track.album}|${track.artist}',
                           size: size,

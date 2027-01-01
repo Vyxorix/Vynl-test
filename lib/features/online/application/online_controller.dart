@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:vynl/core/diagnostics/local_log.dart';
+import 'package:vynl/core/storage/local_key_value_store.dart';
+import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
@@ -36,6 +38,29 @@ final onlineMusicSourceProvider = Provider<OnlineMusicSourceProvider>((ref) {
     cacheRepository: ref.watch(onlineCacheRepositoryProvider),
   );
 });
+
+final dataSaverEnabledProvider =
+    NotifierProvider<DataSaverController, bool>(DataSaverController.new);
+
+/// Persists whether Vynl minimizes preloading ahead to save mobile data.
+class DataSaverController extends Notifier<bool> {
+  @override
+  bool build() {
+    return ref
+            .watch(localKeyValueStoreProvider)
+            .getBool(StorageKeys.dataSaverEnabled) ??
+        false;
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    await ref
+        .read(localKeyValueStoreProvider)
+        .setBool(StorageKeys.dataSaverEnabled, enabled);
+    if (ref.mounted) {
+      state = enabled;
+    }
+  }
+}
 
 final onlineControllerProvider =
     NotifierProvider<OnlineController, OnlineState>(OnlineController.new);
@@ -122,13 +147,32 @@ class OnlineController extends Notifier<OnlineState> {
 
   @override
   OnlineState build() {
+    // Keep saved-offline index in lockstep whenever DownloadsController loads
+    // or removes an item, eliminating cold-start race conditions.
+    ref.listen<DownloadsState>(downloadsControllerProvider, (_, next) {
+      final synced = <String, String>{};
+      for (final d in next.downloads) {
+        if (d.sourceId == OnlineSourceConstants.sourceId &&
+            d.status == DownloadStatus.completed &&
+            d.destinationPath.isNotEmpty) {
+          synced[d.trackId] = d.destinationPath;
+        }
+      }
+      if (!mapEquals(state.completedDownloadsById, synced)) {
+        state = state.copyWith(completedDownloadsById: synced);
+      }
+    });
     unawaited(Future<void>.microtask(_hydrateFromCache));
     return const OnlineState();
   }
 
   bool get _canUseNetwork {
-    final offlineMode = ref.read(downloadsControllerProvider).offlineMode;
-    if (offlineMode) {
+    final downloads = ref.read(downloadsControllerProvider);
+    if (downloads.offlineMode) {
+      return false;
+    }
+    if (downloads.isInitialized &&
+        downloads.networkType == NetworkConnectionType.none) {
       return false;
     }
     final registry = ref.read(sourceRegistryProvider);
@@ -140,14 +184,16 @@ class OnlineController extends Notifier<OnlineState> {
     try {
       final cache = ref.read(onlineCacheRepositoryProvider);
       final onlineLib = ref.read(onlineLibraryRepositoryProvider);
+      final downloadRepo = ref.read(downloadRepositoryProvider);
       final cachedRecs = await cache.loadRecommendations();
       final likedTracks = await onlineLib.loadLikedTracks();
       final savedPlaylists = await onlineLib.loadSavedPlaylists();
-      final downloads = ref.read(downloadsControllerProvider).downloads;
+      final persistedDownloads = await downloadRepo.listAll();
       final completed = <String, String>{};
-      for (final d in downloads) {
+      for (final d in persistedDownloads) {
         if (d.sourceId == OnlineSourceConstants.sourceId &&
             d.status == DownloadStatus.completed &&
+            d.destinationPath.isNotEmpty &&
             File(d.destinationPath).existsSync()) {
           completed[d.trackId] = d.destinationPath;
         }
@@ -164,11 +210,19 @@ class OnlineController extends Notifier<OnlineState> {
         likedTracksById: likedTracks,
         savedPlaylists: savedPlaylists,
       );
-      if (!cachedRecs.isFresh(maxAge: const Duration(hours: 12)) &&
-          _canUseNetwork &&
-          !status.isBackedOff) {
+      // Let Frame 1 settle and connectivity finish checking before hitting
+      // the network so offline startup stays instant and never stalls.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (!ref.mounted || !_canUseNetwork || status.isBackedOff) {
+        return;
+      }
+      final downloadsNow = ref.read(downloadsControllerProvider);
+      if (downloadsNow.networkType == NetworkConnectionType.none) {
+        return;
+      }
+      if (!cachedRecs.isFresh(maxAge: const Duration(hours: 12))) {
         unawaited(loadRecommendations());
-      } else if (!cachedRecs.isEmpty && _canUseNetwork) {
+      } else if (!cachedRecs.isEmpty) {
         unawaited(_cacheRecThumbnails(cachedRecs.songs, cachedRecs.playlists));
       }
     } on Object catch (error) {
@@ -176,15 +230,78 @@ class OnlineController extends Notifier<OnlineState> {
     }
   }
 
-  /// Resolves a completed offline download path for an online track ID if any.
+  /// Resolves a completed offline file path matching either [trackId] or [url].
+  String? localFilePathForTrack({String? trackId, String? url}) {
+    if (trackId != null && trackId.isNotEmpty) {
+      final cleanId =
+          trackId.startsWith('yt_') ? trackId.substring(3) : trackId;
+      final path = state.completedDownloadsById[cleanId];
+      if (path != null && File(path).existsSync()) {
+        return path;
+      }
+    }
+    return localFilePathForUrl(url);
+  }
+
+  /// Resolves a completed offline download path for an online track URL if any.
   String? localFilePathForUrl(String? watchUrl) {
     if (watchUrl == null || watchUrl.isEmpty) {
       return null;
     }
+    final extracted = _extractTrackId(watchUrl);
+    if (extracted != null) {
+      final direct = state.completedDownloadsById[extracted];
+      if (direct != null && File(direct).existsSync()) {
+        return direct;
+      }
+    }
     for (final entry in state.completedDownloadsById.entries) {
-      if (watchUrl.contains(entry.key) && File(entry.value).existsSync()) {
+      if (entry.key.isNotEmpty &&
+          watchUrl.contains(entry.key) &&
+          File(entry.value).existsSync()) {
         return entry.value;
       }
+    }
+    return null;
+  }
+
+  /// Direct SQLite fallback when a track is tapped right after cold start
+  /// before in-memory state finishes hydrating.
+  Future<String?> lookupOfflineFileFromDb({
+    String? trackId,
+    String? url,
+  }) async {
+    final mem = localFilePathForTrack(trackId: trackId, url: url);
+    if (mem != null) {
+      return mem;
+    }
+    final cleanId = trackId != null && trackId.startsWith('yt_')
+        ? trackId.substring(3)
+        : (trackId ?? (url != null ? _extractTrackId(url) : null));
+    if (cleanId == null || cleanId.isEmpty) {
+      return null;
+    }
+    try {
+      final rows = await ref.read(downloadRepositoryProvider).listAll();
+      for (final d in rows) {
+        if (d.sourceId == OnlineSourceConstants.sourceId &&
+            d.trackId == cleanId &&
+            d.status == DownloadStatus.completed &&
+            d.destinationPath.isNotEmpty &&
+            File(d.destinationPath).existsSync()) {
+          if (ref.mounted) {
+            state = state.copyWith(
+              completedDownloadsById: <String, String>{
+                ...state.completedDownloadsById,
+                d.trackId: d.destinationPath,
+              },
+            );
+          }
+          return d.destinationPath;
+        }
+      }
+    } on Object {
+      // Ignore best-effort fallback errors.
     }
     return null;
   }
@@ -193,10 +310,13 @@ class OnlineController extends Notifier<OnlineState> {
   Future<OnlineStreamResolution?> resolveStreamUrl(
     String watchUrl, {
     bool isPrefetch = false,
+    bool bypassCache = false,
   }) async {
-    final cached = _streamCache[watchUrl];
-    if (cached != null && !cached.isExpired) {
-      return cached;
+    if (!bypassCache) {
+      final cached = _streamCache[watchUrl];
+      if (cached != null && !cached.isExpired) {
+        return cached;
+      }
     }
     if (!_canUseNetwork) {
       return null;
@@ -309,6 +429,59 @@ class OnlineController extends Notifier<OnlineState> {
       recordSessionTrack(picked.id);
     }
     return picked;
+  }
+
+  /// Lazily pre-resolves the next 1 track (when Data saver is on or on mobile
+  /// data) or up to 2 tracks ahead (Wi-Fi with Data saver off) with gentle
+  /// spacing so pressing Next starts seamlessly without tripping rate limits.
+  void preloadUpcomingTracks(
+    List<TrackSummary> queue,
+    int currentIndex,
+  ) {
+    if (!_canUseNetwork || state.isBackedOff || currentIndex < 0) {
+      return;
+    }
+    final dataSaver = ref.read(dataSaverEnabledProvider);
+    final downloads = ref.read(downloadsControllerProvider);
+    final maxAhead =
+        (!dataSaver && downloads.networkType == NetworkConnectionType.wifi)
+            ? 2
+            : 1;
+    unawaited(_preloadAheadSequentially(queue, currentIndex, maxAhead));
+  }
+
+  Future<void> _preloadAheadSequentially(
+    List<TrackSummary> queue,
+    int currentIndex,
+    int maxAhead,
+  ) async {
+    for (var offset = 1; offset <= maxAhead; offset++) {
+      if (!ref.mounted || !_canUseNetwork || state.isBackedOff) {
+        return;
+      }
+      final idx = currentIndex + offset;
+      if (idx >= queue.length) {
+        return;
+      }
+      final candidate = queue[idx];
+      final url = candidate.streamUri;
+      if (url == null ||
+          url.isEmpty ||
+          !OnlineSourceConstants.isOnlineTrackUrl(url) ||
+          localFilePathForTrack(trackId: candidate.id, url: url) != null) {
+        continue;
+      }
+      if (_streamCache[url] != null && !_streamCache[url]!.isExpired) {
+        continue;
+      }
+      if (offset > 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+        if (!ref.mounted || !_canUseNetwork || state.isBackedOff) {
+          return;
+        }
+      }
+      await resolveStreamUrl(url, isPrefetch: true);
+    }
   }
 
   /// Lazily resolves at most ONE upcoming online track near end of playback.

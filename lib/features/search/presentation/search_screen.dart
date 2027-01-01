@@ -620,8 +620,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                                   artworkPath:
                                                       pl.localThumbPath,
                                                   artworkUrl: pl.thumbnailUrl,
-                                                  allowNetwork: !downloadsState
-                                                      .offlineMode,
+                                                  allowNetwork: downloadsState
+                                                      .hasNetwork,
                                                   fallbackSeed: '${pl.title}|'
                                                       '${pl.uploader}',
                                                   size: 112,
@@ -684,7 +684,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                             artworkPath: rec.localThumbPath,
                                             artworkUrl: rec.thumbnailUrl,
                                             allowNetwork:
-                                                !downloadsState.offlineMode,
+                                                downloadsState.hasNetwork,
                                             fallbackSeed:
                                                 '${rec.title}|${rec.artist}',
                                             size: 44,
@@ -963,7 +963,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                       .playQueue(
                                         _result.tracks
                                             .map(
-                                              (m) => m.track.toTrackSummary(),
+                                              (m) => m.track.toTrackSummary(
+                                                localFilePath: onlineCtrl
+                                                    .localFilePathForTrack(
+                                                  trackId: m.track.trackId,
+                                                  url: m.track.streamUri,
+                                                ),
+                                              ),
                                             )
                                             .toList(growable: false),
                                         initialIndex: i,
@@ -980,7 +986,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     VynlArtwork(
                                       artworkPath: item.artworkPath,
                                       artworkUrl: item.artworkUri,
-                                      allowNetwork: !downloadsState.offlineMode,
+                                      allowNetwork: downloadsState.hasNetwork,
                                       fallbackSeed:
                                           '${item.album}|${item.artist}',
                                       size: 48,
@@ -1167,7 +1173,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               leading: VynlArtwork(
                                 artworkPath: album.artworkPath,
                                 artworkUrl: album.artworkUri,
-                                allowNetwork: !downloadsState.offlineMode,
+                                allowNetwork: downloadsState.hasNetwork,
                                 fallbackSeed: '${album.title}|${album.artist}',
                                 size: 44,
                               ),
@@ -1208,7 +1214,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               leading: VynlArtwork(
                                 artworkPath: artist.artworkPath,
                                 artworkUrl: artist.artworkUri,
-                                allowNetwork: !downloadsState.offlineMode,
+                                allowNetwork: downloadsState.hasNetwork,
                                 fallbackSeed: artist.name,
                                 size: 44,
                               ),

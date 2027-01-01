@@ -100,8 +100,8 @@ class _OnlineArtistScreenState extends ConsumerState<OnlineArtistScreen> {
     final textTheme = Theme.of(context).textTheme;
     final onlineState = ref.watch(onlineControllerProvider);
     final onlineCtrl = ref.read(onlineControllerProvider.notifier);
-    final allowNetwork = !ref.watch(
-      downloadsControllerProvider.select((d) => d.offlineMode),
+    final allowNetwork = ref.watch(
+      downloadsControllerProvider.select((d) => d.hasNetwork),
     );
     final artist = _artist ??
         OnlineArtist(
