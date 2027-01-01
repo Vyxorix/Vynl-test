@@ -201,5 +201,7 @@ void main() {
     expect(playback.canUndoQueueEdit, isTrue);
     await playback.undoLastQueueEdit();
     expect(container.read(playbackControllerProvider).queue.length, 2);
+    // Allow fire-and-forget SQLite persistence writes to settle before close.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
   });
 }

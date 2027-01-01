@@ -217,10 +217,11 @@ void main() {
 
       await tester.scrollUntilVisible(
         find.text('Excluded folders'),
-        200,
+        220,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.ensureVisible(find.text('Excluded folders'));
+      await pumpPlayingFrames();
       await tester.tap(find.text('Excluded folders'));
       await pumpPlayingFrames();
       expect(find.text('Recordings'), findsOneWidget);
