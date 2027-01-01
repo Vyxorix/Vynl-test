@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -362,6 +363,31 @@ class LibraryController extends Notifier<LibraryState> {
     } else {
       await _reloadFromDatabase();
     }
+  }
+
+  Future<List<LibraryTrack>> findMissingFileTracks() async {
+    final repository = ref.read(localLibraryRepositoryProvider);
+    final allTracks = await repository.queryTracks(const LibraryQueryFilter());
+    final missing = <LibraryTrack>[];
+    for (final track in allTracks) {
+      final path = track.filePath.trim();
+      if (!path.startsWith('/')) {
+        continue;
+      }
+      if (!File(path).existsSync()) {
+        missing.add(track);
+      }
+    }
+    return missing;
+  }
+
+  Future<int> removeMissingTracks(List<String> sourceKeys) async {
+    final repository = ref.read(localLibraryRepositoryProvider);
+    final deleted = await repository.deleteTracksBySourceKeys(sourceKeys);
+    if (ref.mounted) {
+      await _reloadFromDatabase();
+    }
+    return deleted;
   }
 
   Future<void> refreshFromDatabase() => _reloadFromDatabase();

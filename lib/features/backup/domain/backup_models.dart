@@ -46,6 +46,57 @@ abstract interface class BackupFileBridge {
   Future<BackupFileResult?> pickBackupFile();
 }
 
+/// Selective sections toggled by the user when restoring a backup file.
+@immutable
+class BackupRestoreSelection {
+  const BackupRestoreSelection({
+    this.playlists = true,
+    this.lyrics = true,
+    this.stats = true,
+    this.excludedFolders = true,
+    this.trackMeta = true,
+    this.annotations = true,
+    this.preferences = true,
+  });
+
+  final bool playlists;
+  final bool lyrics;
+  final bool stats;
+  final bool excludedFolders;
+  final bool trackMeta;
+  final bool annotations;
+  final bool preferences;
+
+  bool get anySelected =>
+      playlists ||
+      lyrics ||
+      stats ||
+      excludedFolders ||
+      trackMeta ||
+      annotations ||
+      preferences;
+
+  BackupRestoreSelection copyWith({
+    bool? playlists,
+    bool? lyrics,
+    bool? stats,
+    bool? excludedFolders,
+    bool? trackMeta,
+    bool? annotations,
+    bool? preferences,
+  }) {
+    return BackupRestoreSelection(
+      playlists: playlists ?? this.playlists,
+      lyrics: lyrics ?? this.lyrics,
+      stats: stats ?? this.stats,
+      excludedFolders: excludedFolders ?? this.excludedFolders,
+      trackMeta: trackMeta ?? this.trackMeta,
+      annotations: annotations ?? this.annotations,
+      preferences: preferences ?? this.preferences,
+    );
+  }
+}
+
 /// Summary counts returned after exporting or restoring a backup.
 @immutable
 class BackupSummary {
@@ -56,6 +107,7 @@ class BackupSummary {
     required this.eventCount,
     required this.excludedFolderCount,
     required this.preferenceCount,
+    this.annotationCount = 0,
     this.fileName,
   });
 
@@ -65,6 +117,7 @@ class BackupSummary {
   final int eventCount;
   final int excludedFolderCount;
   final int preferenceCount;
+  final int annotationCount;
   final String? fileName;
 }
 
@@ -82,6 +135,7 @@ class VynlBackupPayload {
     required this.listeningHistory,
     required this.listeningEvents,
     required this.trackUserMetadata,
+    this.trackAnnotations = const <Map<String, Object?>>[],
     this.formatVersion = currentFormatVersion,
   });
 
@@ -98,6 +152,7 @@ class VynlBackupPayload {
   final List<Map<String, Object?>> listeningHistory;
   final List<Map<String, Object?>> listeningEvents;
   final List<Map<String, Object?>> trackUserMetadata;
+  final List<Map<String, Object?>> trackAnnotations;
 
   String encodePretty() {
     return jsonEncode(<String, Object?>{
@@ -113,6 +168,7 @@ class VynlBackupPayload {
       'listeningHistory': listeningHistory,
       'listeningEvents': listeningEvents,
       'trackUserMetadata': trackUserMetadata,
+      'trackAnnotations': trackAnnotations,
     });
   }
 
@@ -167,6 +223,7 @@ class VynlBackupPayload {
       listeningHistory: toRowList(decoded['listeningHistory']),
       listeningEvents: toRowList(decoded['listeningEvents']),
       trackUserMetadata: toRowList(decoded['trackUserMetadata']),
+      trackAnnotations: toRowList(decoded['trackAnnotations']),
     );
   }
 }

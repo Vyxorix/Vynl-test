@@ -937,13 +937,15 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
 
     // Push lightweight widget snapshot only when metadata or play state changes.
     final widgetSig = '${activeTrack?.id}|${activeTrack?.title}|'
-        '${activeTrack?.artist}|${event.status == PlaybackStatus.playing}';
+        '${activeTrack?.artist}|${activeTrack?.artworkPath}|'
+        '${event.status == PlaybackStatus.playing}';
     if (widgetSig != _lastWidgetSignature) {
       _lastWidgetSignature = widgetSig;
       unawaited(
         ref.read(platformActionsBridgeProvider).updateNowPlayingWidget(
               title: activeTrack?.title,
               artist: activeTrack?.artist,
+              artworkPath: activeTrack?.artworkPath,
               isPlaying: event.status == PlaybackStatus.playing,
             ),
       );

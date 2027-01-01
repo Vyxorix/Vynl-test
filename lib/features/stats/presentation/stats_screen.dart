@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
@@ -8,6 +11,7 @@ import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/core/widgets/vynl_wordmark.dart';
 import 'package:vynl/features/stats/application/stats_controller.dart';
 import 'package:vynl/features/stats/domain/stats_models.dart';
 import 'package:vynl/features/stats/presentation/profile_editor_sheet.dart';
@@ -456,8 +460,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   }
 }
 
-/// Share-free, on-device monthly Vynl Recap summary screen.
-class MonthlyRecapScreen extends StatelessWidget {
+/// On-device monthly Vynl Recap summary screen with offline PNG card export.
+class MonthlyRecapScreen extends StatefulWidget {
   const MonthlyRecapScreen({
     required this.recap,
     super.key,
@@ -466,84 +470,172 @@ class MonthlyRecapScreen extends StatelessWidget {
   final MonthlyRecap recap;
 
   @override
+  State<MonthlyRecapScreen> createState() => _MonthlyRecapScreenState();
+}
+
+class _MonthlyRecapScreenState extends State<MonthlyRecapScreen> {
+  final GlobalKey _cardKey = GlobalKey();
+  bool _exporting = false;
+
+  Future<void> _exportPngCard() async {
+    if (_exporting) {
+      return;
+    }
+    setState(() => _exporting = true);
+    try {
+      final renderObj = _cardKey.currentContext?.findRenderObject();
+      if (renderObj is! RenderRepaintBoundary) {
+        return;
+      }
+      final image = await renderObj.toImage(pixelRatio: 3.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (byteData == null) {
+        return;
+      }
+      final bytes = byteData.buffer.asUint8List();
+      final slug = widget.recap.monthLabel
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+      const channel = MethodChannel('com.vyxorix.vynl/local_audio');
+      await channel.invokeMethod<String>(
+        'saveBinaryFile',
+        <String, Object?>{
+          'fileName': 'vynl-recap-$slug.png',
+          'mimeType': 'image/png',
+          'bytes': bytes,
+        },
+      );
+    } on Object {
+      // Strictly best-effort local file export.
+    } finally {
+      if (mounted) {
+        setState(() => _exporting = false);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final recap = widget.recap;
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text('${recap.monthLabel} recap')),
+      appBar: AppBar(
+        title: Text('${recap.monthLabel} recap'),
+        actions: <Widget>[
+          IconButton(
+            tooltip: 'Save recap image',
+            onPressed: _exporting ? null : () => unawaited(_exportPngCard()),
+            icon: _exporting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.download_outlined),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(VynlSpacing.lg),
           children: <Widget>[
-            VynlSurfacePanel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(recap.monthLabel, style: textTheme.labelMedium),
-                  const SizedBox(height: VynlSpacing.xs),
-                  Text(
-                    formatListeningDuration(recap.totalListenedMs),
-                    style: textTheme.displaySmall?.copyWith(
-                      color: colors.accent,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${recap.totalPlays} plays · ${recap.uniqueTracks} songs · '
-                    '${recap.uniqueArtists} artists',
-                    style: textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: VynlSpacing.md),
-            if (recap.topSong != null) ...<Widget>[
-              _RecapTile(
-                label: 'Top song',
-                title: recap.topSong!.title,
-                subtitle: recap.topSong!.subtitle,
-              ),
-              const SizedBox(height: VynlSpacing.sm),
-            ],
-            if (recap.topArtist != null) ...<Widget>[
-              _RecapTile(
-                label: 'Top artist',
-                title: recap.topArtist!.title,
-                subtitle: formatListeningDuration(recap.topArtist!.listenedMs),
-              ),
-              const SizedBox(height: VynlSpacing.sm),
-            ],
-            if (recap.topAlbum != null) ...<Widget>[
-              _RecapTile(
-                label: 'Top album',
-                title: recap.topAlbum!.title,
-                subtitle: recap.topAlbum!.subtitle,
-              ),
-              const SizedBox(height: VynlSpacing.sm),
-            ],
-            if (recap.topGenre != null) ...<Widget>[
-              _RecapTile(
-                label: 'Top genre',
-                title: recap.topGenre!.title,
-                subtitle: '${recap.topGenre!.playCount} plays',
-              ),
-              const SizedBox(height: VynlSpacing.sm),
-            ],
-            if (recap.personalityTitle != null)
-              VynlSurfacePanel(
+            RepaintBoundary(
+              key: _cardKey,
+              child: Container(
+                padding: const EdgeInsets.all(VynlSpacing.lg),
+                decoration: BoxDecoration(
+                  color: colors.canvas,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: colors.border),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(recap.personalityTitle!, style: textTheme.titleMedium),
-                    if (recap.personalitySummary != null)
-                      Text(
-                        recap.personalitySummary!,
-                        style: textTheme.bodySmall,
+                    Row(
+                      children: <Widget>[
+                        const VynlWordmark(height: 18),
+                        const Spacer(),
+                        Text(
+                          recap.monthLabel,
+                          style: textTheme.labelMedium?.copyWith(
+                            color: colors.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: VynlSpacing.md),
+                    Text(
+                      formatListeningDuration(recap.totalListenedMs),
+                      style: textTheme.displaySmall?.copyWith(
+                        color: colors.accent,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${recap.totalPlays} plays · '
+                      '${recap.uniqueTracks} songs · '
+                      '${recap.uniqueArtists} artists',
+                      style: textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: VynlSpacing.md),
+                    if (recap.topSong != null) ...<Widget>[
+                      _RecapTile(
+                        label: 'Top song',
+                        title: recap.topSong!.title,
+                        subtitle: recap.topSong!.subtitle,
+                      ),
+                      const SizedBox(height: VynlSpacing.sm),
+                    ],
+                    if (recap.topArtist != null) ...<Widget>[
+                      _RecapTile(
+                        label: 'Top artist',
+                        title: recap.topArtist!.title,
+                        subtitle: formatListeningDuration(
+                          recap.topArtist!.listenedMs,
+                        ),
+                      ),
+                      const SizedBox(height: VynlSpacing.sm),
+                    ],
+                    if (recap.topAlbum != null) ...<Widget>[
+                      _RecapTile(
+                        label: 'Top album',
+                        title: recap.topAlbum!.title,
+                        subtitle: recap.topAlbum!.subtitle,
+                      ),
+                      const SizedBox(height: VynlSpacing.sm),
+                    ],
+                    if (recap.topGenre != null) ...<Widget>[
+                      _RecapTile(
+                        label: 'Top genre',
+                        title: recap.topGenre!.title,
+                        subtitle: '${recap.topGenre!.playCount} plays',
+                      ),
+                      const SizedBox(height: VynlSpacing.sm),
+                    ],
+                    if (recap.personalityTitle != null)
+                      VynlSurfacePanel(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              recap.personalityTitle!,
+                              style: textTheme.titleMedium,
+                            ),
+                            if (recap.personalitySummary != null)
+                              Text(
+                                recap.personalitySummary!,
+                                style: textTheme.bodySmall,
+                              ),
+                          ],
+                        ),
                       ),
                   ],
                 ),
               ),
+            ),
           ],
         ),
       ),

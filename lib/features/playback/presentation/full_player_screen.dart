@@ -879,6 +879,17 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
           if (info.fileSizeBytes != null && info.fileSizeBytes! > 0)
             ('File size', formatStorageBytes(info.fileSizeBytes!)),
           ('Output device', effects.capabilities.activeDevice.label),
+          if (effects.capabilities.activeDevice.productName != null)
+            ('Device name', effects.capabilities.activeDevice.productName!),
+          if (effects.capabilities.activeDevice.encodingHint != null ||
+              effects.capabilities.activeDevice.sampleRateHint != null)
+            (
+              'Output capability',
+              <String>[
+                ?effects.capabilities.activeDevice.encodingHint,
+                ?effects.capabilities.activeDevice.sampleRateHint,
+              ].join(' · '),
+            ),
           (
             'Equalizer',
             effects.activeProfile.enabled ? 'Active' : 'Off',

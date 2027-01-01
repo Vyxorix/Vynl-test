@@ -15,9 +15,9 @@
         android:id="@+id/widget_icon"
         android:layout_width="36dp"
         android:layout_height="36dp"
-        android:contentDescription="@string/qs_tile_label"
-        android:src="@drawable/ic_stat_vynl"
-        android:tint="#FFE4734A" />
+        android:contentDescription="@string/widget_artwork"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_stat_vynl" />
 
     <LinearLayout
         android:layout_width="0dp"

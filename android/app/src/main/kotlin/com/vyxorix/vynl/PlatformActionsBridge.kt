@@ -44,11 +44,13 @@ internal class PlatformActionsBridge(
             "updateNowPlayingWidget" -> {
                 val title = call.argument<String>("title")
                 val artist = call.argument<String>("artist")
+                val artworkPath = call.argument<String>("artworkPath")
                 val isPlaying = call.argument<Boolean>("isPlaying") ?: false
                 VynlNowPlayingWidgetProvider.updateFromPlayback(
                     context = context,
                     title = title,
                     artist = artist,
+                    artworkPath = artworkPath,
                     isPlaying = isPlaying,
                 )
                 result.success(null)

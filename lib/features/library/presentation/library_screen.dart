@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/theme/artwork_palette.dart';
@@ -44,13 +45,64 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final TextEditingController _filterController = TextEditingController();
+  final ScrollController _libraryScrollController = ScrollController();
   bool _selectionMode = false;
   final Set<String> _selectedKeys = <String>{};
 
   @override
   void dispose() {
     _filterController.dispose();
+    _libraryScrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _cleanMissingFiles(LibraryController controller) async {
+    final missing = await controller.findMissingFileTracks();
+    if (!mounted) {
+      return;
+    }
+    if (missing.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Clean missing files'),
+          content: const Text('All indexed local files are present on disk.'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove missing entries?'),
+        content: Text(
+          '${missing.length} '
+          '${missing.length == 1 ? 'track points' : 'tracks point'} '
+          'to files no longer found on disk. Remove them from your library?',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await controller.removeMissingTracks(
+        missing.map((t) => t.sourceKey).toList(growable: false),
+      );
+    }
   }
 
   List<LibraryTrack> _visibleTrackList(LibraryState state) {
@@ -195,6 +247,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           builder: (_) => const DuplicatesScreen(),
                         ),
                       );
+                    } else if (value == 'clean_missing') {
+                      unawaited(_cleanMissingFiles(controller));
                     }
                   },
                   itemBuilder: (context) => const <PopupMenuEntry<String>>[
@@ -209,6 +263,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     PopupMenuItem<String>(
                       value: 'duplicates',
                       child: Text('Find duplicates'),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'clean_missing',
+                      child: Text('Clean missing files'),
                     ),
                   ],
                 ),
@@ -311,6 +369,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 child: RefreshIndicator(
                   onRefresh: () => controller.refresh(forceFullRescan: false),
                   child: CustomScrollView(
+                    controller: _libraryScrollController,
                     slivers: <Widget>[
                       SliverPadding(
                         padding: EdgeInsets.fromLTRB(
@@ -378,6 +437,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ),
           ),
+          if (state.selectedSection == LibrarySection.songs &&
+              !_selectionMode &&
+              visibleTracks.length >= 15 &&
+              (state.filter.sortBy == LibrarySortOption.title ||
+                  state.filter.sortBy == LibrarySortOption.artist))
+            Positioned(
+              right: 2,
+              top: 120,
+              bottom: 168,
+              child: _AlphaIndexRail(
+                tracks: visibleTracks,
+                sortBy: state.filter.sortBy,
+                onJumpToIndex: (index) {
+                  if (!_libraryScrollController.hasClients) {
+                    return;
+                  }
+                  final targetOffset = (210.0 + index * 72.0).clamp(
+                    0.0,
+                    _libraryScrollController.position.maxScrollExtent,
+                  );
+                  _libraryScrollController.jumpTo(targetOffset);
+                },
+              ),
+            ),
         ],
       ),
     );
@@ -1223,6 +1306,102 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           },
         ),
     ];
+  }
+}
+
+class _AlphaIndexRail extends StatelessWidget {
+  const _AlphaIndexRail({
+    required this.tracks,
+    required this.sortBy,
+    required this.onJumpToIndex,
+  });
+
+  final List<LibraryTrack> tracks;
+  final LibrarySortOption sortBy;
+  final ValueChanged<int> onJumpToIndex;
+
+  static const String _letters = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+  Map<String, int> _buildIndexMap() {
+    final map = <String, int>{};
+    for (var i = 0; i < tracks.length; i++) {
+      final raw = (sortBy == LibrarySortOption.artist
+              ? tracks[i].artist
+              : tracks[i].title)
+          .trim()
+          .toUpperCase();
+      if (raw.isEmpty) {
+        continue;
+      }
+      final ch = raw[0];
+      final bucket = ch.compareTo('A') >= 0 && ch.compareTo('Z') <= 0 ? ch : '#';
+      map.putIfAbsent(bucket, () => i);
+    }
+    return map;
+  }
+
+  void _handleLocalDy(double dy, double height, Map<String, int> indexMap) {
+    if (height <= 0 || indexMap.isEmpty) {
+      return;
+    }
+    final ratio = (dy / height).clamp(0.0, 0.9999);
+    final letter = _letters[(ratio * _letters.length).floor()];
+    final target = indexMap[letter];
+    if (target != null) {
+      HapticFeedback.selectionClick();
+      onJumpToIndex(target);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.vynlColors;
+    final indexMap = _buildIndexMap();
+    if (indexMap.length < 3) {
+      return const SizedBox.shrink();
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (d) => _handleLocalDy(
+          d.localPosition.dy,
+          constraints.maxHeight,
+          indexMap,
+        ),
+        onVerticalDragUpdate: (d) => _handleLocalDy(
+          d.localPosition.dy,
+          constraints.maxHeight,
+          indexMap,
+        ),
+        child: Container(
+          width: 22,
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          decoration: BoxDecoration(
+            color: colors.canvas.withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: <Widget>[
+              for (var i = 0; i < _letters.length; i++)
+                Text(
+                  _letters[i],
+                  style: TextStyle(
+                    fontSize: 9,
+                    height: 1.0,
+                    fontWeight: indexMap.containsKey(_letters[i])
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                    color: indexMap.containsKey(_letters[i])
+                        ? colors.inkPrimary
+                        : colors.inkSecondary.withValues(alpha: 0.35),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

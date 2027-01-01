@@ -40,6 +40,7 @@ final class _FakePlatformActionsBridge implements PlatformActionsBridge {
   Future<void> updateNowPlayingWidget({
     String? title,
     String? artist,
+    String? artworkPath,
     required bool isPlaying,
   }) async {}
 

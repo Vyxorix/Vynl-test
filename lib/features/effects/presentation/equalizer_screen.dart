@@ -439,6 +439,50 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen>
                         onChanged: (v) =>
                             unawaited(controller.setVirtualizer(v)),
                       ),
+                      const Divider(),
+                      const SizedBox(height: VynlSpacing.xs),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              'Stereo balance',
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: profile.enabled &&
+                                    caps.balanceSupported &&
+                                    profile.balance != 0.0
+                                ? () => unawaited(controller.setBalance(0.0))
+                                : null,
+                            child: Text(
+                              !caps.balanceSupported
+                                  ? 'Unsupported'
+                                  : _formatBalanceLabel(profile.balance),
+                              style: VynlTypography.tabular(
+                                textTheme.labelSmall,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Slider(
+                        value: profile.balance.clamp(-1.0, 1.0),
+                        min: -1.0,
+                        max: 1.0,
+                        onChanged: profile.enabled && caps.balanceSupported
+                            ? (v) => unawaited(controller.setBalance(v))
+                            : null,
+                      ),
+                      if (!caps.balanceSupported)
+                        Text(
+                          caps.sessionAttached
+                              ? 'Balance needs Android 9+ DynamicsProcessing.'
+                              : 'Start playback to check balance support.',
+                          style: textTheme.bodySmall,
+                        ),
                     ],
                   ),
                 ),
@@ -455,6 +499,14 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen>
       ),
     );
   }
+}
+
+String _formatBalanceLabel(double balance) {
+  if (balance.abs() < 0.02) {
+    return 'Center';
+  }
+  final pct = (balance.abs() * 100).round();
+  return balance < 0 ? 'L $pct%' : 'R $pct%';
 }
 
 class _EffectSliderRow extends StatelessWidget {

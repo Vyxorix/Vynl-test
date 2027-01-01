@@ -53,6 +53,7 @@ abstract interface class PlatformActionsBridge {
   Future<void> updateNowPlayingWidget({
     String? title,
     String? artist,
+    String? artworkPath,
     required bool isPlaying,
   });
 }

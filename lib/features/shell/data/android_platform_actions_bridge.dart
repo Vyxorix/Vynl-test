@@ -43,6 +43,7 @@ final class AndroidPlatformActionsBridge implements PlatformActionsBridge {
   Future<void> updateNowPlayingWidget({
     String? title,
     String? artist,
+    String? artworkPath,
     required bool isPlaying,
   }) async {
     try {
@@ -51,6 +52,7 @@ final class AndroidPlatformActionsBridge implements PlatformActionsBridge {
         <String, Object?>{
           'title': title,
           'artist': artist,
+          'artworkPath': artworkPath,
           'isPlaying': isPlaying,
         },
       );

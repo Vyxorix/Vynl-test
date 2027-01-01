@@ -40,6 +40,7 @@ internal class AudioEffectsBridge(
     private var eqBackend: String = BACKEND_NONE
     private var eqSupported: Boolean = false
     private var preampSupported: Boolean = false
+    private var balanceSupported: Boolean = false
     private var bassBoostSupported: Boolean = false
     private var virtualizerSupported: Boolean = false
     private var bandCount: Int = 0
@@ -63,6 +64,7 @@ internal class AudioEffectsBridge(
                 applySettings(
                     enabled = call.argument<Boolean>("enabled") ?: false,
                     preampDb = (call.argument<Number>("preampDb")?.toDouble()) ?: 0.0,
+                    balance = (call.argument<Number>("balance")?.toDouble()) ?: 0.0,
                     bandGainsDb = call.argument<List<Number>>("bandGainsDb")
                         ?.map { it.toDouble() }
                         .orEmpty(),
@@ -171,6 +173,7 @@ internal class AudioEffectsBridge(
                 eqBackend = BACKEND_DYNAMICS_PROCESSING
                 eqSupported = true
                 preampSupported = true
+                balanceSupported = true
                 bandCount = ISO_10_BAND_CUTOFF_HZ.size
                 centerFrequenciesHz = ISO_10_BAND_CENTER_HZ
                 minGainDb = -12.0
@@ -194,6 +197,7 @@ internal class AudioEffectsBridge(
             eqBackend = BACKEND_LEGACY_EQUALIZER
             eqSupported = bands > 0
             preampSupported = false
+            balanceSupported = false
             bandCount = bands
             centerFrequenciesHz = centers
             minGainDb = if (range.size >= 2) range[0] / 100.0 else -15.0
@@ -244,16 +248,25 @@ internal class AudioEffectsBridge(
     private fun applySettings(
         enabled: Boolean,
         preampDb: Double,
+        balance: Double,
         bandGainsDb: List<Double>,
         bassBoostStrength: Double,
         virtualizerStrength: Double,
     ) {
         val clampedPreamp = preampDb.coerceIn(-12.0, 12.0).toFloat()
+        val clampedBalance = balance.coerceIn(-1.0, 1.0).toFloat()
+        val leftAttenDb = if (clampedBalance > 0f) -24f * clampedBalance else 0f
+        val rightAttenDb = if (clampedBalance < 0f) -24f * (-clampedBalance) else 0f
 
         val dp = dynamicsProcessing
         if (dp != null) {
             try {
-                dp.setInputGainAllChannelsTo(if (enabled) clampedPreamp else 0f)
+                if (enabled) {
+                    dp.setInputGainByChannelIndex(0, clampedPreamp + leftAttenDb)
+                    dp.setInputGainByChannelIndex(1, clampedPreamp + rightAttenDb)
+                } else {
+                    dp.setInputGainAllChannelsTo(0f)
+                }
                 val eq = dp.getPostEqByChannelIndex(0)
                 for (i in 0 until bandCount) {
                     val band = eq.getBand(i)
@@ -418,32 +431,70 @@ internal class AudioEffectsBridge(
                 activity.applicationContext.getSystemService(Context.AUDIO_SERVICE)
                     as? AudioManager ?: return defaultSpeakerDevice()
             val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            val hasUsb =
-                devices.any {
+            val usbDevice =
+                devices.firstOrNull {
                     it.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
                         it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
                         it.type == AudioDeviceInfo.TYPE_USB_ACCESSORY
                 }
-            val hasBluetooth =
-                devices.any {
+            val btDevice =
+                devices.firstOrNull {
                     it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
                         (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                             it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
                 }
-            val hasWired =
-                devices.any {
+            val wiredDevice =
+                devices.firstOrNull {
                     it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
                         it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET
                 }
             when {
-                hasUsb -> mapOf("id" to "usb", "label" to "USB audio")
-                hasBluetooth -> mapOf("id" to "bluetooth", "label" to "Bluetooth audio")
-                hasWired -> mapOf("id" to "wired", "label" to "Wired headphones")
+                usbDevice != null -> buildDeviceMap("usb", "USB audio", usbDevice)
+                btDevice != null -> buildDeviceMap("bluetooth", "Bluetooth audio", btDevice)
+                wiredDevice != null -> buildDeviceMap("wired", "Wired headphones", wiredDevice)
                 else -> defaultSpeakerDevice()
             }
         } catch (_: Throwable) {
             defaultSpeakerDevice()
         }
+    }
+
+    private fun buildDeviceMap(
+        id: String,
+        label: String,
+        device: AudioDeviceInfo,
+    ): Map<String, Any?> {
+        val rawProduct = device.productName?.toString()?.trim()
+        val productName = if (!rawProduct.isNullOrBlank()) rawProduct else null
+        val maxRate = device.sampleRates.maxOrNull()
+        val sampleRateHint =
+            if (maxRate != null && maxRate > 0) {
+                if (maxRate % 1000 == 0) {
+                    "${maxRate / 1000} kHz max"
+                } else {
+                    "${"%.1f".format(maxRate / 1000.0)} kHz max"
+                }
+            } else {
+                null
+            }
+        val encSet = device.encodings.toSet()
+        val encodingHint =
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    encSet.contains(android.media.AudioFormat.ENCODING_PCM_32BIT) -> "PCM 32-bit"
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    encSet.contains(android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED) -> "PCM 24-bit"
+                encSet.contains(android.media.AudioFormat.ENCODING_PCM_FLOAT) -> "PCM Float"
+                encSet.contains(android.media.AudioFormat.ENCODING_PCM_16BIT) -> "PCM 16-bit"
+                else -> null
+            }
+        return mapOf(
+            "id" to id,
+            "label" to label,
+            "productName" to productName,
+            "sampleRateHint" to sampleRateHint,
+            "encodingHint" to encodingHint,
+        )
     }
 
     private fun defaultSpeakerDevice(): Map<String, Any?> =
@@ -455,6 +506,7 @@ internal class AudioEffectsBridge(
             "eqSupported" to eqSupported,
             "eqBackend" to eqBackend,
             "preampSupported" to preampSupported,
+            "balanceSupported" to balanceSupported,
             "bassBoostSupported" to bassBoostSupported,
             "virtualizerSupported" to virtualizerSupported,
             "bandCount" to bandCount,
@@ -509,6 +561,7 @@ internal class AudioEffectsBridge(
         eqBackend = BACKEND_NONE
         eqSupported = false
         preampSupported = false
+        balanceSupported = false
         bassBoostSupported = false
         virtualizerSupported = false
         bandCount = 0

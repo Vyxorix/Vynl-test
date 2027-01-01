@@ -39,6 +39,9 @@ internal class LocalAudioBridge(
     private var pendingBackupSaveResult: MethodChannel.Result? = null
     private var pendingBackupSaveContent: String? = null
     private var pendingBackupPickResult: MethodChannel.Result? = null
+    private var pendingBinarySaveResult: MethodChannel.Result? = null
+    private var pendingBinarySaveBytes: ByteArray? = null
+    private var pendingBinarySaveName: String? = null
 
     fun onMethodCall(
         call: MethodCall,
@@ -60,6 +63,16 @@ internal class LocalAudioBridge(
                 handleSaveBackupFile(fileName, content, result)
             }
             "pickBackupFile" -> handlePickBackupFile(result)
+            "saveBinaryFile" -> {
+                val fileName = call.argument<String>("fileName") ?: "vynl-recap.png"
+                val mimeType = call.argument<String>("mimeType") ?: "image/png"
+                val bytes = call.argument<ByteArray>("bytes")
+                if (bytes == null || bytes.isEmpty()) {
+                    result.error("INVALID_DATA", "No bytes to save", null)
+                } else {
+                    handleSaveBinaryFile(fileName, mimeType, bytes, result)
+                }
+            }
             "getAudioInfo" -> {
                 val contentUri = call.argument<String>("contentUri")
                 val filePath = call.argument<String>("filePath")
@@ -619,6 +632,36 @@ internal class LocalAudioBridge(
         }
     }
 
+    private fun handleSaveBinaryFile(
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        result: MethodChannel.Result,
+    ) {
+        if (pendingBinarySaveResult != null) {
+            result.error("PICKER_IN_PROGRESS", "Save picker already active", null)
+            return
+        }
+        try {
+            pendingBinarySaveResult = result
+            pendingBinarySaveBytes = bytes
+            pendingBinarySaveName = fileName
+            val intent =
+                Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mimeType
+                    putExtra(Intent.EXTRA_TITLE, fileName)
+                }
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, REQUEST_CODE_BINARY_SAVE)
+        } catch (e: Exception) {
+            pendingBinarySaveResult = null
+            pendingBinarySaveBytes = null
+            pendingBinarySaveName = null
+            result.error("SAVE_ERROR", e.message ?: "Unable to save file", null)
+        }
+    }
+
     private fun handlePickBackupFile(result: MethodChannel.Result) {
         if (pendingBackupPickResult != null) {
             result.error("PICKER_IN_PROGRESS", "Backup picker already active", null)
@@ -656,6 +699,27 @@ internal class LocalAudioBridge(
             }
             runInBackground(pending) {
                 writeBackupFile(uri, content)
+            }
+            return true
+        }
+        if (requestCode == REQUEST_CODE_BINARY_SAVE) {
+            val pending = pendingBinarySaveResult ?: return true
+            val bytes = pendingBinarySaveBytes
+            val name = pendingBinarySaveName ?: "vynl-recap.png"
+            pendingBinarySaveResult = null
+            pendingBinarySaveBytes = null
+            pendingBinarySaveName = null
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri == null || bytes == null) {
+                pending.success(null)
+                return true
+            }
+            runInBackground(pending) {
+                activity.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(bytes)
+                    stream.flush()
+                } ?: throw IllegalStateException("Unable to open output stream")
+                name
             }
             return true
         }
@@ -1156,6 +1220,9 @@ internal class LocalAudioBridge(
         pendingBackupSaveResult = null
         pendingBackupSaveContent = null
         pendingBackupPickResult = null
+        pendingBinarySaveResult = null
+        pendingBinarySaveBytes = null
+        pendingBinarySaveName = null
         executor.shutdownNow()
     }
 
@@ -1167,6 +1234,7 @@ internal class LocalAudioBridge(
         private const val REQUEST_CODE_LRC_PICKER = 4204
         private const val REQUEST_CODE_BACKUP_SAVE = 4205
         private const val REQUEST_CODE_BACKUP_PICK = 4206
+        private const val REQUEST_CODE_BINARY_SAVE = 4207
         private const val PREFS_NAME = "vynl_native_permissions"
         private const val KEY_ASKED_PERMISSION = "asked_media_audio_permission"
         private const val KEY_ASKED_NOTIFICATIONS = "asked_notification_permission"

@@ -31,6 +31,8 @@ abstract final class StorageKeys {
   static const String savedQueues = 'vynl.saved_queues';
   static const String customSmartPlaylists = 'vynl.custom_smart_playlists';
   static const String homeHiddenSections = 'vynl.home_hidden_sections';
+  static const String lastBackupAtMs = 'vynl.last_backup_at_ms';
+  static const String backupReminderDays = 'vynl.backup_reminder_days';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -63,5 +65,7 @@ abstract final class StorageKeys {
     savedQueues,
     customSmartPlaylists,
     homeHiddenSections,
+    lastBackupAtMs,
+    backupReminderDays,
   };
 }

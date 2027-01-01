@@ -33,10 +33,16 @@ class AudioOutputDevice {
   const AudioOutputDevice({
     required this.id,
     required this.label,
+    this.productName,
+    this.sampleRateHint,
+    this.encodingHint,
   });
 
   final String id;
   final String label;
+  final String? productName;
+  final String? sampleRateHint;
+  final String? encodingHint;
 
   static const AudioOutputDevice speaker = AudioOutputDevice(
     id: 'speaker',
@@ -52,7 +58,20 @@ class AudioOutputDevice {
     if (id == null || id.isEmpty || label == null || label.isEmpty) {
       return speaker;
     }
-    return AudioOutputDevice(id: id, label: label);
+    final productName = (raw['productName'] as String?)?.trim();
+    final sampleRateHint = (raw['sampleRateHint'] as String?)?.trim();
+    final encodingHint = (raw['encodingHint'] as String?)?.trim();
+    return AudioOutputDevice(
+      id: id,
+      label: label,
+      productName:
+          productName != null && productName.isNotEmpty ? productName : null,
+      sampleRateHint: sampleRateHint != null && sampleRateHint.isNotEmpty
+          ? sampleRateHint
+          : null,
+      encodingHint:
+          encodingHint != null && encodingHint.isNotEmpty ? encodingHint : null,
+    );
   }
 }
 
@@ -178,6 +197,7 @@ class AudioEffectsCapabilities {
     this.eqSupported = false,
     this.eqBackend = 'none',
     this.preampSupported = false,
+    this.balanceSupported = false,
     this.bassBoostSupported = false,
     this.virtualizerSupported = false,
     this.bandCount = 0,
@@ -193,6 +213,7 @@ class AudioEffectsCapabilities {
   final bool eqSupported;
   final String eqBackend;
   final bool preampSupported;
+  final bool balanceSupported;
   final bool bassBoostSupported;
   final bool virtualizerSupported;
   final int bandCount;
@@ -223,6 +244,7 @@ class AudioEffectsCapabilities {
       eqSupported: (raw['eqSupported'] as bool?) ?? false,
       eqBackend: (raw['eqBackend'] as String?) ?? 'none',
       preampSupported: (raw['preampSupported'] as bool?) ?? false,
+      balanceSupported: (raw['balanceSupported'] as bool?) ?? false,
       bassBoostSupported: (raw['bassBoostSupported'] as bool?) ?? false,
       virtualizerSupported: (raw['virtualizerSupported'] as bool?) ?? false,
       bandCount: (raw['bandCount'] as num?)?.toInt() ?? 0,
@@ -245,6 +267,7 @@ class AudioEffectsProfile {
     this.activePresetId = 'flat',
     this.bandGainsDb = const <double>[0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     this.preampDb = 0.0,
+    this.balance = 0.0,
     this.bassBoost = 0.0,
     this.virtualizer = 0.0,
   });
@@ -253,6 +276,7 @@ class AudioEffectsProfile {
   final String? activePresetId;
   final List<double> bandGainsDb;
   final double preampDb;
+  final double balance;
   final double bassBoost;
   final double virtualizer;
 
@@ -288,6 +312,7 @@ class AudioEffectsProfile {
     Object? activePresetId = _unset,
     List<double>? bandGainsDb,
     double? preampDb,
+    double? balance,
     double? bassBoost,
     double? virtualizer,
   }) {
@@ -298,6 +323,7 @@ class AudioEffectsProfile {
           : activePresetId as String?,
       bandGainsDb: bandGainsDb ?? this.bandGainsDb,
       preampDb: preampDb ?? this.preampDb,
+      balance: balance ?? this.balance,
       bassBoost: bassBoost ?? this.bassBoost,
       virtualizer: virtualizer ?? this.virtualizer,
     );
@@ -308,6 +334,7 @@ class AudioEffectsProfile {
         'activePresetId': activePresetId,
         'bandGainsDb': bandGainsDb,
         'preampDb': preampDb,
+        'balance': balance,
         'bassBoost': bassBoost,
         'virtualizer': virtualizer,
       };
@@ -334,6 +361,7 @@ class AudioEffectsProfile {
       activePresetId: raw['activePresetId'] as String?,
       bandGainsDb: normalizedBands,
       preampDb: (raw['preampDb'] as num?)?.toDouble().clamp(-12.0, 12.0) ?? 0.0,
+      balance: (raw['balance'] as num?)?.toDouble().clamp(-1.0, 1.0) ?? 0.0,
       bassBoost: (raw['bassBoost'] as num?)?.toDouble().clamp(0.0, 1.0) ?? 0.0,
       virtualizer:
           (raw['virtualizer'] as num?)?.toDouble().clamp(0.0, 1.0) ?? 0.0,
@@ -453,6 +481,7 @@ abstract interface class AudioEffectsBridge {
   Future<AudioEffectsCapabilities> applySettings({
     required bool enabled,
     required double preampDb,
+    double balance = 0.0,
     required List<double> bandGainsDb,
     required double bassBoost,
     required double virtualizer,

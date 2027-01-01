@@ -964,6 +964,24 @@ final class LibraryDatabase {
     });
   }
 
+  Future<int> deleteTracksBySourceKeys(List<String> sourceKeys) async {
+    if (sourceKeys.isEmpty) {
+      return 0;
+    }
+    final db = await database;
+    var deleted = 0;
+    await db.transaction((txn) async {
+      for (final key in sourceKeys) {
+        deleted += await txn.delete(
+          'tracks',
+          where: 'source_key = ?',
+          whereArgs: <Object?>[key],
+        );
+      }
+    });
+    return deleted;
+  }
+
   Future<int?> getLastScanTimeMs() async {
     final db = await database;
     final rows = await db.query(

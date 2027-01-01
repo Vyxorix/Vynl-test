@@ -100,20 +100,149 @@ class BackupScreen extends ConsumerWidget {
     return result;
   }
 
+  Future<BackupRestoreSelection?> _promptRestoreSelection(
+    BuildContext context,
+    VynlBackupPayload payload,
+  ) async {
+    var selection = const BackupRestoreSelection();
+    return showModalBottomSheet<BackupRestoreSelection>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final textTheme = Theme.of(context).textTheme;
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                VynlSpacing.md,
+                VynlSpacing.md,
+                VynlSpacing.md,
+                VynlSpacing.lg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text('Choose what to restore', style: textTheme.titleMedium),
+                  const SizedBox(height: VynlSpacing.xs),
+                  CheckboxListTile(
+                    value: selection.playlists,
+                    onChanged: (v) => setSheetState(
+                      () => selection = selection.copyWith(playlists: v),
+                    ),
+                    title: Text('Playlists (${payload.playlists.length})'),
+                  ),
+                  CheckboxListTile(
+                    value: selection.lyrics,
+                    onChanged: (v) => setSheetState(
+                      () => selection = selection.copyWith(lyrics: v),
+                    ),
+                    title: Text('Lyrics (${payload.lyrics.length})'),
+                  ),
+                  CheckboxListTile(
+                    value: selection.stats,
+                    onChanged: (v) => setSheetState(
+                      () => selection = selection.copyWith(stats: v),
+                    ),
+                    title: Text(
+                      'Listening stats (${payload.listeningEvents.length})',
+                    ),
+                  ),
+                  CheckboxListTile(
+                    value: selection.excludedFolders,
+                    onChanged: (v) => setSheetState(
+                      () => selection = selection.copyWith(excludedFolders: v),
+                    ),
+                    title: Text(
+                      'Excluded folders (${payload.excludedFolders.length})',
+                    ),
+                  ),
+                  CheckboxListTile(
+                    value: selection.trackMeta,
+                    onChanged: (v) => setSheetState(
+                      () => selection = selection.copyWith(trackMeta: v),
+                    ),
+                    title: Text(
+                      'Likes & edited tags '
+                      '(${payload.trackUserMetadata.length})',
+                    ),
+                  ),
+                  CheckboxListTile(
+                    value: selection.annotations,
+                    onChanged: (v) => setSheetState(
+                      () => selection = selection.copyWith(annotations: v),
+                    ),
+                    title: Text(
+                      'Ratings & notes (${payload.trackAnnotations.length})',
+                    ),
+                  ),
+                  CheckboxListTile(
+                    value: selection.preferences,
+                    onChanged: (v) => setSheetState(
+                      () => selection = selection.copyWith(preferences: v),
+                    ),
+                    title: Text(
+                      'Settings (${payload.preferences.length})',
+                    ),
+                  ),
+                  const SizedBox(height: VynlSpacing.sm),
+                  FilledButton(
+                    onPressed: selection.anySelected
+                        ? () => Navigator.of(sheetContext).pop(selection)
+                        : null,
+                    child: const Text('Restore selected'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _restore(BuildContext context, WidgetRef ref) async {
     final controller = ref.read(backupControllerProvider.notifier);
     final file = await controller.pickBackupFile();
     if (file == null || !context.mounted) {
       return;
     }
+    final isEncrypted = BackupCryptoService.isEncryptedEnvelope(file.content);
     String? passphrase;
-    if (BackupCryptoService.isEncryptedEnvelope(file.content)) {
+    if (isEncrypted) {
       passphrase = await _promptUnlockPassphrase(context);
       if (passphrase == null || !context.mounted) {
         return;
       }
     }
-    await controller.restoreFromContent(file: file, passphrase: passphrase);
+    final payload = await controller.decodeBackupFile(
+      file: file,
+      passphrase: passphrase,
+    );
+    if (payload == null || !context.mounted) {
+      return;
+    }
+    final selection = await _promptRestoreSelection(context, payload);
+    if (selection == null || !context.mounted) {
+      return;
+    }
+    await controller.restorePayload(
+      payload: payload,
+      encrypted: isEncrypted,
+      fileName: file.name,
+      selection: selection,
+    );
+  }
+
+  String _formatLastBackup(int? ms) {
+    if (ms == null || ms <= 0) {
+      return 'Never';
+    }
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+    final month = dt.month.toString().padLeft(2, '0');
+    final day = dt.day.toString().padLeft(2, '0');
+    return '${dt.year}-$month-$day';
   }
 
   @override
@@ -201,6 +330,44 @@ class BackupScreen extends ConsumerWidget {
                     onTap: state.isBusy
                         ? null
                         : () => unawaited(_restore(context, ref)),
+                  ),
+                ),
+                const SizedBox(height: VynlSpacing.lg),
+                const VynlSectionHeader(title: 'Local reminder'),
+                const SizedBox(height: VynlSpacing.sm),
+                VynlSurfacePanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Last backup: '
+                        '${_formatLastBackup(state.lastBackupAtMs)}'
+                        '${state.isBackupOverdue ? ' · Due' : ''}',
+                        style: textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: state.isBackupOverdue
+                              ? colors.accent
+                              : colors.inkPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: VynlSpacing.xs),
+                      Wrap(
+                        spacing: VynlSpacing.xs,
+                        runSpacing: VynlSpacing.xs,
+                        children: <Widget>[
+                          for (final days in const <int>[0, 7, 30])
+                            ChoiceChip(
+                              label: Text(
+                                days == 0 ? 'Off' : 'Every $days days',
+                              ),
+                              selected: state.reminderDays == days,
+                              onSelected: (_) => unawaited(
+                                controller.setReminderDays(days),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
                 if (state.isBusy) ...<Widget>[

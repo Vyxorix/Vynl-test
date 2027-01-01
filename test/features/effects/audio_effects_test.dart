@@ -41,6 +41,7 @@ final class _FakeAudioEffectsBridge implements AudioEffectsBridge {
   Future<AudioEffectsCapabilities> applySettings({
     required bool enabled,
     required double preampDb,
+    double balance = 0.0,
     required List<double> bandGainsDb,
     required double bassBoost,
     required double virtualizer,
@@ -60,6 +61,7 @@ final class _FakeAudioEffectsBridge implements AudioEffectsBridge {
       eqSupported: capabilities.eqSupported,
       eqBackend: capabilities.eqBackend,
       preampSupported: capabilities.preampSupported,
+      balanceSupported: capabilities.balanceSupported,
       bassBoostSupported: capabilities.bassBoostSupported,
       virtualizerSupported: capabilities.virtualizerSupported,
       bandCount: capabilities.bandCount,

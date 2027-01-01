@@ -8,5 +8,7 @@
     <string name="widget_idle_title">Nothing playing</string>
     <string name="widget_idle_subtitle">Tap to open Vynl</string>
     <string name="widget_play_pause">Play or pause</string>
+    <string name="widget_previous">Previous track</string>
     <string name="widget_next">Next track</string>
+    <string name="widget_artwork">Album artwork</string>
 </resources>

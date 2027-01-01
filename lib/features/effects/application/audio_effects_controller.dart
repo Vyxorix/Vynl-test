@@ -214,6 +214,13 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
     );
   }
 
+  Future<void> setBalance(double balance) async {
+    final safe = balance.clamp(-1.0, 1.0);
+    await _updateActiveProfile(
+      (profile) => profile.copyWith(balance: safe),
+    );
+  }
+
   Future<void> setPerDeviceEnabled(bool enabled) async {
     final deviceId = state.capabilities.activeDevice.id;
     final nextProfiles = Map<String, AudioEffectsProfile>.from(
@@ -344,6 +351,7 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
     final updatedCaps = await bridge.applySettings(
       enabled: profile.enabled,
       preampDb: profile.preampDb,
+      balance: profile.balance,
       bandGainsDb: targetBands,
       bassBoost: profile.bassBoost,
       virtualizer: profile.virtualizer,

@@ -240,6 +240,10 @@ final class LocalLibraryRepository {
         .toList(growable: false);
   }
 
+  Future<int> deleteTracksBySourceKeys(List<String> sourceKeys) {
+    return _database.deleteTracksBySourceKeys(sourceKeys);
+  }
+
   Future<int?> getLastScanTimeMs() => _database.getLastScanTimeMs();
 
   static String _buildOrderBy(
