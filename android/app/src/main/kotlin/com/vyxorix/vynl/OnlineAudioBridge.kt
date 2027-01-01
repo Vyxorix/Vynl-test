@@ -734,7 +734,7 @@ internal class OnlineAudioBridge(
         RandomAccessFile(tempFile, "rw").use { raf ->
             raf.setLength(totalLength)
         }
-        val chunkSize = 1024L * 1024L // 1 MB chunks bypass single-stream throttling.
+        val chunkSize = 2L * 1024L * 1024L // 2 MB chunks with 2 threads to stay gentle on CDN.
         val ranges = ArrayList<Pair<Long, Long>>()
         var start = 0L
         while (start < totalLength) {
@@ -743,7 +743,7 @@ internal class OnlineAudioBridge(
             start = end + 1L
         }
         val writtenTotal = AtomicLong(0L)
-        val pool = Executors.newFixedThreadPool(4)
+        val pool = Executors.newFixedThreadPool(2)
         try {
             val tasks = ranges.map { (rStart, rEnd) ->
                 Callable<Boolean> {
@@ -835,7 +835,12 @@ internal class OnlineAudioBridge(
 
     private fun probeStreamStatus(url: String): String {
         val headers = headersForStream(url)
-        val req = okhttp3.Request.Builder()
+        val clientTag = when {
+            YoutubeParsingHelper.isVisionOsStreamingUrl(url) -> "visionos"
+            YoutubeParsingHelper.isWebStreamingUrl(url) -> "web"
+            else -> "other"
+        }
+        val req0 = okhttp3.Request.Builder()
             .url(url)
             .applyHeaders(headers)
             .header("Accept-Encoding", "identity")
@@ -843,16 +848,31 @@ internal class OnlineAudioBridge(
             .get()
             .build()
         return try {
-            httpClient.newCall(req).execute().use { resp ->
-                val ct = resp.header("Content-Type")?.substringBefore(';').orEmpty()
-                val cr = resp.header("Content-Range").orEmpty()
-                val clientTag = when {
-                    YoutubeParsingHelper.isVisionOsStreamingUrl(url) -> "visionos"
-                    YoutubeParsingHelper.isWebStreamingUrl(url) -> "web"
-                    else -> "other"
-                }
-                "HTTP ${resp.code} client=$clientTag ct=$ct cr=$cr"
+            val (code0, ct, cr) = httpClient.newCall(req0).execute().use { resp ->
+                Triple(
+                    resp.code,
+                    resp.header("Content-Type")?.substringBefore(';').orEmpty(),
+                    resp.header("Content-Range").orEmpty(),
+                )
             }
+            val totalLen = cr.substringAfter('/').toLongOrNull() ?: 0L
+            val midPart =
+                if (code0 == 206 && totalLen > 1_048_576L) {
+                    val reqMid = okhttp3.Request.Builder()
+                        .url(url)
+                        .applyHeaders(headers)
+                        .header("Accept-Encoding", "identity")
+                        .header("Range", "bytes=1048576-1048576")
+                        .get()
+                        .build()
+                    val codeMid = runCatching {
+                        httpClient.newCall(reqMid).execute().use { it.code }
+                    }.getOrNull()
+                    " mid=${codeMid ?: "err"}"
+                } else {
+                    ""
+                }
+            "HTTP $code0 client=$clientTag ct=$ct cr=$cr$midPart"
         } catch (e: Throwable) {
             "Probe error: ${e.javaClass.simpleName}: ${e.message.orEmpty()}"
         }

@@ -16,7 +16,8 @@ final class VynlAudioHandler extends BaseAudioHandler
   VynlAudioHandler()
       : _player = AudioPlayer(
           handleInterruptions: false,
-          userAgent: _defaultUserAgent,
+          // Keep userAgent null so just_audio's _mergedHeaders does not
+          // overwrite per-source User-Agent headers (e.g. VISIONOS streams).
           useProxyForRequestHeaders: false,
         );
 
@@ -171,8 +172,6 @@ final class VynlAudioHandler extends BaseAudioHandler
     _items = List<PlayableMediaItem>.of(items);
     _activeIndex = safeIndex;
     _errorMessage = null;
-    _lastExceptionSignature = null;
-    _lastExceptionAt = null;
     _lastKnownPosition =
         initialPosition.isNegative ? Duration.zero : initialPosition;
     _lastBufferedPosition = Duration.zero;
@@ -331,8 +330,6 @@ final class VynlAudioHandler extends BaseAudioHandler
       return;
     }
     _errorMessage = null;
-    _lastExceptionSignature = null;
-    _lastExceptionAt = null;
     try {
       final session = _session;
       if (session != null) {
@@ -385,8 +382,6 @@ final class VynlAudioHandler extends BaseAudioHandler
     _resumeAfterInterruption = false;
     _isLoadingQueue = false;
     _errorMessage = null;
-    _lastExceptionSignature = null;
-    _lastExceptionAt = null;
     try {
       await _player.stop();
       final session = _session;
@@ -436,8 +431,6 @@ final class VynlAudioHandler extends BaseAudioHandler
       return;
     }
     _errorMessage = null;
-    _lastExceptionSignature = null;
-    _lastExceptionAt = null;
     try {
       if (_player.hasNext) {
         await _player.seekToNext();
@@ -462,8 +455,6 @@ final class VynlAudioHandler extends BaseAudioHandler
       return;
     }
     _errorMessage = null;
-    _lastExceptionSignature = null;
-    _lastExceptionAt = null;
     try {
       if (_lastKnownPosition > PlaybackQueueMath.restartPreviousThreshold) {
         await _player.seek(Duration.zero);
@@ -498,8 +489,6 @@ final class VynlAudioHandler extends BaseAudioHandler
       return;
     }
     _errorMessage = null;
-    _lastExceptionSignature = null;
-    _lastExceptionAt = null;
     try {
       await _player.seek(initialPosition, index: index);
       _activeIndex = index;
@@ -797,13 +786,21 @@ final class VynlAudioHandler extends BaseAudioHandler
   }
 
   AudioSource _toAudioSource(PlayableMediaItem item) {
-    // With useProxyForRequestHeaders: false on Android, just_audio forwards
-    // User-Agent directly to ExoPlayer's setUserAgent() and remaining headers
-    // to setDefaultRequestProperties() without starting a local HTTP proxy.
-    final headers = item.headers;
+    // With userAgent null and useProxyForRequestHeaders: false on Android,
+    // just_audio forwards headers directly to ExoPlayer's setUserAgent() and
+    // setDefaultRequestProperties() without starting a local HTTP proxy.
+    final rawHeaders = item.headers;
+    final headers = (rawHeaders != null && rawHeaders.isNotEmpty)
+        ? Map<String, String>.of(rawHeaders)
+        : <String, String>{};
+    final isRemote = item.uri.scheme == 'http' || item.uri.scheme == 'https';
+    if (isRemote &&
+        !headers.keys.any((key) => key.toLowerCase() == 'user-agent')) {
+      headers['User-Agent'] = _defaultUserAgent;
+    }
     return AudioSource.uri(
       item.uri,
-      headers: (headers != null && headers.isNotEmpty) ? headers : null,
+      headers: headers.isNotEmpty ? headers : null,
       tag: _toMediaItem(item.track),
     );
   }
