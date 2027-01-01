@@ -262,8 +262,8 @@ internal class AudioEffectsBridge(
         if (dp != null) {
             try {
                 if (enabled) {
-                    dp.setInputGainByChannelIndex(0, clampedPreamp + leftAttenDb)
-                    dp.setInputGainByChannelIndex(1, clampedPreamp + rightAttenDb)
+                    dp.setInputGainbyChannel(0, clampedPreamp + leftAttenDb)
+                    dp.setInputGainbyChannel(1, clampedPreamp + rightAttenDb)
                 } else {
                     dp.setInputGainAllChannelsTo(0f)
                 }
