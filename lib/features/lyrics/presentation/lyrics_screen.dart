@@ -10,6 +10,7 @@ import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/lyrics/application/lyrics_controller.dart';
 import 'package:vynl/features/lyrics/domain/lyrics_models.dart';
+import 'package:vynl/features/lyrics/presentation/lyrics_sync_editor_screen.dart';
 import 'package:vynl/features/lyrics/presentation/metadata_editor_sheet.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
@@ -243,6 +244,20 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
                   unawaited(controller.importTranslationFile(activeTrack.id));
                 case 'edit':
                   unawaited(_openEditorSheet(activeTrack, doc));
+                case 'tap_sync':
+                  unawaited(
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => LyricsSyncEditorScreen(
+                          track: activeTrack,
+                          initialPlainText: doc?.plainLyrics ??
+                              (doc?.syncedLrc != null
+                                  ? LrcParser.stripTimestamps(doc!.syncedLrc!)
+                                  : ''),
+                        ),
+                      ),
+                    ),
+                  );
                 case 'metadata':
                   unawaited(
                     showMetadataEditorSheet(context, track: activeTrack),
@@ -274,6 +289,10 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
               const PopupMenuItem<String>(
                 value: 'edit',
                 child: Text('Edit lyrics'),
+              ),
+              const PopupMenuItem<String>(
+                value: 'tap_sync',
+                child: Text('Sync tap-editor'),
               ),
               const PopupMenuItem<String>(
                 value: 'metadata',

@@ -6,6 +6,7 @@ import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
+import 'package:vynl/features/library/presentation/track_annotation_sheet.dart';
 import 'package:vynl/features/lyrics/presentation/lyrics_screen.dart';
 import 'package:vynl/features/lyrics/presentation/metadata_editor_sheet.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
@@ -123,6 +124,14 @@ class _TrackActionsSheet extends ConsumerWidget {
                   ),
                 ),
               );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.star_outline_rounded),
+            title: const Text('Rating & notes'),
+            onTap: () {
+              Navigator.of(context).pop();
+              unawaited(showTrackAnnotationSheet(context, track: track));
             },
           ),
           ListTile(

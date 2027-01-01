@@ -29,6 +29,8 @@ abstract final class StorageKeys {
   static const String customAccentId = 'vynl.custom_accent_id';
   static const String longAudioPositions = 'vynl.long_audio_positions';
   static const String savedQueues = 'vynl.saved_queues';
+  static const String customSmartPlaylists = 'vynl.custom_smart_playlists';
+  static const String homeHiddenSections = 'vynl.home_hidden_sections';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -59,5 +61,7 @@ abstract final class StorageKeys {
     customAccentId,
     longAudioPositions,
     savedQueues,
+    customSmartPlaylists,
+    homeHiddenSections,
   };
 }

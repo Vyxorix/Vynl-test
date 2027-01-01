@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/storage/local_key_value_store.dart';
@@ -111,6 +113,60 @@ class VisualAndScanPrefsController extends Notifier<VisualAndScanPrefs> {
         .setInt(StorageKeys.minTrackDurationMs, safe);
     if (ref.mounted) {
       state = state.copyWith(minTrackDurationMs: safe);
+    }
+  }
+}
+
+/// Optional Home feed shelves that the user can toggle on or off.
+enum VynlHomeSection {
+  pinnedPlaylists(id: 'pinned_playlists', label: 'Pinned'),
+  recentlyPlayed(id: 'recently_played', label: 'Recently played'),
+  recentlyAdded(id: 'recently_added', label: 'Recently added');
+
+  const VynlHomeSection({required this.id, required this.label});
+
+  final String id;
+  final String label;
+}
+
+final homeHiddenSectionsProvider =
+    NotifierProvider<HomeHiddenSectionsController, Set<String>>(
+  HomeHiddenSectionsController.new,
+);
+
+/// Persists hidden Home shelf ids in local preferences.
+class HomeHiddenSectionsController extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    final raw = ref
+        .watch(localKeyValueStoreProvider)
+        .getString(StorageKeys.homeHiddenSections);
+    if (raw == null || raw.isEmpty) {
+      return const <String>{};
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded.whereType<String>().toSet();
+      }
+    } catch (_) {
+      return const <String>{};
+    }
+    return const <String>{};
+  }
+
+  Future<void> setVisible(VynlHomeSection section, bool visible) async {
+    final next = Set<String>.from(state);
+    if (visible) {
+      next.remove(section.id);
+    } else {
+      next.add(section.id);
+    }
+    await ref
+        .read(localKeyValueStoreProvider)
+        .setString(StorageKeys.homeHiddenSections, jsonEncode(next.toList()));
+    if (ref.mounted) {
+      state = next;
     }
   }
 }

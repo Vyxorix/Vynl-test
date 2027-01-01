@@ -44,6 +44,7 @@ class HomeScreen extends ConsumerWidget {
     final disableBlur = ref.watch(
       visualAndScanPrefsProvider.select((p) => p.disableBlur),
     );
+    final hiddenSections = ref.watch(homeHiddenSectionsProvider);
     final library = ref.watch(libraryControllerProvider);
     final libraryController = ref.read(libraryControllerProvider.notifier);
     final playlistsState = ref.watch(playlistsControllerProvider);
@@ -157,13 +158,19 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ),
                     if (library.totalTrackCount > 0) ...<Widget>[
-                      if (pinned.isNotEmpty) ...<Widget>[
+                      if (pinned.isNotEmpty &&
+                          !hiddenSections.contains(
+                            VynlHomeSection.pinnedPlaylists.id,
+                          )) ...<Widget>[
                         const VynlSectionHeader(title: 'Pinned playlists'),
                         const SizedBox(height: VynlSpacing.xs),
                         _PinnedPlaylistsShelf(playlists: pinned),
                         const SizedBox(height: VynlSpacing.lg),
                       ],
-                      if (recentlyPlayed.isNotEmpty) ...<Widget>[
+                      if (recentlyPlayed.isNotEmpty &&
+                          !hiddenSections.contains(
+                            VynlHomeSection.recentlyPlayed.id,
+                          )) ...<Widget>[
                         const VynlSectionHeader(title: 'Recently played'),
                         const SizedBox(height: VynlSpacing.xs),
                         _RecentlyPlayedList(
@@ -184,7 +191,10 @@ class HomeScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: VynlSpacing.lg),
                       ],
-                      if (library.recentTracks.isNotEmpty) ...<Widget>[
+                      if (library.recentTracks.isNotEmpty &&
+                          !hiddenSections.contains(
+                            VynlHomeSection.recentlyAdded.id,
+                          )) ...<Widget>[
                         VynlSectionHeader(
                           title: 'Recently added',
                           trailing: TextButton(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vynl/core/diagnostics/local_log.dart';
 import 'package:vynl/features/library/application/library_sync_service.dart';
 import 'package:vynl/features/library/data/android_local_audio_scanner.dart';
 import 'package:vynl/features/library/data/library_database.dart';
@@ -160,6 +161,7 @@ class LibraryController extends Notifier<LibraryState> {
         await refresh(forceFullRescan: false);
       }
     } catch (error) {
+      VynlLocalLog.record('library', 'Load failed: $error');
       if (!ref.mounted) return;
       state = state.copyWith(
         isInitialized: true,
@@ -181,6 +183,7 @@ class LibraryController extends Notifier<LibraryState> {
         await refresh(forceFullRescan: false);
       }
     } catch (error) {
+      VynlLocalLog.record('library', 'Permission check failed: $error');
       if (!ref.mounted) return;
       state = state.copyWith(
         isLoading: false,
@@ -244,6 +247,7 @@ class LibraryController extends Notifier<LibraryState> {
         scanProgress: const LibraryScanProgress(isScanning: false),
       );
     } catch (error) {
+      VynlLocalLog.record('library', 'Scan failed: $error');
       if (!ref.mounted) return;
       state = state.copyWith(
         scanProgress: const LibraryScanProgress(isScanning: false),

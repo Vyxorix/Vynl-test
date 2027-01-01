@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vynl/core/diagnostics/local_log.dart';
 import 'package:vynl/core/storage/local_key_value_store.dart';
 import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
@@ -273,6 +274,10 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     final playableItems = _buildPlayableItems(tracks);
 
     if (playableItems.isEmpty || selected.resolvePlayableUri() == null) {
+      VynlLocalLog.record(
+        'playback',
+        'Track URI inaccessible: ${selected.title}',
+      );
       state = state.copyWith(
         status: PlaybackStatus.error,
         track: selected,
@@ -852,6 +857,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     }
 
     final previousStatus = state.status;
+    final previousError = state.errorMessage;
     final indexChanged = idx != _lastObservedIndex;
     _lastObservedIndex = idx;
 
@@ -871,6 +877,13 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       loopEnd: indexChanged ? null : state.loopEnd,
       errorMessage: event.errorMessage,
     );
+
+    if (event.status == PlaybackStatus.error &&
+        event.errorMessage != null &&
+        event.errorMessage!.isNotEmpty &&
+        event.errorMessage != previousError) {
+      VynlLocalLog.record('playback', event.errorMessage!);
+    }
 
     if (indexChanged && activeTrack != null) {
       unawaited(refreshReplayGain());

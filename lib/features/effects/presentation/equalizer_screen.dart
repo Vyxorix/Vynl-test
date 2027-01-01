@@ -7,7 +7,9 @@ import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/features/backup/application/backup_controller.dart';
 import 'package:vynl/features/effects/application/audio_effects_controller.dart';
+import 'package:vynl/features/effects/data/autoeq_parser.dart';
 import 'package:vynl/features/effects/domain/audio_effects_models.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 
@@ -118,6 +120,30 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen>
       appBar: AppBar(
         title: const Text('Equalizer & effects'),
         actions: <Widget>[
+          IconButton(
+            tooltip: 'Import AutoEq .txt',
+            onPressed: () async {
+              final picked = await ref
+                  .read(backupFileBridgeProvider)
+                  .pickBackupFile();
+              if (picked == null || picked.content.trim().isEmpty) {
+                return;
+              }
+              final parsed = parseAutoEqText(
+                picked.content,
+                fallbackName: picked.name.replaceAll('.txt', ''),
+              );
+              if (parsed == null) {
+                return;
+              }
+              await controller.setEnabled(true);
+              await controller.setPreampDb(parsed.preampDb);
+              for (var i = 0; i < parsed.bandGainsDb.length; i++) {
+                await controller.setBandGainDb(i, parsed.bandGainsDb[i]);
+              }
+            },
+            icon: const Icon(Icons.file_open_outlined),
+          ),
           IconButton(
             tooltip: 'Reset equalizer',
             onPressed: () {

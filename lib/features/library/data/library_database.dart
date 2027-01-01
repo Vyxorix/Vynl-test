@@ -134,7 +134,7 @@ final class DbTrackRecord {
 final class LibraryDatabase {
   LibraryDatabase._(this._dbPath, {this.singleInstance = true});
 
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
   static const String defaultFileName = 'vynl_library.db';
   static const String _keyLastScanMs = 'last_scan_ms';
 
@@ -187,6 +187,7 @@ final class LibraryDatabase {
         await _createLyricsAndMetadataV5(db, includeColumn: false);
         await _createListeningEventsV6(db);
         await _createBookmarksTableV7(db);
+        await _createAnnotationsTableV8(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -206,6 +207,9 @@ final class LibraryDatabase {
         }
         if (oldVersion < 7) {
           await _createBookmarksTableV7(db);
+        }
+        if (oldVersion < 8) {
+          await _createAnnotationsTableV8(db);
         }
       },
     );
@@ -470,6 +474,18 @@ final class LibraryDatabase {
       'CREATE INDEX IF NOT EXISTS idx_track_bookmarks_key '
       'ON track_bookmarks(track_source_key, position_ms ASC)',
     );
+  }
+
+  Future<void> _createAnnotationsTableV8(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS track_annotations (
+        track_source_key TEXT PRIMARY KEY,
+        rating INTEGER NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '',
+        tags TEXT NOT NULL DEFAULT '',
+        updated_at_ms INTEGER NOT NULL
+      )
+    ''');
   }
 
   Future<List<DbTrackRecord>> querySmartPlaylistTracks(String ruleName) async {

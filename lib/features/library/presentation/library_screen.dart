@@ -16,12 +16,15 @@ import 'package:vynl/features/library/presentation/album_detail_screen.dart';
 import 'package:vynl/features/library/presentation/artist_detail_screen.dart';
 import 'package:vynl/features/library/presentation/duplicates_screen.dart';
 import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
+import 'package:vynl/features/library/presentation/folder_tree_screen.dart';
 import 'package:vynl/features/library/presentation/library_track_tile.dart';
 import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
 import 'package:vynl/features/playlists/data/m3u_codec.dart';
+import 'package:vynl/features/playlists/domain/custom_smart_rules.dart';
 import 'package:vynl/features/playlists/domain/smart_playlists.dart';
+import 'package:vynl/features/playlists/presentation/custom_smart_playlists_screen.dart';
 import 'package:vynl/features/playlists/presentation/playlist_artwork.dart';
 import 'package:vynl/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:vynl/features/playlists/presentation/playlist_editor_sheet.dart';
@@ -870,42 +873,51 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               VynlSpacing.sm,
             ),
             sliver: SliverToBoxAdapter(
-              child: Row(
+              child: Wrap(
+                spacing: VynlSpacing.xs,
+                runSpacing: VynlSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        unawaited(
-                          controller.setAllFoldersExcluded(
-                            state.folders.map((f) => f.folderPath),
-                            excluded: !allExcluded,
-                          ),
-                        );
-                      },
-                      icon: Icon(
-                        allExcluded
-                            ? Icons.deselect_rounded
-                            : Icons.select_all_rounded,
-                        size: 18,
-                      ),
-                      label: Text(
-                        allExcluded ? 'Deselect all' : 'Select all',
-                      ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      unawaited(
+                        controller.setAllFoldersExcluded(
+                          state.folders.map((f) => f.folderPath),
+                          excluded: !allExcluded,
+                        ),
+                      );
+                    },
+                    icon: Icon(
+                      allExcluded
+                          ? Icons.deselect_rounded
+                          : Icons.select_all_rounded,
+                      size: 18,
+                    ),
+                    label: Text(
+                      allExcluded ? 'Deselect all' : 'Select all',
                     ),
                   ),
-                  const SizedBox(width: VynlSpacing.sm),
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const ExcludedFoldersScreen(),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.tune_rounded, size: 18),
-                      label: const Text('Manage'),
-                    ),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const FolderTreeScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.account_tree_outlined, size: 18),
+                    label: const Text('Browse tree'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ExcludedFoldersScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    label: const Text('Manage'),
                   ),
                 ],
               ),
@@ -1018,51 +1030,91 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ],
               ),
               const SizedBox(height: VynlSpacing.md),
-              Text(
-                'Smart lists',
-                style: textTheme.titleSmall?.copyWith(
-                  color: colors.inkSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      'Smart lists',
+                      style: textTheme.titleSmall?.copyWith(
+                        color: colors.inkSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      unawaited(
+                        showModalBottomSheet<void>(
+                          context: context,
+                          useSafeArea: true,
+                          isScrollControlled: true,
+                          builder: (_) => const CustomSmartRuleEditorSheet(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: const Text('Rule'),
+                  ),
+                ],
               ),
               const SizedBox(height: VynlSpacing.xs),
               SizedBox(
                 height: 44,
-                child: ListView.separated(
+                child: ListView(
                   scrollDirection: Axis.horizontal,
-                  itemCount: SmartPlaylistRule.values.length,
-                  separatorBuilder: (context, index) =>
-                      const SizedBox(width: VynlSpacing.xs),
-                  itemBuilder: (context, index) {
-                    final rule = SmartPlaylistRule.values[index];
-                    return ActionChip(
-                      avatar: Icon(
-                        switch (rule) {
-                          SmartPlaylistRule.neverPlayed =>
-                            Icons.fiber_new_outlined,
-                          SmartPlaylistRule.mostPlayedMonth =>
-                            Icons.local_fire_department_outlined,
-                          SmartPlaylistRule.recentlyAdded =>
-                            Icons.schedule_rounded,
-                          SmartPlaylistRule.longTracks =>
-                            Icons.timelapse_rounded,
-                          SmartPlaylistRule.losslessAudio =>
-                            Icons.high_quality_outlined,
-                        },
-                        size: 16,
-                        color: colors.inkPrimary,
-                      ),
-                      label: Text(rule.title),
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                SmartPlaylistDetailScreen(rule: rule),
+                  children: <Widget>[
+                    for (final custom in ref.watch(customSmartRulesProvider))
+                      Padding(
+                        padding: const EdgeInsets.only(right: VynlSpacing.xs),
+                        child: ActionChip(
+                          avatar: Icon(
+                            Icons.filter_alt_outlined,
+                            size: 16,
+                            color: colors.accent,
                           ),
-                        );
-                      },
-                    );
-                  },
+                          label: Text(custom.name),
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    CustomSmartRuleDetailScreen(rule: custom),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    for (final rule in SmartPlaylistRule.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: VynlSpacing.xs),
+                        child: ActionChip(
+                          avatar: Icon(
+                            switch (rule) {
+                              SmartPlaylistRule.neverPlayed =>
+                                Icons.fiber_new_outlined,
+                              SmartPlaylistRule.mostPlayedMonth =>
+                                Icons.local_fire_department_outlined,
+                              SmartPlaylistRule.recentlyAdded =>
+                                Icons.schedule_rounded,
+                              SmartPlaylistRule.longTracks =>
+                                Icons.timelapse_rounded,
+                              SmartPlaylistRule.losslessAudio =>
+                                Icons.high_quality_outlined,
+                            },
+                            size: 16,
+                            color: colors.inkPrimary,
+                          ),
+                          label: Text(rule.title),
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    SmartPlaylistDetailScreen(rule: rule),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
                 ),
               ),
               if (playlistsState.folders.isNotEmpty) ...<Widget>[

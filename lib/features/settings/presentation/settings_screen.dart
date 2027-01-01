@@ -27,6 +27,7 @@ import 'package:vynl/features/security/presentation/app_lock_screen.dart';
 import 'package:vynl/features/settings/application/theme_controller.dart';
 import 'package:vynl/features/settings/application/visual_preferences.dart';
 import 'package:vynl/features/settings/domain/theme_preferences.dart';
+import 'package:vynl/features/settings/presentation/diagnostics_screen.dart';
 import 'package:vynl/features/settings/presentation/licenses_screen.dart';
 import 'package:vynl/features/settings/presentation/privacy_screen.dart';
 import 'package:vynl/features/sources/application/sources_providers.dart';
@@ -81,6 +82,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final themeController = ref.read(themeControllerProvider.notifier);
     final visualPrefs = ref.watch(visualAndScanPrefsProvider);
     final visualController = ref.read(visualAndScanPrefsProvider.notifier);
+    final hiddenHomeSections = ref.watch(homeHiddenSectionsProvider);
+    final hiddenHomeController = ref.read(homeHiddenSectionsProvider.notifier);
     final localePref = ref.watch(localeControllerProvider);
     final localeController = ref.read(localeControllerProvider.notifier);
     final playback = ref.watch(playbackControllerProvider);
@@ -281,6 +284,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             selected: visualPrefs.accentPreset == preset,
                             onSelected: (_) => unawaited(
                               visualController.setAccentPreset(preset),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Home sections',
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: VynlSpacing.xs),
+                    Wrap(
+                      spacing: VynlSpacing.xs,
+                      runSpacing: VynlSpacing.xs,
+                      children: <Widget>[
+                        for (final section in VynlHomeSection.values)
+                          FilterChip(
+                            label: Text(section.label),
+                            selected: !hiddenHomeSections.contains(section.id),
+                            onSelected: (visible) => unawaited(
+                              hiddenHomeController.setVisible(section, visible),
                             ),
                           ),
                       ],
@@ -903,6 +939,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     _InfoRow(label: 'License', value: AppInfo.licenseId),
                   ],
                 ),
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(
+                  Icons.bug_report_outlined,
+                  color: colors.inkPrimary,
+                ),
+                title: const Text('Diagnostics'),
+                subtitle: const Text('Local error log (never uploaded)'),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.inkSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DiagnosticsScreen(),
+                    ),
+                  );
+                },
               ),
               const Divider(),
               ListTile(
