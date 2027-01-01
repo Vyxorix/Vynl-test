@@ -33,9 +33,8 @@ class OnlineSavedPlaylistScreen extends ConsumerWidget {
     final allowNetwork = !ref.watch(
       downloadsControllerProvider.select((d) => d.offlineMode),
     );
-    final playlist = onlineState.savedPlaylists
-        .where((p) => p.id == playlistId)
-        .firstOrNull;
+    final playlist =
+        onlineState.savedPlaylists.where((p) => p.id == playlistId).firstOrNull;
     if (playlist == null) {
       return Scaffold(
         appBar: AppBar(),
@@ -176,8 +175,8 @@ class OnlineSavedPlaylistScreen extends ConsumerWidget {
                   }
                   final i = index - 1;
                   final track = tracks[i];
-                  final isSaved = onlineState.completedDownloadsById
-                      .containsKey(track.id);
+                  final isSaved =
+                      onlineState.completedDownloadsById.containsKey(track.id);
                   return ListTile(
                     leading: VynlArtwork(
                       artworkPath: track.localThumbPath,

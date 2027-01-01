@@ -79,8 +79,8 @@ final class OnlineLibraryRepository {
               id: (e['track_id'] as String?) ?? '',
               url: (e['url'] as String?) ?? '',
               title: (e['title'] as String?) ?? '',
-              artist: (e['artist'] as String?) ??
-                  OnlineSourceConstants.displayName,
+              artist:
+                  (e['artist'] as String?) ?? OnlineSourceConstants.displayName,
               artistUrl: e['artist_url'] as String?,
               durationMs: (e['duration_ms'] as int?) ?? 0,
               thumbnailUrl: e['thumbnail_url'] as String?,
@@ -145,8 +145,7 @@ final class OnlineLibraryRepository {
             'updated_at_ms': nowMs,
             if (!mergeTracks)
               'title': title.trim().isEmpty ? 'Playlist' : title.trim(),
-            if (thumbnailUrl != null &&
-                existing.first['thumbnail_url'] == null)
+            if (thumbnailUrl != null && existing.first['thumbnail_url'] == null)
               'thumbnail_url': thumbnailUrl,
           },
           where: 'id = ?',
