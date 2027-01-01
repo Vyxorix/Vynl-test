@@ -197,6 +197,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
   int _playGeneration = 0;
   String? _activePrimaryStreamUrl;
   String? _activeFallbackStreamUrl;
+  String? _activeEngineUriLabel;
   Map<String, String> _activeStreamHeaders = const <String, String>{};
   String? _retriedFallbackTrackId;
   bool _requestedNotificationPermission = false;
@@ -371,6 +372,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     var engineStartIdx = startIdx;
     _activePrimaryStreamUrl = null;
     _activeFallbackStreamUrl = null;
+    _activeEngineUriLabel = null;
     _activeStreamHeaders = const <String, String>{};
     _retriedFallbackTrackId = null;
 
@@ -425,6 +427,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
         _activePrimaryStreamUrl = resolved.streamUrl;
         _activeFallbackStreamUrl =
             resolved.fallbackProxyUrl ?? resolved.fallbackStreamUrl;
+        _activeEngineUriLabel = _safeUriLabel(resolvedUri);
         _activeStreamHeaders =
             useProxy ? const <String, String>{} : resolved.headers;
         engineItems = <PlayableMediaItem>[
@@ -467,6 +470,11 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
           .read(onlineControllerProvider.notifier)
           .preloadUpcomingTracks(cleanQueue, startIdx);
     }
+  }
+
+  static String _safeUriLabel(Uri uri) {
+    final portPart = uri.hasPort ? ':${uri.port}' : '';
+    return '${uri.scheme}://${uri.host}$portPart';
   }
 
   /// Inserts [tracks] directly after the active track (or starts playback).
@@ -1027,6 +1035,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
         if (fallbackUri != null) {
           _retriedFallbackTrackId = activeTrack.id;
           _activeFallbackStreamUrl = null;
+          _activeEngineUriLabel = _safeUriLabel(fallbackUri);
           unawaited(
             ref.read(audioEngineProvider).loadQueue(
               <PlayableMediaItem>[
@@ -1053,12 +1062,16 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
           onlineCtrl.evictStreamCache(watchUrl);
         }
         final failedUrl = _activePrimaryStreamUrl;
+        final uriLabel = _activeEngineUriLabel ?? 'unknown';
         if (failedUrl != null && failedUrl.isNotEmpty) {
           _activePrimaryStreamUrl = null;
           unawaited(
             onlineCtrl.probeStreamStatus(failedUrl).then((summary) {
               if (summary != null && summary.isNotEmpty) {
-                VynlLocalLog.record('online', 'Stream probe: $summary');
+                VynlLocalLog.record(
+                  'online',
+                  'Stream probe uri=$uriLabel: $summary',
+                );
               }
             }),
           );

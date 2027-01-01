@@ -3,6 +3,7 @@ package com.vyxorix.vynl
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.security.NetworkSecurityPolicy
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import okhttp3.Cookie
@@ -457,10 +458,21 @@ internal class OnlineAudioBridge(
             }
         }
 
-        val proxyUrl = runCatching { streamProxy.register(streamUrl, ext) }.getOrNull()
+        val proxyUrl =
+            try {
+                streamProxy.register(streamUrl, ext)
+            } catch (e: Throwable) {
+                streamProxy.recordRegisterError(e)
+                null
+            }
         val fallbackExt = fallback?.format?.suffix?.takeIf { it.isNotBlank() } ?: ext
         val fallbackProxyUrl = fallback?.let {
-            runCatching { streamProxy.register(it.content, fallbackExt) }.getOrNull()
+            try {
+                streamProxy.register(it.content, fallbackExt)
+            } catch (e: Throwable) {
+                streamProxy.recordRegisterError(e)
+                null
+            }
         }
 
         return mapOf(
@@ -849,6 +861,9 @@ internal class OnlineAudioBridge(
     private fun probeStreamStatus(url: String): String {
         val headers = headersForStream(url)
         val proxyDiag = streamProxy.lastDiagnostic
+        val cleartext127 = runCatching {
+            NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted("127.0.0.1")
+        }.getOrNull()
         val clientTag = when {
             YoutubeParsingHelper.isVisionOsStreamingUrl(url) -> "visionos"
             YoutubeParsingHelper.isWebStreamingUrl(url) -> "web"
@@ -886,9 +901,11 @@ internal class OnlineAudioBridge(
                 } else {
                     ""
                 }
-            "HTTP $code0 client=$clientTag ct=$ct cr=$cr$midPart proxy=[$proxyDiag]"
+            "HTTP $code0 client=$clientTag ct=$ct cr=$cr$midPart " +
+                "cleartext127=$cleartext127 proxy=[$proxyDiag]"
         } catch (e: Throwable) {
-            "Probe error: ${e.javaClass.simpleName}: ${e.message.orEmpty()} proxy=[$proxyDiag]"
+            "Probe error: ${e.javaClass.simpleName}: ${e.message.orEmpty()} " +
+                "cleartext127=$cleartext127 proxy=[$proxyDiag]"
         }
     }
 
@@ -1185,12 +1202,30 @@ private class LocalOkHttpStreamProxy(
             Thread(r, "vynl-proxy-worker").apply { isDaemon = true }
         }
 
+    private val trace = ArrayDeque<String>()
+
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var port: Int = 0
     @Volatile private var acceptThread: Thread? = null
     @Volatile private var disposed: Boolean = false
-    @Volatile var lastDiagnostic: String = "unused"
-        private set
+
+    val lastDiagnostic: String
+        get() = synchronized(trace) {
+            if (trace.isEmpty()) "unused" else trace.joinToString(" -> ")
+        }
+
+    fun recordRegisterError(error: Throwable) {
+        record("reg_err:${error.javaClass.simpleName}:${error.message.orEmpty()}")
+    }
+
+    private fun record(stage: String) {
+        synchronized(trace) {
+            trace.addLast(stage)
+            while (trace.size > MAX_TRACE_ENTRIES) {
+                trace.removeFirst()
+            }
+        }
+    }
 
     fun register(upstreamUrl: String, extension: String): String {
         ensureStarted()
@@ -1201,6 +1236,7 @@ private class LocalOkHttpStreamProxy(
         synchronized(streams) {
             streams[token] = ProxiedStream(upstreamUrl, safeExt)
         }
+        record("reg:127.0.0.1:$port.$safeExt")
         return "http://127.0.0.1:$port/s/$token.$safeExt"
     }
 
@@ -1213,17 +1249,25 @@ private class LocalOkHttpStreamProxy(
             if (existing != null && !existing.isClosed) {
                 return
             }
-            val socket = ServerSocket(0, 16, InetAddress.getLoopbackAddress())
+            // Bind explicitly to IPv4 127.0.0.1 so register() never disagrees
+            // with an IPv6 ::1 loopback address returned by getLoopbackAddress().
+            val bindAddr = InetAddress.getByName("127.0.0.1")
+            val socket = ServerSocket(0, 16, bindAddr)
             serverSocket = socket
             port = socket.localPort
+            record("bind:${socket.inetAddress.hostAddress}:$port")
             val thread = Thread({
                 while (!socket.isClosed && !disposed) {
                     val clientSocket =
                         try {
                             socket.accept()
-                        } catch (_: IOException) {
+                        } catch (e: IOException) {
+                            if (!disposed) {
+                                record("accept_err:${e.javaClass.simpleName}")
+                            }
                             break
                         }
+                    record("accepted")
                     workerPool.execute { handleClient(clientSocket) }
                 }
             }, "vynl-proxy-accept")
@@ -1239,14 +1283,20 @@ private class LocalOkHttpStreamProxy(
             val out = BufferedOutputStream(sock.getOutputStream(), IO_BUFFER_BYTES)
             try {
                 val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.ISO_8859_1))
-                val requestLine = reader.readLine() ?: return
+                val requestLine = reader.readLine()
+                if (requestLine == null) {
+                    record("empty_req")
+                    return
+                }
                 val parts = requestLine.split(' ')
                 if (parts.size < 2) {
+                    record("bad_req")
                     writeSimpleResponse(out, 400, "Bad Request")
                     return
                 }
                 val method = parts[0].uppercase()
                 if (method != "GET" && method != "HEAD") {
+                    record("bad_method:$method")
                     writeSimpleResponse(out, 405, "Method Not Allowed")
                     return
                 }
@@ -1266,15 +1316,18 @@ private class LocalOkHttpStreamProxy(
                     }
                 }
                 if (!path.startsWith("/s/")) {
+                    record("bad_path")
                     writeSimpleResponse(out, 404, "Not Found")
                     return
                 }
                 val token = path.removePrefix("/s/").substringBefore('.')
                 val target = synchronized(streams) { streams[token] }
                 if (target == null) {
+                    record("token_miss")
                     writeSimpleResponse(out, 404, "Not Found")
                     return
                 }
+                record("req:$method:${target.extension}:r=${rangeHeader ?: "none"}")
 
                 val reqBuilder = okhttp3.Request.Builder()
                     .url(target.upstreamUrl)
@@ -1305,8 +1358,10 @@ private class LocalOkHttpStreamProxy(
                             else -> "Status"
                         }
                     }
-                    lastDiagnostic =
-                        "HTTP ${resp.code} range=${rangeHeader ?: "none"} ct=${ct.substringBefore(';')} cr=$cr"
+                    record(
+                        "HTTP ${resp.code} r=${rangeHeader ?: "none"} " +
+                            "ct=${ct.substringBefore(';')} cr=$cr",
+                    )
 
                     val headerText = StringBuilder()
                         .append("HTTP/1.1 ").append(resp.code).append(' ').append(reason).append("\r\n")
@@ -1338,17 +1393,17 @@ private class LocalOkHttpStreamProxy(
                             out.flush()
                         }
                         if (sent > 0L) {
-                            lastDiagnostic = "$lastDiagnostic sent=$sent"
+                            record("sent:$sent")
                         }
                     } catch (_: IOException) {
                         // Normal when ExoPlayer seeks or skips and closes the socket.
                         if (sent > 0L) {
-                            lastDiagnostic = "$lastDiagnostic sent=$sent"
+                            record("sent_abort:$sent")
                         }
                     }
                 }
             } catch (e: Throwable) {
-                lastDiagnostic = "ERR ${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+                record("ERR:${e.javaClass.simpleName}:${e.message.orEmpty()}")
                 runCatching { writeSimpleResponse(out, 502, "Bad Gateway") }
             }
         }
@@ -1383,6 +1438,7 @@ private class LocalOkHttpStreamProxy(
 
     companion object {
         private const val MAX_STREAMS = 16
+        private const val MAX_TRACE_ENTRIES = 8
         private const val IO_BUFFER_BYTES = 64 * 1024
     }
 }
