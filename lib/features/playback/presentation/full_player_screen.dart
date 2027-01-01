@@ -19,6 +19,7 @@ import 'package:vynl/features/lyrics/domain/lyrics_models.dart';
 import 'package:vynl/features/lyrics/presentation/lyrics_screen.dart';
 import 'package:vynl/features/online/application/online_controller.dart';
 import 'package:vynl/features/online/domain/online_models.dart';
+import 'package:vynl/features/online/presentation/online_playlist_sheets.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/application/playback_enhancements.dart';
 import 'package:vynl/features/playback/domain/audio_info.dart';
@@ -410,19 +411,34 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
     final textTheme = Theme.of(context).textTheme;
     final controller = ref.read(playbackControllerProvider.notifier);
 
-    final isLiked = ref.watch(
-      libraryControllerProvider.select(
-        (lib) => lib.tracks.any((t) => t.sourceKey == track.id && t.isLiked),
-      ),
-    );
-    final isOnlineTrack = OnlineSourceConstants.isOnlineTrackUrl(track.streamUri);
+    final isOnlineTrack =
+        OnlineSourceConstants.isOnlineTrackUrl(track.streamUri);
     final onlineState = ref.watch(onlineControllerProvider);
     final rawOnlineId =
         track.id.startsWith('yt_') ? track.id.substring(3) : track.id;
+    final onlineTrackModel = isOnlineTrack
+        ? OnlineTrack(
+            id: rawOnlineId,
+            url: track.streamUri!,
+            title: track.title,
+            artist: track.artist,
+            durationMs: track.duration.inMilliseconds,
+            thumbnailUrl: track.artworkUri,
+            localThumbPath: track.artworkPath,
+          )
+        : null;
+    final isLiked = isOnlineTrack
+        ? onlineState.likedTracksById.containsKey(rawOnlineId)
+        : ref.watch(
+            libraryControllerProvider.select(
+              (lib) =>
+                  lib.tracks.any((t) => t.sourceKey == track.id && t.isLiked),
+            ),
+          );
     final onlineStreamInfo =
         isOnlineTrack ? onlineState.streamInfoByTrackId[rawOnlineId] : null;
-    final isSavedOffline =
-        isOnlineTrack && onlineState.completedDownloadsById.containsKey(rawOnlineId);
+    final isSavedOffline = isOnlineTrack &&
+        onlineState.completedDownloadsById.containsKey(rawOnlineId);
     final isSavingOffline =
         isOnlineTrack && onlineState.activeDownloadIds.contains(rawOnlineId);
     final audioInfoAsync = ref.watch(
@@ -601,9 +617,8 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
             ),
             if (isOnlineTrack)
               IconButton(
-                tooltip: isSavedOffline
-                    ? 'Saved offline'
-                    : 'Make available offline',
+                tooltip:
+                    isSavedOffline ? 'Saved offline' : 'Make available offline',
                 onPressed: isSavedOffline || isSavingOffline
                     ? null
                     : () {
@@ -655,12 +670,21 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
             IconButton(
               tooltip: 'Add to playlist',
               onPressed: () {
-                unawaited(
-                  showAddToPlaylistSheet(
-                    context,
-                    trackSourceKeys: <String>[track.id],
-                  ),
-                );
+                if (onlineTrackModel != null) {
+                  unawaited(
+                    showAddOnlineTrackToPlaylistSheet(
+                      context,
+                      track: onlineTrackModel,
+                    ),
+                  );
+                } else {
+                  unawaited(
+                    showAddToPlaylistSheet(
+                      context,
+                      trackSourceKeys: <String>[track.id],
+                    ),
+                  );
+                }
               },
               icon: Icon(
                 Icons.playlist_add_rounded,
@@ -670,11 +694,19 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
             IconButton(
               tooltip: isLiked ? 'Remove from Liked' : 'Add to Liked',
               onPressed: () {
-                unawaited(
-                  ref
-                      .read(libraryControllerProvider.notifier)
-                      .setTrackLikedByKey(track.id, isLiked: !isLiked),
-                );
+                if (onlineTrackModel != null) {
+                  unawaited(
+                    ref
+                        .read(onlineControllerProvider.notifier)
+                        .toggleLikeTrack(onlineTrackModel),
+                  );
+                } else {
+                  unawaited(
+                    ref
+                        .read(libraryControllerProvider.notifier)
+                        .setTrackLikedByKey(track.id, isLiked: !isLiked),
+                  );
+                }
               },
               icon: Icon(
                 isLiked
@@ -690,7 +722,8 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
           VynlSurfacePanel(
             child: Row(
               children: <Widget>[
-                Icon(Icons.error_outline_rounded, color: colors.error, size: 18),
+                Icon(Icons.error_outline_rounded,
+                    color: colors.error, size: 18),
                 const SizedBox(width: VynlSpacing.xs),
                 Expanded(
                   child: Text(

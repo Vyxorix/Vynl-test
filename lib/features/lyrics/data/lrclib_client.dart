@@ -62,7 +62,7 @@ final class LrclibClient implements LyricsLookupService {
     if (decoded is! Map<String, Object?>) {
       return const LyricsLookupResult(
         status: LyricsLookupStatus.error,
-        errorMessage: 'Unexpected response from LRCLIB.',
+        errorMessage: 'Unexpected response from lyrics service.',
       );
     }
     final candidate = _parseCandidate(decoded);
@@ -98,7 +98,7 @@ final class LrclibClient implements LyricsLookupService {
     if (decoded is! List<Object?>) {
       return const LyricsLookupResult(
         status: LyricsLookupStatus.error,
-        errorMessage: 'Unexpected response from LRCLIB.',
+        errorMessage: 'Unexpected response from lyrics service.',
       );
     }
     final candidates = decoded
@@ -153,12 +153,12 @@ final class LrclibClient implements LyricsLookupService {
           status: LyricsLookupStatus.rateLimited,
           retryAfter:
               retrySeconds != null ? Duration(seconds: retrySeconds) : null,
-          errorMessage: 'LRCLIB rate limit reached. Try again shortly.',
+          errorMessage: 'Lyrics service busy. Try again shortly.',
         );
       }
       return _RawHttpResponse(
         status: LyricsLookupStatus.error,
-        errorMessage: 'LRCLIB returned HTTP ${response.statusCode}.',
+        errorMessage: 'Lyrics service returned HTTP ${response.statusCode}.',
       );
     } on TimeoutException {
       return const _RawHttpResponse(
@@ -168,12 +168,12 @@ final class LrclibClient implements LyricsLookupService {
     } on SocketException {
       return const _RawHttpResponse(
         status: LyricsLookupStatus.offline,
-        errorMessage: 'Could not connect to LRCLIB.',
+        errorMessage: 'Could not connect to lyrics service.',
       );
     } on HttpException {
       return const _RawHttpResponse(
         status: LyricsLookupStatus.error,
-        errorMessage: 'Connection error while contacting LRCLIB.',
+        errorMessage: 'Connection error while loading lyrics.',
       );
     } finally {
       client.close(force: false);

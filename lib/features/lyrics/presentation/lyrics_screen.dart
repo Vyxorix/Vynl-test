@@ -12,6 +12,7 @@ import 'package:vynl/features/lyrics/application/lyrics_controller.dart';
 import 'package:vynl/features/lyrics/domain/lyrics_models.dart';
 import 'package:vynl/features/lyrics/presentation/lyrics_sync_editor_screen.dart';
 import 'package:vynl/features/lyrics/presentation/metadata_editor_sheet.dart';
+import 'package:vynl/features/online/domain/online_models.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 
@@ -44,6 +45,7 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
           ref.read(lyricsControllerProvider.notifier).loadCachedForTrack(
                 widget.track.id,
                 filePath: widget.track.filePath,
+                track: widget.track,
               ),
         );
       }
@@ -114,7 +116,7 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
           padding: const EdgeInsets.all(VynlSpacing.md),
           children: <Widget>[
             Text(
-              'Choose lyrics from LRCLIB',
+              'Choose lyrics match',
               style: Theme.of(sheetContext).textTheme.titleMedium,
             ),
             const SizedBox(height: VynlSpacing.sm),
@@ -155,6 +157,7 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
             ref.read(lyricsControllerProvider.notifier).loadCachedForTrack(
                   activeTrack.id,
                   filePath: activeTrack.filePath,
+                  track: activeTrack,
                 ),
           );
         }
@@ -170,9 +173,12 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
         ? lyricsState.document
         : null;
     final lines = doc?.parsedLines ?? const <LyricLine>[];
-    final canSearchOnline = lyricsState.onlineLyricsEnabled &&
-        !downloads.offlineMode &&
-        downloads.networkType != NetworkConnectionType.none;
+    final isOnlineTrack =
+        OnlineSourceConstants.isOnlineTrackUrl(activeTrack.streamUri);
+    final canSearchOnline =
+        (lyricsState.onlineLyricsEnabled || isOnlineTrack) &&
+            !downloads.offlineMode &&
+            downloads.networkType != NetworkConnectionType.none;
 
     final activeIndex = isSameAsPlayer && doc != null && lines.isNotEmpty
         ? LrcParser.findActiveLineIndex(
@@ -267,10 +273,10 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
               }
             },
             itemBuilder: (_) => <PopupMenuEntry<String>>[
-              if (lyricsState.onlineLyricsEnabled)
+              if (canSearchOnline)
                 const PopupMenuItem<String>(
                   value: 'search',
-                  child: Text('Search LRCLIB'),
+                  child: Text('Find lyrics online'),
                 ),
               if (lyricsState.candidates.length > 1)
                 const PopupMenuItem<String>(
@@ -367,12 +373,10 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
                           padding: const EdgeInsets.all(VynlSpacing.lg),
                           child: VynlEmptyState(
                             icon: Icons.lyrics_outlined,
-                            title: 'No lyrics saved',
-                            message: lyricsState.onlineLyricsEnabled
-                                ? 'Search LRCLIB, import an .lrc file, '
-                                    'or add lyrics manually.'
-                                : 'Import an .lrc file, add lyrics manually, '
-                                    'or enable online lyrics in Settings.',
+                            title: 'No lyrics yet',
+                            message: canSearchOnline
+                                ? 'Try searching again or paste lyrics manually.'
+                                : 'Turn off Offline mode or add lyrics manually.',
                             action: Wrap(
                               alignment: WrapAlignment.center,
                               spacing: VynlSpacing.xs,
@@ -387,17 +391,20 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
                                       );
                                     },
                                     icon: const Icon(Icons.search_rounded),
-                                    label: const Text('Search LRCLIB'),
+                                    label: const Text('Find lyrics'),
                                   ),
-                                OutlinedButton.icon(
-                                  onPressed: () {
-                                    unawaited(
-                                      controller.importLrcFile(activeTrack.id),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.upload_file_outlined),
-                                  label: const Text('Import .lrc'),
-                                ),
+                                if (!isOnlineTrack)
+                                  OutlinedButton.icon(
+                                    onPressed: () {
+                                      unawaited(
+                                        controller
+                                            .importLrcFile(activeTrack.id),
+                                      );
+                                    },
+                                    icon:
+                                        const Icon(Icons.upload_file_outlined),
+                                    label: const Text('Import .lrc'),
+                                  ),
                                 OutlinedButton.icon(
                                   onPressed: () {
                                     unawaited(

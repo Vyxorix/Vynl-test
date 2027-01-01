@@ -143,7 +143,7 @@ class _MetadataEditorSheetState extends ConsumerState<_MetadataEditorSheet> {
       _suggestions = result.candidates.take(5).toList(growable: false);
       if (_suggestions.isEmpty) {
         _statusMessage =
-            result.errorMessage ?? 'No matching entries found on LRCLIB.';
+            result.errorMessage ?? 'No matching song details found.';
       }
     });
   }
@@ -282,7 +282,7 @@ class _MetadataEditorSheetState extends ConsumerState<_MetadataEditorSheet> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.travel_explore_rounded, size: 18),
-            label: const Text('Find matches on LRCLIB'),
+            label: const Text('Find matching details'),
           ),
         ],
         if (_statusMessage != null) ...<Widget>[
@@ -294,7 +294,7 @@ class _MetadataEditorSheetState extends ConsumerState<_MetadataEditorSheet> {
         ],
         if (_suggestions.isNotEmpty) ...<Widget>[
           const SizedBox(height: VynlSpacing.sm),
-          Text('Matches from LRCLIB', style: textTheme.labelMedium),
+          Text('Online matches', style: textTheme.labelMedium),
           const SizedBox(height: VynlSpacing.xxs),
           for (final candidate in _suggestions)
             ListTile(
@@ -363,7 +363,7 @@ class _MetadataEditorSheetState extends ConsumerState<_MetadataEditorSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Review LRCLIB match', style: textTheme.titleMedium),
+        Text('Review song match', style: textTheme.titleMedium),
         const SizedBox(height: VynlSpacing.xs),
         Text(
           'Source: ${candidate.sourceName}. '

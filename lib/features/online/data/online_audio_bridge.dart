@@ -18,6 +18,8 @@ abstract interface class OnlineAudioBridge {
 
   Future<OnlinePlaylist?> getPlaylist(String url);
 
+  Future<OnlineArtist?> getArtist(String url);
+
   Future<String?> getInternalDownloadsDir();
 
   Future<String?> cacheThumbnail(String url, String cacheKey);
@@ -130,7 +132,23 @@ final class AndroidOnlineAudioBridge implements OnlineAudioBridge {
           }
         }
       }
-      return OnlineSearchResult(tracks: tracks, playlists: playlists);
+      final artists = <OnlineArtist>[];
+      final rawArtists = raw['artists'];
+      if (rawArtists is List<Object?>) {
+        for (final item in rawArtists) {
+          if (item is Map<Object?, Object?>) {
+            final artist = OnlineArtist.fromMap(item);
+            if (artist != null) {
+              artists.add(artist);
+            }
+          }
+        }
+      }
+      return OnlineSearchResult(
+        tracks: tracks,
+        playlists: playlists,
+        artists: artists,
+      );
     } on PlatformException catch (error) {
       throw _wrapPlatformException(error);
     } on MissingPluginException {
@@ -208,6 +226,24 @@ final class AndroidOnlineAudioBridge implements OnlineAudioBridge {
         return null;
       }
       return OnlinePlaylist.fromMap(raw);
+    } on PlatformException catch (error) {
+      throw _wrapPlatformException(error);
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<OnlineArtist?> getArtist(String url) async {
+    try {
+      final raw = await _channel.invokeMapMethod<Object?, Object?>(
+        'getArtist',
+        <String, Object?>{'url': url},
+      );
+      if (raw == null) {
+        return null;
+      }
+      return OnlineArtist.fromMap(raw);
     } on PlatformException catch (error) {
       throw _wrapPlatformException(error);
     } on MissingPluginException {

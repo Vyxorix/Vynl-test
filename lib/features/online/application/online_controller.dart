@@ -10,6 +10,7 @@ import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/online/data/online_audio_bridge.dart';
 import 'package:vynl/features/online/data/online_cache_repository.dart';
+import 'package:vynl/features/online/data/online_library_repository.dart';
 import 'package:vynl/features/online/data/online_music_source_provider.dart';
 import 'package:vynl/features/online/domain/online_models.dart';
 import 'package:vynl/features/online/domain/recommendation_engine.dart';
@@ -22,6 +23,11 @@ final onlineAudioBridgeProvider = Provider<OnlineAudioBridge>((ref) {
 
 final onlineCacheRepositoryProvider = Provider<OnlineCacheRepository>((ref) {
   return OnlineCacheRepository(ref.watch(libraryDatabaseProvider));
+});
+
+final onlineLibraryRepositoryProvider =
+    Provider<OnlineLibraryRepository>((ref) {
+  return OnlineLibraryRepository(ref.watch(libraryDatabaseProvider));
 });
 
 final onlineMusicSourceProvider = Provider<OnlineMusicSourceProvider>((ref) {
@@ -47,6 +53,8 @@ class OnlineState {
     this.activeDownloadIds = const <String>{},
     this.completedDownloadsById = const <String, String>{},
     this.streamInfoByTrackId = const <String, OnlineStreamResolution>{},
+    this.likedTracksById = const <String, OnlineTrack>{},
+    this.savedPlaylists = const <OnlineSavedPlaylist>[],
   });
 
   final OnlineRecommendations recommendations;
@@ -58,6 +66,8 @@ class OnlineState {
   final Set<String> activeDownloadIds;
   final Map<String, String> completedDownloadsById;
   final Map<String, OnlineStreamResolution> streamInfoByTrackId;
+  final Map<String, OnlineTrack> likedTracksById;
+  final List<OnlineSavedPlaylist> savedPlaylists;
 
   bool get isBackedOff => backoffRemainingSec > 0;
 
@@ -73,6 +83,8 @@ class OnlineState {
     Set<String>? activeDownloadIds,
     Map<String, String>? completedDownloadsById,
     Map<String, OnlineStreamResolution>? streamInfoByTrackId,
+    Map<String, OnlineTrack>? likedTracksById,
+    List<OnlineSavedPlaylist>? savedPlaylists,
   }) {
     return OnlineState(
       recommendations: recommendations ?? this.recommendations,
@@ -89,6 +101,8 @@ class OnlineState {
       completedDownloadsById:
           completedDownloadsById ?? this.completedDownloadsById,
       streamInfoByTrackId: streamInfoByTrackId ?? this.streamInfoByTrackId,
+      likedTracksById: likedTracksById ?? this.likedTracksById,
+      savedPlaylists: savedPlaylists ?? this.savedPlaylists,
     );
   }
 }
@@ -125,7 +139,10 @@ class OnlineController extends Notifier<OnlineState> {
   Future<void> _hydrateFromCache() async {
     try {
       final cache = ref.read(onlineCacheRepositoryProvider);
+      final onlineLib = ref.read(onlineLibraryRepositoryProvider);
       final cachedRecs = await cache.loadRecommendations();
+      final likedTracks = await onlineLib.loadLikedTracks();
+      final savedPlaylists = await onlineLib.loadSavedPlaylists();
       final downloads = ref.read(downloadsControllerProvider).downloads;
       final completed = <String, String>{};
       for (final d in downloads) {
@@ -144,6 +161,8 @@ class OnlineController extends Notifier<OnlineState> {
         backoffRemainingSec: status.backoffRemainingSec,
         backoffMessage: status.backoffReason,
         completedDownloadsById: completed,
+        likedTracksById: likedTracks,
+        savedPlaylists: savedPlaylists,
       );
       if (!cachedRecs.isFresh(maxAge: const Duration(hours: 12)) &&
           _canUseNetwork &&
@@ -265,9 +284,8 @@ class OnlineController extends Notifier<OnlineState> {
     if (!_canUseNetwork) {
       return null;
     }
-    final cleanId = current.id.startsWith('yt_')
-        ? current.id.substring(3)
-        : current.id;
+    final cleanId =
+        current.id.startsWith('yt_') ? current.id.substring(3) : current.id;
     final related = current.streamUri != null
         ? (_relatedByTrackUrl[current.streamUri!] ?? const <OnlineTrack>[])
         : const <OnlineTrack>[];
@@ -602,6 +620,171 @@ class OnlineController extends Notifier<OnlineState> {
   void clearErrorMessage() {
     if (state.errorMessage != null) {
       state = state.copyWith(errorMessage: null);
+    }
+  }
+
+  bool isTrackLiked(String trackId) {
+    final cleanId = trackId.startsWith('yt_') ? trackId.substring(3) : trackId;
+    return state.likedTracksById.containsKey(cleanId);
+  }
+
+  Future<void> toggleLikeTrack(OnlineTrack track) async {
+    final liked = !state.likedTracksById.containsKey(track.id);
+    await ref
+        .read(onlineLibraryRepositoryProvider)
+        .setTrackLiked(track, liked: liked);
+    if (!ref.mounted) {
+      return;
+    }
+    final next = Map<String, OnlineTrack>.of(state.likedTracksById);
+    if (liked) {
+      next[track.id] = track;
+    } else {
+      next.remove(track.id);
+    }
+    state = state.copyWith(likedTracksById: next);
+  }
+
+  bool isPlaylistSaved(String idOrUrl) {
+    return state.savedPlaylists.any(
+      (p) => p.id == idOrUrl || (p.sourceUrl != null && p.sourceUrl == idOrUrl),
+    );
+  }
+
+  Future<void> toggleSaveOnlinePlaylist(OnlinePlaylist playlist) async {
+    final repo = ref.read(onlineLibraryRepositoryProvider);
+    final existing = state.savedPlaylists
+        .where(
+          (p) =>
+              p.id == 'pl_${playlist.id}' ||
+              (p.sourceUrl != null && p.sourceUrl == playlist.url),
+        )
+        .firstOrNull;
+    if (existing != null) {
+      await repo.deletePlaylist(existing.id);
+    } else {
+      await repo.upsertPlaylist(
+        id: 'pl_${playlist.id}',
+        title: playlist.title,
+        sourceUrl: playlist.url,
+        uploader: playlist.uploader,
+        thumbnailUrl: playlist.thumbnailUrl,
+        tracks: playlist.tracks,
+      );
+    }
+    await _reloadSavedPlaylists();
+  }
+
+  Future<String> createOnlinePlaylist(
+    String title, {
+    List<OnlineTrack> tracks = const <OnlineTrack>[],
+  }) async {
+    final id = 'custom_${DateTime.now().microsecondsSinceEpoch}';
+    await ref.read(onlineLibraryRepositoryProvider).upsertPlaylist(
+          id: id,
+          title: title,
+          tracks: tracks,
+        );
+    await _reloadSavedPlaylists();
+    return id;
+  }
+
+  Future<void> addTrackToOnlinePlaylist(
+    String playlistId,
+    OnlineTrack track,
+  ) async {
+    await ref
+        .read(onlineLibraryRepositoryProvider)
+        .addTrackToPlaylist(playlistId, track);
+    await _reloadSavedPlaylists();
+  }
+
+  Future<void> removeTrackFromOnlinePlaylist(
+    String playlistId,
+    String trackId,
+  ) async {
+    await ref
+        .read(onlineLibraryRepositoryProvider)
+        .removeTrackFromPlaylist(playlistId, trackId);
+    await _reloadSavedPlaylists();
+  }
+
+  Future<void> updateOnlinePlaylist({
+    required String playlistId,
+    String? title,
+    String? customArtworkPath,
+    bool clearCustomArtwork = false,
+  }) async {
+    await ref.read(onlineLibraryRepositoryProvider).updatePlaylistDetails(
+          playlistId: playlistId,
+          title: title,
+          customArtworkPath: customArtworkPath,
+          clearCustomArtwork: clearCustomArtwork,
+        );
+    await _reloadSavedPlaylists();
+  }
+
+  Future<void> deleteOnlinePlaylist(String playlistId) async {
+    await ref.read(onlineLibraryRepositoryProvider).deletePlaylist(playlistId);
+    await _reloadSavedPlaylists();
+  }
+
+  Future<OnlineArtist?> loadArtist(String artistUrl) async {
+    if (!_canUseNetwork) {
+      return null;
+    }
+    try {
+      return await ref.read(onlineAudioBridgeProvider).getArtist(artistUrl);
+    } on OnlineExtractorException catch (error) {
+      VynlLocalLog.record('online', 'Artist load failed: ${error.message}');
+      if (ref.mounted && error.isBackoff) {
+        state = state.copyWith(
+          backoffRemainingSec: error.backoffRemainingSec.clamp(30, 600),
+          backoffMessage: error.message,
+        );
+      }
+      return null;
+    }
+  }
+
+  /// Saves selected artist tracks into app-private offline storage and creates
+  /// or updates an editable artist-named playlist in Library → Online.
+  Future<int> saveArtistSelectionOffline({
+    required OnlineArtist artist,
+    required List<OnlineTrack> selectedTracks,
+  }) async {
+    if (selectedTracks.isEmpty) {
+      return 0;
+    }
+    final playlistId = 'artist_${artist.id}';
+    final savedTracks = <OnlineTrack>[];
+    for (final track in selectedTracks) {
+      final ok = await downloadOnlineTrack(track);
+      if (ok || state.completedDownloadsById.containsKey(track.id)) {
+        savedTracks.add(track);
+      }
+    }
+    if (savedTracks.isNotEmpty) {
+      await ref.read(onlineLibraryRepositoryProvider).upsertPlaylist(
+            id: playlistId,
+            title: artist.name,
+            sourceUrl: artist.url,
+            uploader: artist.name,
+            thumbnailUrl: artist.thumbnailUrl ?? savedTracks.first.thumbnailUrl,
+            isArtistPlaylist: true,
+            tracks: savedTracks,
+            mergeTracks: true,
+          );
+      await _reloadSavedPlaylists();
+    }
+    return savedTracks.length;
+  }
+
+  Future<void> _reloadSavedPlaylists() async {
+    final loaded =
+        await ref.read(onlineLibraryRepositoryProvider).loadSavedPlaylists();
+    if (ref.mounted) {
+      state = state.copyWith(savedPlaylists: loaded);
     }
   }
 

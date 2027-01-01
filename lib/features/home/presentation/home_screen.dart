@@ -17,7 +17,9 @@ import 'package:vynl/features/library/presentation/library_track_tile.dart';
 import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
 import 'package:vynl/features/online/application/online_controller.dart';
 import 'package:vynl/features/online/domain/online_models.dart';
+import 'package:vynl/features/online/presentation/online_artist_screen.dart';
 import 'package:vynl/features/online/presentation/online_playlist_screen.dart';
+import 'package:vynl/features/online/presentation/online_playlist_sheets.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
@@ -732,8 +734,7 @@ class _RecommendedSongsList extends ConsumerWidget {
               final isActive = 'yt_${track.id}' == activeTrackId;
               final isSaved =
                   onlineState.completedDownloadsById.containsKey(track.id);
-              final isSaving =
-                  onlineState.activeDownloadIds.contains(track.id);
+              final isSaving = onlineState.activeDownloadIds.contains(track.id);
               return InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: () {
@@ -823,6 +824,26 @@ class _RecommendedSongsList extends ConsumerWidget {
                               );
                             } else if (value == 'offline') {
                               unawaited(onlineCtrl.downloadOnlineTrack(track));
+                            } else if (value == 'like') {
+                              unawaited(onlineCtrl.toggleLikeTrack(track));
+                            } else if (value == 'playlist') {
+                              unawaited(
+                                showAddOnlineTrackToPlaylistSheet(
+                                  context,
+                                  track: track,
+                                ),
+                              );
+                            } else if (value == 'artist' &&
+                                track.artistUrl != null) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => OnlineArtistScreen(
+                                    artistUrl: track.artistUrl!,
+                                    artistName: track.artist,
+                                    initialThumbnailUrl: track.thumbnailUrl,
+                                  ),
+                                ),
+                              );
                             }
                           },
                           itemBuilder: (_) => <PopupMenuEntry<String>>[
@@ -834,6 +855,24 @@ class _RecommendedSongsList extends ConsumerWidget {
                               value: 'queue',
                               child: Text('Add to queue'),
                             ),
+                            PopupMenuItem<String>(
+                              value: 'like',
+                              child: Text(
+                                onlineCtrl.isTrackLiked(track.id)
+                                    ? 'Remove from Liked'
+                                    : 'Add to Liked',
+                              ),
+                            ),
+                            const PopupMenuItem<String>(
+                              value: 'playlist',
+                              child: Text('Add to playlist'),
+                            ),
+                            if (track.artistUrl != null &&
+                                track.artistUrl!.isNotEmpty)
+                              const PopupMenuItem<String>(
+                                value: 'artist',
+                                child: Text('View artist'),
+                              ),
                             PopupMenuItem<String>(
                               value: 'offline',
                               enabled: !isSaved,

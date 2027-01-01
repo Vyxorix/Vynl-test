@@ -20,6 +20,7 @@ import 'package:vynl/features/library/presentation/excluded_folders_screen.dart'
 import 'package:vynl/features/library/presentation/folder_tree_screen.dart';
 import 'package:vynl/features/library/presentation/library_track_tile.dart';
 import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
+import 'package:vynl/features/online/presentation/online_library_view.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
 import 'package:vynl/features/playlists/data/m3u_codec.dart';
@@ -47,6 +48,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final TextEditingController _filterController = TextEditingController();
   final ScrollController _libraryScrollController = ScrollController();
   bool _selectionMode = false;
+  bool _showOnlineLibrary = false;
   final Set<String> _selectedKeys = <String>{};
 
   @override
@@ -406,28 +408,63 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               ),
                               const SizedBox(height: VynlSpacing.sm),
                             ],
-                            _SectionPillsRow(
-                              selectedSection: state.selectedSection,
-                              onSelected: (section) {
+                            SegmentedButton<bool>(
+                              segments: const <ButtonSegment<bool>>[
+                                ButtonSegment<bool>(
+                                  value: false,
+                                  label: Text('Local'),
+                                  icon: Icon(
+                                    Icons.phone_android_rounded,
+                                    size: 16,
+                                  ),
+                                ),
+                                ButtonSegment<bool>(
+                                  value: true,
+                                  label: Text('Online'),
+                                  icon: Icon(Icons.cloud_outlined, size: 16),
+                                ),
+                              ],
+                              selected: <bool>{_showOnlineLibrary},
+                              showSelectedIcon: false,
+                              onSelectionChanged: (selection) {
                                 if (_selectionMode) {
                                   _exitSelection();
                                 }
-                                controller.setSection(section);
+                                setState(
+                                  () => _showOnlineLibrary = selection.first,
+                                );
                               },
                             ),
-                            const SizedBox(height: VynlSpacing.md),
+                            const SizedBox(height: VynlSpacing.sm),
+                            if (!_showOnlineLibrary) ...<Widget>[
+                              _SectionPillsRow(
+                                selectedSection: state.selectedSection,
+                                onSelected: (section) {
+                                  if (_selectionMode) {
+                                    _exitSelection();
+                                  }
+                                  controller.setSection(section);
+                                },
+                              ),
+                              const SizedBox(height: VynlSpacing.md),
+                            ],
                           ],
                         ),
                       ),
-                      ..._buildSectionSlivers(
-                        context,
-                        state,
-                        controller,
-                        playlistsState,
-                        activeTrackId,
-                        visibleTracks,
-                        horizontalPadding,
-                      ),
+                      if (_showOnlineLibrary)
+                        OnlineLibrarySlivers(
+                          horizontalPadding: horizontalPadding,
+                        )
+                      else
+                        ..._buildSectionSlivers(
+                          context,
+                          state,
+                          controller,
+                          playlistsState,
+                          activeTrackId,
+                          visibleTracks,
+                          horizontalPadding,
+                        ),
                       const SliverToBoxAdapter(
                         child: SizedBox(height: 156),
                       ),
@@ -437,7 +474,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ),
           ),
-          if (state.selectedSection == LibrarySection.songs &&
+          if (!_showOnlineLibrary &&
+              state.selectedSection == LibrarySection.songs &&
               !_selectionMode &&
               visibleTracks.length >= 15 &&
               (state.filter.sortBy == LibrarySortOption.title ||

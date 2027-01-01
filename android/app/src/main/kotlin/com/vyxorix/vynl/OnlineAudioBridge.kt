@@ -14,6 +14,10 @@ import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.channel.ChannelInfo
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
@@ -124,6 +128,16 @@ internal class OnlineAudioBridge(
                 }
                 checkBackoffOrRun(result, searchExecutor) {
                     performGetPlaylist(url)
+                }
+            }
+            "getArtist" -> {
+                val url = call.argument<String>("url")?.trim().orEmpty()
+                if (url.isEmpty()) {
+                    result.error("INVALID_URL", "Missing artist URL.", null)
+                    return
+                }
+                checkBackoffOrRun(result, searchExecutor) {
+                    performGetArtist(url)
                 }
             }
             "getInternalDownloadsDir" -> {
@@ -269,6 +283,8 @@ internal class OnlineAudioBridge(
             when (filter) {
                 "music_playlists" -> YoutubeSearchQueryHandlerFactory.MUSIC_PLAYLISTS
                 "playlists" -> YoutubeSearchQueryHandlerFactory.PLAYLISTS
+                "music_artists" -> YoutubeSearchQueryHandlerFactory.MUSIC_ARTISTS
+                "artists" -> YoutubeSearchQueryHandlerFactory.CHANNELS
                 "all" -> YoutubeSearchQueryHandlerFactory.ALL
                 else -> YoutubeSearchQueryHandlerFactory.MUSIC_SONGS
             }
@@ -277,6 +293,7 @@ internal class OnlineAudioBridge(
 
         val tracks = ArrayList<Map<String, Any?>>()
         val playlists = ArrayList<Map<String, Any?>>()
+        val artists = ArrayList<Map<String, Any?>>()
 
         for (item in info.relatedItems) {
             when (item) {
@@ -292,6 +309,7 @@ internal class OnlineAudioBridge(
                             "url" to item.url,
                             "title" to item.name,
                             "artist" to (item.uploaderName ?: "Online"),
+                            "artistUrl" to item.uploaderUrl,
                             "durationMs" to durationMs,
                             "thumbnailUrl" to thumb,
                         ),
@@ -309,12 +327,24 @@ internal class OnlineAudioBridge(
                         ),
                     )
                 }
+                is ChannelInfoItem -> {
+                    artists.add(
+                        mapOf(
+                            "id" to sha256Short(item.url),
+                            "url" to item.url,
+                            "name" to item.name,
+                            "streamCount" to item.streamCount,
+                            "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
+                        ),
+                    )
+                }
             }
         }
 
         return mapOf(
             "tracks" to tracks,
             "playlists" to playlists,
+            "artists" to artists,
         )
     }
 
@@ -367,6 +397,7 @@ internal class OnlineAudioBridge(
                             "url" to item.url,
                             "title" to item.name,
                             "artist" to (item.uploaderName ?: "Online"),
+                            "artistUrl" to item.uploaderUrl,
                             "durationMs" to (item.duration.coerceAtLeast(0L)) * 1000L,
                             "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
                         ),
@@ -414,6 +445,7 @@ internal class OnlineAudioBridge(
                         "url" to item.url,
                         "title" to item.name,
                         "artist" to (item.uploaderName ?: "Online"),
+                        "artistUrl" to item.uploaderUrl,
                         "durationMs" to (item.duration.coerceAtLeast(0L)) * 1000L,
                         "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
                     ),
@@ -426,6 +458,46 @@ internal class OnlineAudioBridge(
             "title" to info.name,
             "uploader" to (info.uploaderName ?: "Online"),
             "thumbnailUrl" to pickBestThumb(info.thumbnails.map { it.url }),
+            "tracks" to tracks,
+        )
+    }
+
+    /**
+     * Metadata-only artist loader (never pre-fetches audio streams).
+     */
+    private fun performGetArtist(url: String): Map<String, Any?> {
+        val service = ServiceList.YouTube
+        val info = ChannelInfo.getInfo(service, url)
+        val tabHandler =
+            info.tabs.firstOrNull {
+                it.contentFilters.contains(ChannelTabs.TRACKS)
+            } ?: info.tabs.firstOrNull {
+                it.contentFilters.contains(ChannelTabs.VIDEOS)
+            }
+        val tracks = ArrayList<Map<String, Any?>>()
+        if (tabHandler != null) {
+            val tabInfo = ChannelTabInfo.getInfo(service, tabHandler)
+            for (item in tabInfo.relatedItems) {
+                if (item is StreamInfoItem) {
+                    tracks.add(
+                        mapOf(
+                            "id" to extractVideoId(item.url),
+                            "url" to item.url,
+                            "title" to item.name,
+                            "artist" to (item.uploaderName ?: info.name),
+                            "artistUrl" to (item.uploaderUrl ?: url),
+                            "durationMs" to (item.duration.coerceAtLeast(0L)) * 1000L,
+                            "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
+                        ),
+                    )
+                }
+            }
+        }
+        return mapOf(
+            "id" to sha256Short(url),
+            "url" to url,
+            "name" to info.name,
+            "thumbnailUrl" to pickBestThumb(info.avatars.map { it.url }),
             "tracks" to tracks,
         )
     }

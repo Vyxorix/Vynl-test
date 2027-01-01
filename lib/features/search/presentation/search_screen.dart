@@ -21,7 +21,9 @@ import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
 import 'package:vynl/features/online/application/online_controller.dart';
 import 'package:vynl/features/online/domain/online_models.dart';
+import 'package:vynl/features/online/presentation/online_artist_screen.dart';
 import 'package:vynl/features/online/presentation/online_playlist_screen.dart';
+import 'package:vynl/features/online/presentation/online_playlist_sheets.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/settings/application/visual_preferences.dart';
@@ -720,7 +722,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                                         rec.url,
                                                       ),
                                                     );
-                                                    final playbackCtrl = ref.read(
+                                                    final playbackCtrl =
+                                                        ref.read(
                                                       playbackControllerProvider
                                                           .notifier,
                                                     );
@@ -749,6 +752,39 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                                           rec,
                                                         ),
                                                       );
+                                                    } else if (value ==
+                                                        'like') {
+                                                      unawaited(
+                                                        onlineCtrl
+                                                            .toggleLikeTrack(
+                                                          rec,
+                                                        ),
+                                                      );
+                                                    } else if (value ==
+                                                        'playlist') {
+                                                      unawaited(
+                                                        showAddOnlineTrackToPlaylistSheet(
+                                                          context,
+                                                          track: rec,
+                                                        ),
+                                                      );
+                                                    } else if (value ==
+                                                            'artist' &&
+                                                        rec.artistUrl != null) {
+                                                      Navigator.of(context)
+                                                          .push(
+                                                        MaterialPageRoute<void>(
+                                                          builder: (_) =>
+                                                              OnlineArtistScreen(
+                                                            artistUrl:
+                                                                rec.artistUrl!,
+                                                            artistName:
+                                                                rec.artist,
+                                                            initialThumbnailUrl:
+                                                                rec.thumbnailUrl,
+                                                          ),
+                                                        ),
+                                                      );
                                                     }
                                                   },
                                                   itemBuilder: (_) =>
@@ -762,6 +798,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                                       child:
                                                           Text('Add to queue'),
                                                     ),
+                                                    PopupMenuItem<String>(
+                                                      value: 'like',
+                                                      child: Text(
+                                                        onlineCtrl.isTrackLiked(
+                                                          rec.id,
+                                                        )
+                                                            ? 'Remove from Liked'
+                                                            : 'Add to Liked',
+                                                      ),
+                                                    ),
+                                                    const PopupMenuItem<String>(
+                                                      value: 'playlist',
+                                                      child: Text(
+                                                        'Add to playlist',
+                                                      ),
+                                                    ),
+                                                    if (rec.artistUrl != null &&
+                                                        rec.artistUrl!
+                                                            .isNotEmpty)
+                                                      const PopupMenuItem<
+                                                          String>(
+                                                        value: 'artist',
+                                                        child:
+                                                            Text('View artist'),
+                                                      ),
                                                     PopupMenuItem<String>(
                                                       value: 'offline',
                                                       enabled: !isSaved,

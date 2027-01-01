@@ -134,7 +134,7 @@ final class DbTrackRecord {
 final class LibraryDatabase {
   LibraryDatabase._(this._dbPath, {this.singleInstance = true});
 
-  static const int schemaVersion = 9;
+  static const int schemaVersion = 10;
   static const String defaultFileName = 'vynl_library.db';
   static const String _keyLastScanMs = 'last_scan_ms';
 
@@ -189,6 +189,7 @@ final class LibraryDatabase {
         await _createBookmarksTableV7(db);
         await _createAnnotationsTableV8(db);
         await _createOnlineCacheTablesV9(db);
+        await _createOnlineLibraryTablesV10(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -214,6 +215,9 @@ final class LibraryDatabase {
         }
         if (oldVersion < 9) {
           await _createOnlineCacheTablesV9(db);
+        }
+        if (oldVersion < 10) {
+          await _createOnlineLibraryTablesV10(db);
         }
       },
     );
@@ -525,6 +529,55 @@ final class LibraryDatabase {
         updated_at_ms INTEGER NOT NULL
       )
     ''');
+  }
+
+  Future<void> _createOnlineLibraryTablesV10(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS online_liked_tracks (
+        track_id TEXT PRIMARY KEY,
+        url TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        artist_url TEXT,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        thumbnail_url TEXT,
+        local_thumb_path TEXT,
+        liked_at_ms INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS online_playlists (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        source_url TEXT,
+        uploader TEXT NOT NULL DEFAULT 'Online',
+        thumbnail_url TEXT,
+        custom_artwork_path TEXT,
+        is_artist_playlist INTEGER NOT NULL DEFAULT 0,
+        created_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS online_playlist_entries (
+        playlist_id TEXT NOT NULL REFERENCES online_playlists(id) ON DELETE CASCADE,
+        track_id TEXT NOT NULL,
+        url TEXT NOT NULL,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        artist_url TEXT,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        thumbnail_url TEXT,
+        local_thumb_path TEXT,
+        position_index INTEGER NOT NULL,
+        added_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (playlist_id, track_id)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_online_playlist_entries_order '
+      'ON online_playlist_entries(playlist_id, position_index)',
+    );
   }
 
   Future<List<DbTrackRecord>> querySmartPlaylistTracks(String ruleName) async {

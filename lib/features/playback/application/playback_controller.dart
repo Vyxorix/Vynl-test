@@ -902,8 +902,8 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       }
       if (state.hasTrack) {
         _playGeneration++;
-    _isResolvingOnlineTrack = false;
-    _engineHasLoadedQueue = false;
+        _isResolvingOnlineTrack = false;
+        _engineHasLoadedQueue = false;
         _engineWasActive = false;
         _lastObservedIndex = -1;
         state = PlaybackSessionState.idle(

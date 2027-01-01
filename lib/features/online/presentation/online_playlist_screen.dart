@@ -12,6 +12,8 @@ import 'package:vynl/core/widgets/vynl_surface_panel.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/online/application/online_controller.dart';
 import 'package:vynl/features/online/domain/online_models.dart';
+import 'package:vynl/features/online/presentation/online_artist_screen.dart';
+import 'package:vynl/features/online/presentation/online_playlist_sheets.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 
@@ -85,6 +87,24 @@ class _OnlinePlaylistScreenState extends ConsumerState<OnlinePlaylistScreen> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: <Widget>[
+          Builder(
+            builder: (_) {
+              final saved = onlineCtrl.isPlaylistSaved(playlist.url) ||
+                  onlineCtrl.isPlaylistSaved('pl_${playlist.id}');
+              return IconButton(
+                tooltip: saved ? 'Remove saved playlist' : 'Save playlist',
+                onPressed: () => unawaited(
+                  onlineCtrl.toggleSaveOnlinePlaylist(playlist),
+                ),
+                icon: Icon(
+                  saved
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_border_rounded,
+                  color: saved ? colors.accent : colors.inkPrimary,
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Refresh playlist',
             onPressed: () {
@@ -304,6 +324,29 @@ class _OnlinePlaylistScreenState extends ConsumerState<OnlinePlaylistScreen> {
                                     unawaited(
                                       onlineCtrl.downloadOnlineTrack(track),
                                     );
+                                  } else if (value == 'like') {
+                                    unawaited(
+                                      onlineCtrl.toggleLikeTrack(track),
+                                    );
+                                  } else if (value == 'playlist') {
+                                    unawaited(
+                                      showAddOnlineTrackToPlaylistSheet(
+                                        context,
+                                        track: track,
+                                      ),
+                                    );
+                                  } else if (value == 'artist' &&
+                                      track.artistUrl != null) {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => OnlineArtistScreen(
+                                          artistUrl: track.artistUrl!,
+                                          artistName: track.artist,
+                                          initialThumbnailUrl:
+                                              track.thumbnailUrl,
+                                        ),
+                                      ),
+                                    );
                                   }
                                 },
                                 itemBuilder: (_) => <PopupMenuEntry<String>>[
@@ -315,6 +358,24 @@ class _OnlinePlaylistScreenState extends ConsumerState<OnlinePlaylistScreen> {
                                     value: 'queue',
                                     child: Text('Add to queue'),
                                   ),
+                                  PopupMenuItem<String>(
+                                    value: 'like',
+                                    child: Text(
+                                      onlineCtrl.isTrackLiked(track.id)
+                                          ? 'Remove from Liked'
+                                          : 'Add to Liked',
+                                    ),
+                                  ),
+                                  const PopupMenuItem<String>(
+                                    value: 'playlist',
+                                    child: Text('Add to playlist'),
+                                  ),
+                                  if (track.artistUrl != null &&
+                                      track.artistUrl!.isNotEmpty)
+                                    const PopupMenuItem<String>(
+                                      value: 'artist',
+                                      child: Text('View artist'),
+                                    ),
                                   PopupMenuItem<String>(
                                     value: 'offline',
                                     enabled: !isSaved,

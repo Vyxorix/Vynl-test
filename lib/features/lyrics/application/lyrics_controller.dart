@@ -10,6 +10,7 @@ import 'package:vynl/features/lyrics/data/local_lyrics_reader.dart';
 import 'package:vynl/features/lyrics/data/lrclib_client.dart';
 import 'package:vynl/features/lyrics/data/lyrics_repository.dart';
 import 'package:vynl/features/lyrics/domain/lyrics_models.dart';
+import 'package:vynl/features/online/domain/online_models.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 
 final lyricsRepositoryProvider = Provider<LyricsRepository>((ref) {
@@ -104,10 +105,13 @@ class LyricsController extends Notifier<LyricsState> {
     state = state.copyWith(showTranslation: show);
   }
 
-  /// Loads locally cached, sidecar `.lrc`, or embedded lyrics (zero network).
+  /// Loads locally cached, sidecar `.lrc`, or embedded lyrics. For online
+  /// tracks (while Offline Mode is off), automatically fetches and caches
+  /// lyrics directly without asking for a local file.
   Future<void> loadCachedForTrack(
     String trackSourceKey, {
     String? filePath,
+    TrackSummary? track,
   }) async {
     state = state.copyWith(
       activeTrackKey: trackSourceKey,
@@ -131,16 +135,29 @@ class LyricsController extends Notifier<LyricsState> {
       isLoading: false,
       document: doc,
     );
+    if ((doc == null || doc.isEmpty) &&
+        track != null &&
+        OnlineSourceConstants.isOnlineTrackUrl(track.streamUri)) {
+      final downloads = ref.read(downloadsControllerProvider);
+      if (!downloads.offlineMode &&
+          downloads.networkType != NetworkConnectionType.none) {
+        await fetchOnlineForTrack(track, allowForOnlineTrack: true);
+      }
+    }
   }
 
-  /// Searches LRCLIB for [track] only when explicitly enabled and online.
+  /// Searches lyrics for [track] when explicitly enabled in Settings, or
+  /// automatically for online streaming tracks while Offline Mode is off.
   ///
   /// Never overwrites user-edited lyrics without explicit selection via
   /// [applyCandidate].
   Future<LyricsLookupResult> fetchOnlineForTrack(
     TrackSummary track, {
     bool forceRefresh = false,
+    bool allowForOnlineTrack = false,
   }) async {
+    final isOnlineTrack =
+        OnlineSourceConstants.isOnlineTrackUrl(track.streamUri);
     final repo = ref.read(lyricsRepositoryProvider);
     final cached = await repo.getByTrackKey(track.id);
     if (!forceRefresh && cached != null && !cached.isEmpty) {
@@ -154,10 +171,10 @@ class LyricsController extends Notifier<LyricsState> {
       return const LyricsLookupResult(status: LyricsLookupStatus.found);
     }
 
-    if (!state.onlineLyricsEnabled) {
+    if (!state.onlineLyricsEnabled && !allowForOnlineTrack && !isOnlineTrack) {
       if (ref.mounted) {
         state = state.copyWith(
-          statusMessage: 'Enable online lyrics in Settings to search LRCLIB.',
+          statusMessage: 'Turn on Online lyrics in Settings to look up lyrics.',
         );
       }
       return const LyricsLookupResult(status: LyricsLookupStatus.disabled);
@@ -239,7 +256,7 @@ class LyricsController extends Notifier<LyricsState> {
     state = state.copyWith(
       isLoading: false,
       statusMessage: switch (result.status) {
-        LyricsLookupStatus.notFound => 'No lyrics found on LRCLIB.',
+        LyricsLookupStatus.notFound => 'No lyrics found for this song.',
         LyricsLookupStatus.rateLimited =>
           result.errorMessage ?? 'Rate limit reached. Try again later.',
         LyricsLookupStatus.offline => 'No network connection.',
@@ -254,7 +271,7 @@ class LyricsController extends Notifier<LyricsState> {
     if (!state.onlineLyricsEnabled) {
       return const LyricsLookupResult(
         status: LyricsLookupStatus.disabled,
-        errorMessage: 'Enable online lyrics in Settings to search LRCLIB.',
+        errorMessage: 'Turn on Online lyrics in Settings to look up lyrics.',
       );
     }
     final downloads = ref.read(downloadsControllerProvider);
@@ -275,7 +292,7 @@ class LyricsController extends Notifier<LyricsState> {
       candidates: result.candidates,
       statusMessage: result.status == LyricsLookupStatus.found
           ? null
-          : result.errorMessage ?? 'No matching results on LRCLIB.',
+          : result.errorMessage ?? 'No matching lyrics found.',
     );
     return result;
   }

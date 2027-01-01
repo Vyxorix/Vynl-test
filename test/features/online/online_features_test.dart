@@ -16,6 +16,7 @@ import 'package:vynl/features/library/data/library_database.dart';
 import 'package:vynl/features/online/application/online_controller.dart';
 import 'package:vynl/features/online/data/online_audio_bridge.dart';
 import 'package:vynl/features/online/data/online_cache_repository.dart';
+import 'package:vynl/features/online/data/online_library_repository.dart';
 import 'package:vynl/features/online/domain/online_models.dart';
 import 'package:vynl/features/online/domain/recommendation_engine.dart';
 
@@ -109,6 +110,9 @@ final class _FakeOnlineBridge implements OnlineAudioBridge {
 
   @override
   Future<OnlinePlaylist?> getPlaylist(String url) async => null;
+
+  @override
+  Future<OnlineArtist?> getArtist(String url) async => null;
 
   @override
   Future<String?> getInternalDownloadsDir() async => null;
@@ -292,6 +296,48 @@ void main() {
     expect(loadedRecs.songs.length, 1);
     expect(loadedRecs.playlists.length, 1);
     expect(loadedRecs.isFresh(), isTrue);
+  });
+
+  test('SQLite v10 online library persists likes, playlists, and artist edits',
+      () async {
+    final db = await LibraryDatabase.openInMemory();
+    addTearDown(db.close);
+    final repo = OnlineLibraryRepository(db);
+    const track = OnlineTrack(
+      id: 'art_t1',
+      url: 'https://www.youtube.com/watch?v=art_t1',
+      title: 'First Song',
+      artist: 'Demo Artist',
+      artistUrl: 'https://www.youtube.com/channel/UC123',
+      durationMs: 200000,
+    );
+
+    await repo.setTrackLiked(track, liked: true);
+    var likes = await repo.loadLikedTracks();
+    expect(likes.containsKey('art_t1'), isTrue);
+
+    await repo.upsertPlaylist(
+      id: 'artist_uc123',
+      title: 'Demo Artist',
+      sourceUrl: track.artistUrl,
+      isArtistPlaylist: true,
+      tracks: const <OnlineTrack>[track],
+    );
+    await repo.updatePlaylistDetails(
+      playlistId: 'artist_uc123',
+      title: 'My Favorite Artist Mix',
+      customArtworkPath: '/tmp/custom.png',
+    );
+    final playlists = await repo.loadSavedPlaylists();
+    expect(playlists.length, 1);
+    expect(playlists.first.title, 'My Favorite Artist Mix');
+    expect(playlists.first.customArtworkPath, '/tmp/custom.png');
+    expect(playlists.first.isArtistPlaylist, isTrue);
+    expect(playlists.first.tracks.length, 1);
+
+    await repo.setTrackLiked(track, liked: false);
+    likes = await repo.loadLikedTracks();
+    expect(likes, isEmpty);
   });
 
   test('OnlineController caches streams, backs off on 429, respects offline',
