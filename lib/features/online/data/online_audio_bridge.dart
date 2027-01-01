@@ -31,6 +31,8 @@ abstract interface class OnlineAudioBridge {
   });
 
   Future<void> cancelDownload();
+
+  Future<String?> probeStreamStatus(String streamUrl);
 }
 
 /// Android MethodChannel implementation backed by `OnlineAudioBridge.kt`.
@@ -315,6 +317,18 @@ final class AndroidOnlineAudioBridge implements OnlineAudioBridge {
       await _channel.invokeMethod<void>('cancelDownload');
     } on Object {
       // Ignore best-effort cancel errors.
+    }
+  }
+
+  @override
+  Future<String?> probeStreamStatus(String streamUrl) async {
+    try {
+      return await _channel.invokeMethod<String>(
+        'probeStreamStatus',
+        <String, Object?>{'streamUrl': streamUrl},
+      );
+    } on Object {
+      return null;
     }
   }
 }

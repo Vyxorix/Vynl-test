@@ -21,8 +21,8 @@ final class VynlAudioHandler extends BaseAudioHandler
         );
 
   static const String _defaultUserAgent =
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) '
-      'Gecko/20100101 Firefox/128.0';
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) '
+      'Gecko/20100101 Firefox/153.0';
 
   final AudioPlayer _player;
   final StreamController<AudioEngineEvent> _eventsController =
@@ -44,6 +44,8 @@ final class VynlAudioHandler extends BaseAudioHandler
   bool _skipSilenceEnabled = false;
   bool _resumeAfterInterruption = false;
   String? _errorMessage;
+  String? _lastExceptionSignature;
+  DateTime? _lastExceptionAt;
   int _activeIndex = -1;
   Duration _lastKnownPosition = Duration.zero;
   Duration _lastBufferedPosition = Duration.zero;
@@ -169,6 +171,8 @@ final class VynlAudioHandler extends BaseAudioHandler
     _items = List<PlayableMediaItem>.of(items);
     _activeIndex = safeIndex;
     _errorMessage = null;
+    _lastExceptionSignature = null;
+    _lastExceptionAt = null;
     _lastKnownPosition =
         initialPosition.isNegative ? Duration.zero : initialPosition;
     _lastBufferedPosition = Duration.zero;
@@ -327,6 +331,8 @@ final class VynlAudioHandler extends BaseAudioHandler
       return;
     }
     _errorMessage = null;
+    _lastExceptionSignature = null;
+    _lastExceptionAt = null;
     try {
       final session = _session;
       if (session != null) {
@@ -379,6 +385,8 @@ final class VynlAudioHandler extends BaseAudioHandler
     _resumeAfterInterruption = false;
     _isLoadingQueue = false;
     _errorMessage = null;
+    _lastExceptionSignature = null;
+    _lastExceptionAt = null;
     try {
       await _player.stop();
       final session = _session;
@@ -428,6 +436,8 @@ final class VynlAudioHandler extends BaseAudioHandler
       return;
     }
     _errorMessage = null;
+    _lastExceptionSignature = null;
+    _lastExceptionAt = null;
     try {
       if (_player.hasNext) {
         await _player.seekToNext();
@@ -452,6 +462,8 @@ final class VynlAudioHandler extends BaseAudioHandler
       return;
     }
     _errorMessage = null;
+    _lastExceptionSignature = null;
+    _lastExceptionAt = null;
     try {
       if (_lastKnownPosition > PlaybackQueueMath.restartPreviousThreshold) {
         await _player.seek(Duration.zero);
@@ -486,6 +498,8 @@ final class VynlAudioHandler extends BaseAudioHandler
       return;
     }
     _errorMessage = null;
+    _lastExceptionSignature = null;
+    _lastExceptionAt = null;
     try {
       await _player.seek(initialPosition, index: index);
       _activeIndex = index;
@@ -783,21 +797,13 @@ final class VynlAudioHandler extends BaseAudioHandler
   }
 
   AudioSource _toAudioSource(PlayableMediaItem item) {
-    // Avoid spinning up just_audio's localhost HTTP proxy when the only header
-    // is the matching User-Agent already configured natively on AudioPlayer.
-    final rawHeaders = item.headers;
-    Map<String, String>? useHeaders;
-    if (rawHeaders != null && rawHeaders.isNotEmpty) {
-      final hasExtra = rawHeaders.keys.any(
-        (key) => key.toLowerCase() != 'user-agent',
-      );
-      if (hasExtra) {
-        useHeaders = rawHeaders;
-      }
-    }
+    // With useProxyForRequestHeaders: false on Android, just_audio forwards
+    // User-Agent directly to ExoPlayer's setUserAgent() and remaining headers
+    // to setDefaultRequestProperties() without starting a local HTTP proxy.
+    final headers = item.headers;
     return AudioSource.uri(
       item.uri,
-      headers: useHeaders,
+      headers: (headers != null && headers.isNotEmpty) ? headers : null,
       tag: _toMediaItem(item.track),
     );
   }
@@ -834,10 +840,19 @@ final class VynlAudioHandler extends BaseAudioHandler
         _activeIndex < _items.length &&
         (_items[_activeIndex].uri.scheme == 'http' ||
             _items[_activeIndex].uri.scheme == 'https');
-    VynlLocalLog.record(
-      'playback',
-      'PlayerException(${error.code}) remote=$isRemote: $msg',
-    );
+    final sig = '${error.code}|$isRemote|$msg';
+    final now = DateTime.now();
+    final isDuplicate = _lastExceptionSignature == sig &&
+        _lastExceptionAt != null &&
+        now.difference(_lastExceptionAt!) < const Duration(milliseconds: 500);
+    if (!isDuplicate) {
+      _lastExceptionSignature = sig;
+      _lastExceptionAt = now;
+      VynlLocalLog.record(
+        'playback',
+        'PlayerException(${error.code}) remote=$isRemote: $msg',
+      );
+    }
     if (isRemote) {
       if (msg.contains('403') || msg.contains('429')) {
         return 'Online stream declined right now. Try again in a moment.';

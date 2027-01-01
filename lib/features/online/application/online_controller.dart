@@ -306,6 +306,16 @@ class OnlineController extends Notifier<OnlineState> {
     return null;
   }
 
+  /// Drops a cached stream URL so the next play or offline save fetches fresh.
+  void evictStreamCache(String watchUrl) {
+    _streamCache.remove(watchUrl);
+  }
+
+  /// Performs a single non-retrying HTTP status probe for diagnostics.
+  Future<String?> probeStreamStatus(String streamUrl) {
+    return ref.read(onlineAudioBridgeProvider).probeStreamStatus(streamUrl);
+  }
+
   /// Lazily resolves a single audio stream URL (never pre-fetching playlists).
   Future<OnlineStreamResolution?> resolveStreamUrl(
     String watchUrl, {
@@ -753,6 +763,9 @@ class OnlineController extends Notifier<OnlineState> {
       }
       return true;
     } on OnlineExtractorException catch (error) {
+      if (!error.isBackoff) {
+        _streamCache.remove(track.url);
+      }
       VynlLocalLog.record('online', 'Offline save failed: ${error.message}');
       if (ref.mounted) {
         state = state.copyWith(
@@ -764,6 +777,7 @@ class OnlineController extends Notifier<OnlineState> {
       }
       return false;
     } on Object catch (error) {
+      _streamCache.remove(track.url);
       VynlLocalLog.record('online', 'Offline save error: $error');
       if (ref.mounted) {
         state = state.copyWith(

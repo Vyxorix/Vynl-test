@@ -26,6 +26,7 @@ import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
@@ -36,6 +37,7 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -184,6 +186,17 @@ internal class OnlineAudioBridge(
             "cancelDownload" -> {
                 cancelDownload.set(true)
                 result.success(true)
+            }
+            "probeStreamStatus" -> {
+                val streamUrl = call.argument<String>("streamUrl")?.trim().orEmpty()
+                if (streamUrl.isEmpty()) {
+                    result.success(null)
+                    return
+                }
+                thumbExecutor.execute {
+                    val summary = probeStreamStatus(streamUrl)
+                    mainHandler.post { result.success(summary) }
+                }
             }
             else -> result.notImplemented()
         }
@@ -433,7 +446,7 @@ internal class OnlineAudioBridge(
         return mapOf(
             "streamUrl" to streamUrl,
             "fallbackStreamUrl" to fallback?.content,
-            "headers" to mapOf("User-Agent" to DEFAULT_MEDIA_USER_AGENT),
+            "headers" to headersForStream(streamUrl),
             "extension" to ext,
             "codec" to chosen.codec,
             "bitrateKbps" to chosen.averageBitrate,
@@ -551,65 +564,142 @@ internal class OnlineAudioBridge(
         val tempFile = File(tempPath)
         destFile.parentFile?.mkdirs()
 
+        val streamHeaders = headersForStream(streamUrl)
+
         // Probe total content length so we can fetch in parallel Range chunks
         // (dramatically faster when the server throttles single connections).
-        val contentLen = probeContentLength(streamUrl)
+        val contentLen = probeContentLength(streamUrl, streamHeaders)
         if (contentLen > MIN_PARALLEL_BYTES) {
-            val parallelResult = runCatching {
-                downloadParallelRanges(streamUrl, tempFile, destFile, contentLen)
-            }.getOrNull()
+            val parallelResult =
+                try {
+                    downloadParallelRanges(
+                        streamUrl,
+                        streamHeaders,
+                        tempFile,
+                        destFile,
+                        contentLen,
+                    )
+                } catch (e: ReCaptchaException) {
+                    tempFile.delete()
+                    throw e
+                } catch (e: HttpResponseException) {
+                    tempFile.delete()
+                    throw e
+                } catch (_: Throwable) {
+                    // Remove any pre-allocated partial file before falling back
+                    // so single-stream download never sends Range at EOF (416).
+                    tempFile.delete()
+                    null
+                }
             if (parallelResult != null) {
                 return parallelResult
             }
         }
 
-        val existingBytes = if (tempFile.exists() && tempFile.length() < contentLen.coerceAtLeast(Long.MAX_VALUE)) tempFile.length() else 0L
+        return downloadSingleStream(
+            streamUrl = streamUrl,
+            streamHeaders = streamHeaders,
+            tempFile = tempFile,
+            destFile = destFile,
+            contentLen = contentLen,
+            allowRangeRetry = true,
+        )
+    }
+
+    private fun downloadSingleStream(
+        streamUrl: String,
+        streamHeaders: Map<String, String>,
+        tempFile: File,
+        destFile: File,
+        contentLen: Long,
+        allowRangeRetry: Boolean,
+    ): Map<String, Any?> {
+        val existingBytes =
+            if (contentLen > 0L && tempFile.exists() && tempFile.length() in 1L until contentLen) {
+                tempFile.length()
+            } else {
+                0L
+            }
+        if (existingBytes == 0L && tempFile.exists()) {
+            tempFile.delete()
+        }
         val reqBuilder = okhttp3.Request.Builder()
             .url(streamUrl)
-            .header("User-Agent", DEFAULT_MEDIA_USER_AGENT)
+            .applyHeaders(streamHeaders)
+            .header("Accept-Encoding", "identity")
             .get()
         if (existingBytes > 0L) {
             reqBuilder.header("Range", "bytes=$existingBytes-")
         }
 
-        httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-            if (resp.code == 429) {
-                throw ReCaptchaException("Rate limited downloading audio", streamUrl)
-            }
-            if (resp.code == 403) {
-                throw HttpResponseException("HTTP 403 Forbidden for $streamUrl")
-            }
-            if (!resp.isSuccessful && resp.code != 206) {
-                throw IllegalStateException("Download HTTP ${resp.code}")
-            }
-
-            val append = resp.code == 206 && existingBytes > 0L
-            val respBody = resp.body ?: throw IllegalStateException("Empty download body")
-            val bodyLen = respBody.contentLength().coerceAtLeast(0L)
-            val totalBytes = if (append && bodyLen > 0L) existingBytes + bodyLen else bodyLen
-            var written = if (append) existingBytes else 0L
-
-            FileOutputStream(tempFile, append).use { out ->
-                respBody.byteStream().use { input ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        if (cancelDownload.get()) {
-                            return mapOf("cancelled" to true, "bytesDownloaded" to written)
-                        }
-                        val read = input.read(buffer)
-                        if (read <= 0) break
-                        out.write(buffer, 0, read)
-                        written += read
-                    }
-                    out.flush()
+        var retryFreshAfter416 = false
+        val resultMap =
+            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (resp.code == 416 && existingBytes > 0L && allowRangeRetry) {
+                    retryFreshAfter416 = true
+                    return@use null
                 }
-            }
+                if (resp.code == 429) {
+                    tempFile.delete()
+                    throw ReCaptchaException("Rate limited downloading audio", streamUrl)
+                }
+                if (resp.code == 403) {
+                    tempFile.delete()
+                    throw HttpResponseException("HTTP 403 Forbidden for $streamUrl")
+                }
+                if (!resp.isSuccessful && resp.code != 206) {
+                    if (resp.code == 404 || resp.code == 410 || resp.code == 416) {
+                        tempFile.delete()
+                    }
+                    throw IllegalStateException("Download HTTP ${resp.code}")
+                }
 
-            return finalizeDownload(tempFile, destFile, written, totalBytes)
+                val append = resp.code == 206 && existingBytes > 0L
+                val respBody = resp.body ?: throw IllegalStateException("Empty download body")
+                val bodyLen = respBody.contentLength().coerceAtLeast(0L)
+                val totalBytes = if (append && bodyLen > 0L) existingBytes + bodyLen else bodyLen
+                var written = if (append) existingBytes else 0L
+
+                FileOutputStream(tempFile, append).use { out ->
+                    respBody.byteStream().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            if (cancelDownload.get()) {
+                                return@use mapOf("cancelled" to true, "bytesDownloaded" to written)
+                            }
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            out.write(buffer, 0, read)
+                            written += read
+                        }
+                        out.flush()
+                    }
+                }
+
+                if (written <= 0L || (contentLen > 0L && written < contentLen)) {
+                    tempFile.delete()
+                    throw IllegalStateException("Incomplete download ($written/$contentLen bytes)")
+                }
+                finalizeDownload(tempFile, destFile, written, totalBytes)
+            }
+        if (retryFreshAfter416) {
+            tempFile.delete()
+            return downloadSingleStream(
+                streamUrl = streamUrl,
+                streamHeaders = streamHeaders,
+                tempFile = tempFile,
+                destFile = destFile,
+                contentLen = contentLen,
+                allowRangeRetry = false,
+            )
         }
+        return resultMap ?: throw IllegalStateException("Empty download result")
     }
 
-    private fun probeContentLength(streamUrl: String): Long {
+    private fun probeContentLength(
+        streamUrl: String,
+        streamHeaders: Map<String, String>,
+    ): Long {
         val fromQuery =
             Regex("[?&]clen=(\\d+)").find(streamUrl)?.groupValues?.getOrNull(1)?.toLongOrNull()
         if (fromQuery != null && fromQuery > 0L) {
@@ -618,19 +708,25 @@ internal class OnlineAudioBridge(
         return runCatching {
             val req = okhttp3.Request.Builder()
                 .url(streamUrl)
-                .header("User-Agent", DEFAULT_MEDIA_USER_AGENT)
+                .applyHeaders(streamHeaders)
+                .header("Accept-Encoding", "identity")
                 .header("Range", "bytes=0-0")
                 .get()
                 .build()
             httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 206) {
+                    return 0L
+                }
                 val cr = resp.header("Content-Range")
-                cr?.substringAfter('/')?.toLongOrNull() ?: resp.body?.contentLength() ?: 0L
+                cr?.substringAfter('/')?.toLongOrNull()
+                    ?: if (resp.code == 200) resp.body?.contentLength() ?: 0L else 0L
             }
         }.getOrDefault(0L)
     }
 
     private fun downloadParallelRanges(
         streamUrl: String,
+        streamHeaders: Map<String, String>,
         tempFile: File,
         destFile: File,
         totalLength: Long,
@@ -654,7 +750,8 @@ internal class OnlineAudioBridge(
                     if (cancelDownload.get()) return@Callable false
                     val req = okhttp3.Request.Builder()
                         .url(streamUrl)
-                        .header("User-Agent", DEFAULT_MEDIA_USER_AGENT)
+                        .applyHeaders(streamHeaders)
+                        .header("Accept-Encoding", "identity")
                         .header("Range", "bytes=$rStart-$rEnd")
                         .get()
                         .build()
@@ -662,7 +759,10 @@ internal class OnlineAudioBridge(
                         if (resp.code == 429) {
                             throw ReCaptchaException("Rate limited downloading audio", streamUrl)
                         }
-                        if (resp.code != 206 && !resp.isSuccessful) {
+                        if (resp.code == 403) {
+                            throw HttpResponseException("HTTP 403 Forbidden for $streamUrl")
+                        }
+                        if (resp.code != 206) {
                             throw IllegalStateException("Range HTTP ${resp.code}")
                         }
                         val body = resp.body ?: throw IllegalStateException("Empty range body")
@@ -685,14 +785,77 @@ internal class OnlineAudioBridge(
             }
             val futures = pool.invokeAll(tasks)
             for (f in futures) {
-                if (!f.get()) {
+                val ok =
+                    try {
+                        f.get()
+                    } catch (e: ExecutionException) {
+                        throw e.cause ?: e
+                    }
+                if (!ok) {
+                    tempFile.delete()
                     return mapOf("cancelled" to true, "bytesDownloaded" to writtenTotal.get())
                 }
             }
         } finally {
             pool.shutdownNow()
         }
-        return finalizeDownload(tempFile, destFile, totalLength, totalLength)
+        val written = writtenTotal.get()
+        if (written < totalLength) {
+            tempFile.delete()
+            throw IllegalStateException("Incomplete parallel download ($written/$totalLength bytes)")
+        }
+        return finalizeDownload(tempFile, destFile, written, totalLength)
+    }
+
+    private fun headersForStream(url: String): Map<String, String> {
+        return when {
+            YoutubeParsingHelper.isVisionOsStreamingUrl(url) ->
+                mapOf("User-Agent" to YoutubeParsingHelper.getVisionOsUserAgent(null))
+            YoutubeParsingHelper.isWebStreamingUrl(url) ->
+                mapOf(
+                    "User-Agent" to DEFAULT_MEDIA_USER_AGENT,
+                    "Origin" to "https://www.youtube.com",
+                    "Referer" to "https://www.youtube.com",
+                    "Sec-Fetch-Dest" to "empty",
+                    "Sec-Fetch-Mode" to "cors",
+                    "Sec-Fetch-Site" to "cross-site",
+                )
+            else -> mapOf("User-Agent" to DEFAULT_MEDIA_USER_AGENT)
+        }
+    }
+
+    private fun okhttp3.Request.Builder.applyHeaders(
+        headers: Map<String, String>,
+    ): okhttp3.Request.Builder {
+        for ((k, v) in headers) {
+            header(k, v)
+        }
+        return this
+    }
+
+    private fun probeStreamStatus(url: String): String {
+        val headers = headersForStream(url)
+        val req = okhttp3.Request.Builder()
+            .url(url)
+            .applyHeaders(headers)
+            .header("Accept-Encoding", "identity")
+            .header("Range", "bytes=0-0")
+            .get()
+            .build()
+        return try {
+            httpClient.newCall(req).execute().use { resp ->
+                val ct = resp.header("Content-Type")?.substringBefore(';').orEmpty()
+                val cr = resp.header("Content-Range").orEmpty()
+                val clientTag = when {
+                    YoutubeParsingHelper.isVisionOsStreamingUrl(url) -> "visionos"
+                    YoutubeParsingHelper.isWebStreamingUrl(url) -> "web"
+                    else -> "other"
+                }
+                "HTTP ${resp.code} client=$clientTag ct=$ct cr=$cr"
+            }
+        } catch (e: Throwable) {
+            "Probe error: ${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+        }
     }
 
     private fun finalizeDownload(
@@ -794,7 +957,7 @@ internal class OnlineAudioBridge(
         private const val DEFAULT_STREAM_TTL_MS = 4 * 60 * 60 * 1000L
         private const val MIN_PARALLEL_BYTES = 512 * 1024L
         private const val DEFAULT_MEDIA_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0"
     }
 }
 
@@ -860,7 +1023,7 @@ private class OkHttpNewPipeDownloader(
 
     companion object {
         private const val DEFAULT_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0"
     }
 }
 

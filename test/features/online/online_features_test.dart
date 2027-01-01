@@ -130,6 +130,9 @@ final class _FakeOnlineBridge implements OnlineAudioBridge {
 
   @override
   Future<void> cancelDownload() async {}
+
+  @override
+  Future<String?> probeStreamStatus(String streamUrl) async => 'HTTP 206';
 }
 
 void main() {

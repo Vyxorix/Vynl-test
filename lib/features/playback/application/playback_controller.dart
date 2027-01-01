@@ -195,6 +195,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
   bool _engineWasActive = false;
   bool _isResolvingOnlineTrack = false;
   int _playGeneration = 0;
+  String? _activePrimaryStreamUrl;
   String? _activeFallbackStreamUrl;
   Map<String, String> _activeStreamHeaders = const <String, String>{};
   String? _retriedFallbackTrackId;
@@ -368,6 +369,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
 
     List<PlayableMediaItem> engineItems = playableItems;
     var engineStartIdx = startIdx;
+    _activePrimaryStreamUrl = null;
     _activeFallbackStreamUrl = null;
     _activeStreamHeaders = const <String, String>{};
     _retriedFallbackTrackId = null;
@@ -417,6 +419,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
           );
           return;
         }
+        _activePrimaryStreamUrl = resolved.streamUrl;
         _activeFallbackStreamUrl = resolved.fallbackStreamUrl;
         _activeStreamHeaders = resolved.headers;
         engineItems = <PlayableMediaItem>[
@@ -1034,6 +1037,24 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
             ),
           );
           return;
+        }
+      }
+      if (!_engineHasLoadedQueue && activeTrack != null) {
+        final onlineCtrl = ref.read(onlineControllerProvider.notifier);
+        final watchUrl = activeTrack.streamUri;
+        if (watchUrl != null && watchUrl.isNotEmpty) {
+          onlineCtrl.evictStreamCache(watchUrl);
+        }
+        final failedUrl = _activePrimaryStreamUrl;
+        if (failedUrl != null && failedUrl.isNotEmpty) {
+          _activePrimaryStreamUrl = null;
+          unawaited(
+            onlineCtrl.probeStreamStatus(failedUrl).then((summary) {
+              if (summary != null && summary.isNotEmpty) {
+                VynlLocalLog.record('online', 'Stream probe: $summary');
+              }
+            }),
+          );
         }
       }
       VynlLocalLog.record('playback', event.errorMessage!);
