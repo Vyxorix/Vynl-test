@@ -16,7 +16,7 @@ final class OnlineMusicSourceProvider implements MusicSourceProvider {
   static const MusicSourceDescriptor defaultDescriptor = MusicSourceDescriptor(
     id: OnlineSourceConstants.sourceId,
     displayName: OnlineSourceConstants.displayName,
-    description: 'Direct on-device streaming via NewPipeExtractor',
+    description: 'Stream and save music directly on this device',
     kind: MusicSourceKind.userExternal,
     isEnabled: true,
     capabilities: MusicSourceCapabilities(

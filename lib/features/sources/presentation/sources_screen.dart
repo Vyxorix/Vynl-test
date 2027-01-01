@@ -117,9 +117,8 @@ class SourcesScreen extends ConsumerWidget {
                 ],
                 const SizedBox(height: VynlSpacing.md),
                 Text(
-                  'YouTube Music connects directly from your device with zero '
-                  'Vynl servers. Residential Wi-Fi or mobile data works more '
-                  'reliably than VPNs or datacenter IPs.',
+                  'Online music connects directly from your device with no '
+                  'accounts needed. Home Wi-Fi or mobile data works best.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],

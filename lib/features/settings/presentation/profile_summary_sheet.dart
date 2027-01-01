@@ -15,13 +15,18 @@ import 'package:vynl/features/stats/application/stats_controller.dart';
 import 'package:vynl/features/stats/presentation/profile_editor_sheet.dart';
 import 'package:vynl/features/stats/presentation/stats_screen.dart';
 
-/// Top-bar profile & settings trigger button.
-class ProfileSettingsButton extends StatelessWidget {
+/// Top-bar profile & settings trigger button displaying the user's local photo
+/// when set, falling back to a crisp outline icon.
+class ProfileSettingsButton extends ConsumerWidget {
   const ProfileSettingsButton({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.vynlColors;
+    final avatarPath = ref.watch(
+      statsControllerProvider.select((s) => s.profile.avatarPath),
+    );
+    final hasAvatar = avatarPath != null && avatarPath.isNotEmpty;
 
     return IconButton(
       tooltip: 'Profile & Settings',
@@ -29,16 +34,31 @@ class ProfileSettingsButton extends StatelessWidget {
       icon: Container(
         width: 30,
         height: 30,
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: colors.surfaceMuted,
           shape: BoxShape.circle,
           border: Border.all(color: colors.border),
         ),
-        child: Icon(
-          Icons.person_outline_rounded,
-          size: 18,
-          color: colors.inkPrimary,
-        ),
+        child: hasAvatar
+            ? Image.file(
+                File(avatarPath),
+                width: 30,
+                height: 30,
+                cacheWidth: 96,
+                cacheHeight: 96,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Icon(
+                  Icons.person_outline_rounded,
+                  size: 18,
+                  color: colors.inkPrimary,
+                ),
+              )
+            : Icon(
+                Icons.person_outline_rounded,
+                size: 18,
+                color: colors.inkPrimary,
+              ),
       ),
     );
   }

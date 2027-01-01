@@ -32,73 +32,73 @@ class PrivacyScreen extends StatelessWidget {
                 vertical: VynlSpacing.md,
               ),
               children: <Widget>[
-                const VynlSectionHeader(title: 'External services'),
+                const VynlSectionHeader(title: 'Online features'),
                 const SizedBox(height: VynlSpacing.sm),
                 const VynlSurfacePanel(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       _LedgerRow(
-                        title: 'LRCLIB (lrclib.net)',
-                        detail: 'Off by default. Queried only when enabled in '
-                            'Settings and you tap Search for lyrics.',
+                        title: 'Online music & saving offline',
+                        detail: 'Connects directly from your device when '
+                            'Offline mode is off. No account or sign-in '
+                            'needed. Saved songs stay inside Vynl and are '
+                            'removed automatically if you uninstall the app.',
                       ),
                       Divider(),
                       _LedgerRow(
-                        title: 'Analytics & crash SDKs',
-                        detail: 'None included in this build.',
+                        title: 'Lyrics lookup',
+                        detail: 'Fetches lyrics for online songs automatically '
+                            'and saves them on your device so they work '
+                            'offline next time. Local songs only search when '
+                            'enabled in Settings.',
                       ),
                       Divider(),
                       _LedgerRow(
-                        title: 'Recommendation or discovery feeds',
-                        detail: 'None. Home and Search use your library and '
-                            'explicitly enabled sources only.',
+                        title: 'Tracking & ads',
+                        detail: 'None. No ads, analytics, or crash tracking.',
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: VynlSpacing.lg),
-                const VynlSectionHeader(title: 'Android permissions'),
+                const VynlSectionHeader(title: 'Permissions used'),
                 const SizedBox(height: VynlSpacing.sm),
                 const VynlSurfacePanel(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       _LedgerRow(
-                        title: 'Audio files (READ_MEDIA_AUDIO / storage)',
-                        detail: 'Scan and play local audio on your device.',
+                        title: 'Music and audio',
+                        detail: 'Find and play songs stored on your phone.',
                       ),
                       Divider(),
                       _LedgerRow(
-                        title: 'Network state (ACCESS_NETWORK_STATE)',
-                        detail: 'Check Wi-Fi, mobile data, or offline status.',
+                        title: 'Network & internet',
+                        detail: 'Stream songs, load covers, check Wi-Fi, and '
+                            'save songs offline when Offline mode is off.',
                       ),
                       Divider(),
                       _LedgerRow(
-                        title: 'Internet (INTERNET)',
-                        detail: 'Used only for opt-in LRCLIB lyrics searches.',
+                        title: 'Audio effects',
+                        detail: 'Power the equalizer, bass boost, and balance.',
                       ),
                       Divider(),
                       _LedgerRow(
-                        title: 'Audio settings (MODIFY_AUDIO_SETTINGS)',
-                        detail: 'Route equalizer, bass boost, and virtualizer.',
+                        title: 'Sound visualizer',
+                        detail: 'Only asked if you turn on the live waveform '
+                            'inside Equalizer & effects.',
                       ),
                       Divider(),
                       _LedgerRow(
-                        title: 'Audio visualizer (RECORD_AUDIO)',
-                        detail: 'Requested only if you enable the live '
-                            'visualizer inside Equalizer & effects.',
+                        title: 'Fingerprint or face unlock',
+                        detail: 'Only used if you turn on App lock.',
                       ),
                       Divider(),
                       _LedgerRow(
-                        title: 'Biometrics (USE_BIOMETRIC)',
-                        detail: 'Used only if you enable biometric app lock.',
-                      ),
-                      Divider(),
-                      _LedgerRow(
-                        title: 'Playback service & notifications',
-                        detail: 'Keep audio running in background with media '
-                            'controls.',
+                        title: 'Notifications',
+                        detail: 'Show playback controls on your lock screen '
+                            'and notification shade.',
                       ),
                     ],
                   ),

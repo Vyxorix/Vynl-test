@@ -258,7 +258,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                     PopupMenuItem<String>(
                       value: 'full_rescan',
-                      child: Text('Full metadata rescan'),
+                      child: Text('Rescan all songs'),
                     ),
                     PopupMenuItem<String>(
                       value: 'duplicates',

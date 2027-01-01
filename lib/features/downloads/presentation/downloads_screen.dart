@@ -61,10 +61,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Clear incomplete downloads?'),
+        title: const Text('Clear incomplete saved files?'),
         content: const Text(
           'Removes unfinished temporary files inside app storage. '
-          'Completed downloads and your device music stay untouched.',
+          'Saved songs and your device music stay untouched.',
         ),
         actions: <Widget>[
           TextButton(
@@ -89,9 +89,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Remove download?'),
+        title: const Text('Remove offline copy?'),
         content: Text(
-          'Removes "${record.title}" from app-managed downloads.',
+          'Removes "${record.title}" from Vynl\'s private storage.',
         ),
         actions: <Widget>[
           TextButton(
@@ -126,7 +126,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Downloads & offline'),
+        title: const Text('Offline storage'),
         actions: <Widget>[
           IconButton(
             tooltip: 'Refresh storage and connection',
@@ -156,7 +156,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                       icon: Icons.cloud_off_rounded,
                       title: 'Offline mode is on',
                       subtitle:
-                          'Only device music and saved downloads are used.',
+                          'Only device music and saved offline songs are used.',
                     ),
                   )
                 else if (state.networkType == NetworkConnectionType.none)
@@ -165,7 +165,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                     child: _ConnectivityBanner(
                       icon: Icons.wifi_off_rounded,
                       title: 'No network connection',
-                      subtitle: 'Queued downloads wait until you reconnect.',
+                      subtitle: 'Waiting items resume when you reconnect.',
                     ),
                   ),
                 const VynlSectionHeader(title: 'Offline'),
@@ -201,13 +201,13 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                           unawaited(controller.setWifiOnlyDownloads(enabled));
                         },
                         title: Text(
-                          'Download over Wi-Fi only',
+                          'Save offline over Wi-Fi only',
                           style: textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                         subtitle: Text(
-                          'Pause network downloads on mobile data',
+                          'Pause saving offline on mobile data',
                           style: textTheme.bodySmall,
                         ),
                         contentPadding: const EdgeInsets.symmetric(
@@ -259,7 +259,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                 ),
                 if (locations.isNotEmpty) ...<Widget>[
                   const SizedBox(height: VynlSpacing.lg),
-                  const VynlSectionHeader(title: 'Download location'),
+                  const VynlSectionHeader(title: 'Storage location'),
                   const SizedBox(height: VynlSpacing.sm),
                   VynlSurfacePanel(
                     padding: EdgeInsets.zero,
@@ -299,7 +299,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                       _StorageUsageBar(storage: storage),
                       const SizedBox(height: VynlSpacing.md),
                       _StorageMetricRow(
-                        label: 'Downloads',
+                        label: 'Saved offline',
                         bytes: storage.downloadsBytes,
                         swatchColor: colors.accent,
                       ),
@@ -317,7 +317,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                       ),
                       const SizedBox(height: VynlSpacing.xs),
                       _StorageMetricRow(
-                        label: 'Incomplete downloads',
+                        label: 'Incomplete files',
                         bytes: storage.partialDownloadBytes,
                         swatchColor: colors.error,
                       ),
@@ -390,10 +390,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                 const SizedBox(height: VynlSpacing.sm),
                 if (state.downloads.isEmpty)
                   const VynlEmptyState(
-                    icon: Icons.download_for_offline_outlined,
-                    title: 'No downloads',
+                    icon: Icons.offline_pin_outlined,
+                    title: 'Nothing saved offline',
                     message:
-                        'Tracks downloaded from supported sources appear here.',
+                        'Songs you make available offline appear here and are removed if you uninstall Vynl.',
                   )
                 else
                   VynlSurfacePanel(

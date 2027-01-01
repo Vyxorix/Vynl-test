@@ -39,10 +39,21 @@ abstract final class VynlTheme {
     final safeAccent = isDark
         ? hsl.withLightness(hsl.lightness.clamp(0.56, 0.88)).toColor()
         : hsl.withLightness(hsl.lightness.clamp(0.24, 0.44)).toColor();
-    final onAccent = safeAccent.computeLuminance() > 0.45
-        ? const Color(0xFF111114)
-        : const Color(0xFFFFFFFF);
+    const darkInk = Color(0xFF111114);
+    const lightInk = Color(0xFFFFFFFF);
+    final onAccent = _contrastRatio(safeAccent, darkInk) >=
+            _contrastRatio(safeAccent, lightInk)
+        ? darkInk
+        : lightInk;
     return base.copyWith(accent: safeAccent, onAccent: onAccent);
+  }
+
+  static double _contrastRatio(Color a, Color b) {
+    final l1 = a.computeLuminance();
+    final l2 = b.computeLuminance();
+    final lighter = l1 > l2 ? l1 : l2;
+    final darker = l1 > l2 ? l2 : l1;
+    return (lighter + 0.05) / (darker + 0.05);
   }
 
   static ThemeData forVariant(VynlThemeVariant variant) {
@@ -188,19 +199,7 @@ abstract final class VynlTheme {
         secondarySelectedColor: colors.inkPrimary,
         side: BorderSide(color: colors.border),
         shape: const StadiumBorder(),
-        labelStyle: WidgetStateTextStyle.resolveWith((states) {
-          final base = textTheme.labelMedium ?? const TextStyle();
-          if (states.contains(WidgetState.disabled)) {
-            return base.copyWith(color: colors.inkSecondary);
-          }
-          if (states.contains(WidgetState.selected)) {
-            return base.copyWith(
-              color: colors.canvas,
-              fontWeight: FontWeight.w600,
-            );
-          }
-          return base.copyWith(color: colors.inkPrimary);
-        }),
+        labelStyle: textTheme.labelMedium?.copyWith(color: colors.inkPrimary),
         secondaryLabelStyle: textTheme.labelMedium?.copyWith(
           color: colors.canvas,
           fontWeight: FontWeight.w600,

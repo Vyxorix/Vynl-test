@@ -191,6 +191,8 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
   StreamSubscription<AudioEngineEvent>? _engineSub;
   bool _engineHasLoadedQueue = false;
   bool _engineWasActive = false;
+  bool _isResolvingOnlineTrack = false;
+  int _playGeneration = 0;
   bool _requestedNotificationPermission = false;
   DateTime _lastPositionPersistAt = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastObservedIndex = -1;
@@ -219,6 +221,8 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     final engine = ref.watch(audioEngineProvider);
     final restored = repository.load();
 
+    _playGeneration++;
+    _isResolvingOnlineTrack = false;
     _engineHasLoadedQueue = false;
     _engineWasActive = false;
     _lastObservedIndex = restored.currentIndex;
@@ -301,7 +305,8 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
         playableItems.map((item) => item.track).toList(growable: false);
     final activeSelected = cleanQueue[startIdx];
     final isOnlineTrack =
-        OnlineSourceConstants.isYouTubeTrackUrl(activeSelected.streamUri);
+        OnlineSourceConstants.isOnlineTrackUrl(activeSelected.streamUri);
+    final generation = ++_playGeneration;
 
     // Save current long-audio (>15m) progress before switching tracks.
     _saveLongAudioPosition(state.track, state.position);
@@ -315,9 +320,15 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
 
     // Update UI synchronously on frame 1 before any platform call awaits.
     _engineHasLoadedQueue = !isOnlineTrack;
+    _isResolvingOnlineTrack = isOnlineTrack;
     _engineWasActive = false;
     _lastObservedIndex = startIdx;
     _lastRecordedHistoryTrackId = null;
+    if (isOnlineTrack) {
+      ref
+          .read(onlineControllerProvider.notifier)
+          .recordSessionTrack(activeSelected.id);
+    }
     state = state.copyWith(
       status: PlaybackStatus.loading,
       track: activeSelected,
@@ -331,8 +342,22 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     );
     _persistState(saveQueue: true);
 
+    final engine = ref.read(audioEngineProvider);
+    // Pause any previously playing track immediately so stale position/index
+    // events never overwrite the newly selected track while resolving.
+    if (isOnlineTrack) {
+      try {
+        await engine.pause();
+      } on Object {
+        // Ignore best-effort pause before switching online track.
+      }
+      if (!ref.mounted || generation != _playGeneration) {
+        return;
+      }
+    }
+
     await _requestNotificationPermissionOnce();
-    if (!ref.mounted) {
+    if (!ref.mounted || generation != _playGeneration) {
       return;
     }
 
@@ -354,12 +379,15 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
         final resolved = await onlineCtrl.resolveStreamUrl(
           activeSelected.streamUri!,
         );
-        if (!ref.mounted || state.track?.id != activeSelected.id) {
+        if (!ref.mounted ||
+            generation != _playGeneration ||
+            state.track?.id != activeSelected.id) {
           return;
         }
         final resolvedUri =
             resolved != null ? Uri.tryParse(resolved.streamUrl) : null;
         if (resolvedUri == null) {
+          _isResolvingOnlineTrack = false;
           final onlineErr = ref.read(onlineControllerProvider).errorMessage;
           state = state.copyWith(
             status: PlaybackStatus.error,
@@ -374,7 +402,10 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       }
     }
 
-    final engine = ref.read(audioEngineProvider);
+    _isResolvingOnlineTrack = false;
+    if (!ref.mounted || generation != _playGeneration) {
+      return;
+    }
     final enhancements = ref.read(playbackEnhancementsProvider);
     await engine.setRepeatMode(state.repeatMode);
     await engine.setShuffleEnabled(state.isShuffleEnabled);
@@ -730,6 +761,8 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       return;
     }
     _flushActiveStatEvent(completed: false, allowSkip: true);
+    _playGeneration++;
+    _isResolvingOnlineTrack = false;
     _engineHasLoadedQueue = false;
     _engineWasActive = false;
     _lastObservedIndex = -1;
@@ -860,12 +893,17 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     if (!ref.mounted) {
       return;
     }
+    if (_isResolvingOnlineTrack) {
+      return;
+    }
     if (event.status == PlaybackStatus.idle) {
       if (!_engineHasLoadedQueue || !_engineWasActive) {
         return;
       }
       if (state.hasTrack) {
-        _engineHasLoadedQueue = false;
+        _playGeneration++;
+    _isResolvingOnlineTrack = false;
+    _engineHasLoadedQueue = false;
         _engineWasActive = false;
         _lastObservedIndex = -1;
         state = PlaybackSessionState.idle(
@@ -882,8 +920,13 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     _engineWasActive = true;
 
     var queue = state.queue;
-    final idx = event.queueIndex >= 0 && event.queueIndex < queue.length
-        ? event.queueIndex
+    // When playing a single lazily resolved online track inside a multi-track
+    // queue, the engine only holds 1 item (queueIndex == 0). Never let that
+    // snap state.currentIndex or state.track back to queue[0].
+    final idx = _engineHasLoadedQueue
+        ? (event.queueIndex >= 0 && event.queueIndex < queue.length
+            ? event.queueIndex
+            : state.currentIndex)
         : state.currentIndex;
     var activeTrack =
         (idx >= 0 && idx < queue.length) ? queue[idx] : state.track;
@@ -987,18 +1030,42 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       }
     }
 
-    // Advance lazily through online queues when the single loaded track ends.
-    if (!_engineHasLoadedQueue &&
-        event.status == PlaybackStatus.completed &&
-        previousStatus != PlaybackStatus.completed &&
-        state.hasNext) {
-      final nextIdx = PlaybackQueueMath.resolveNextIndex(
-        queueLength: state.queue.length,
-        currentIndex: state.currentIndex,
-        repeatMode: state.repeatMode,
-      );
-      if (nextIdx != null) {
-        unawaited(playQueue(state.queue, initialIndex: nextIdx));
+    // Handle repeat-one, queue advance, and language-aware auto-play next.
+    if (event.status == PlaybackStatus.completed &&
+        previousStatus != PlaybackStatus.completed) {
+      if (!_engineHasLoadedQueue &&
+          state.repeatMode == PlaybackRepeatMode.one &&
+          activeTrack != null) {
+        unawaited(
+          playQueue(
+            state.queue,
+            initialIndex: state.currentIndex >= 0 ? state.currentIndex : 0,
+          ),
+        );
+      } else if (!_engineHasLoadedQueue && state.hasNext) {
+        final nextIdx = PlaybackQueueMath.resolveNextIndex(
+          queueLength: state.queue.length,
+          currentIndex: state.currentIndex,
+          repeatMode: state.repeatMode,
+        );
+        if (nextIdx != null) {
+          unawaited(playQueue(state.queue, initialIndex: nextIdx));
+        }
+      } else if (state.repeatMode == PlaybackRepeatMode.off &&
+          !state.hasNext &&
+          activeTrack != null) {
+        final picked = ref
+            .read(onlineControllerProvider.notifier)
+            .pickAutoPlayNext(activeTrack);
+        if (picked != null) {
+          final nextTrack = picked.toTrackSummary(
+            localFilePath: ref
+                .read(onlineControllerProvider.notifier)
+                .localFilePathForUrl(picked.url),
+          );
+          final extended = <TrackSummary>[...state.queue, nextTrack];
+          unawaited(playQueue(extended, initialIndex: extended.length - 1));
+        }
       }
     }
 

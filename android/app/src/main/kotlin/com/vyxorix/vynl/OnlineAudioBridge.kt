@@ -51,6 +51,7 @@ internal class OnlineAudioBridge(
     private val searchExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val streamExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val downloadExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val thumbExecutor: ExecutorService = Executors.newFixedThreadPool(3)
     private val cancelDownload = AtomicBoolean(false)
 
     private val cookieJar = VynlSessionCookieJar(context)
@@ -125,6 +126,11 @@ internal class OnlineAudioBridge(
                     performGetPlaylist(url)
                 }
             }
+            "getInternalDownloadsDir" -> {
+                val dir = File(context.filesDir, "vynl_downloads")
+                if (!dir.exists()) dir.mkdirs()
+                result.success(dir.absolutePath)
+            }
             "cacheThumbnail" -> {
                 val url = call.argument<String>("url")?.trim().orEmpty()
                 val cacheKey = call.argument<String>("cacheKey")?.trim().orEmpty()
@@ -132,7 +138,7 @@ internal class OnlineAudioBridge(
                     result.success(null)
                     return
                 }
-                downloadExecutor.execute {
+                thumbExecutor.execute {
                     val path = runCatching { downloadThumbnail(url, cacheKey) }.getOrNull()
                     mainHandler.post { result.success(path) }
                 }
@@ -223,19 +229,19 @@ internal class OnlineAudioBridge(
                 msg.contains("Too Many Requests", ignoreCase = true) ||
                 msg.contains("not a bot", ignoreCase = true) -> {
                 triggerBackoff(
-                    "Temporarily blocked by YouTube. Wait a few minutes or toggle Airplane Mode for a fresh mobile IP.",
+                    "Temporarily paused by the online service. Wait a few minutes or toggle Airplane Mode for a fresh connection.",
                 )
                 result.error("RATE_LIMITED", lastBackoffReason, buildStatusMap())
             }
             error is HttpResponseException && msg.contains("403") -> {
                 triggerBackoff(
-                    "YouTube declined this stream request (403). Wait a few minutes, toggle Airplane Mode, or update Vynl if the issue persists.",
+                    "The online service declined this request (403). Wait a few minutes, toggle Airplane Mode, or update Vynl if it persists.",
                 )
                 result.error("FORBIDDEN", lastBackoffReason, buildStatusMap())
             }
             msg.contains("403") -> {
                 triggerBackoff(
-                    "YouTube declined this stream request (403). Wait a few minutes, toggle Airplane Mode, or update Vynl if the issue persists.",
+                    "The online service declined this request (403). Wait a few minutes, toggle Airplane Mode, or update Vynl if it persists.",
                 )
                 result.error("FORBIDDEN", lastBackoffReason, buildStatusMap())
             }
@@ -285,7 +291,7 @@ internal class OnlineAudioBridge(
                             "id" to extractVideoId(item.url),
                             "url" to item.url,
                             "title" to item.name,
-                            "artist" to (item.uploaderName ?: "YouTube Music"),
+                            "artist" to (item.uploaderName ?: "Online"),
                             "durationMs" to durationMs,
                             "thumbnailUrl" to thumb,
                         ),
@@ -297,7 +303,7 @@ internal class OnlineAudioBridge(
                             "id" to extractPlaylistId(item.url),
                             "url" to item.url,
                             "title" to item.name,
-                            "uploader" to (item.uploaderName ?: "YouTube Music"),
+                            "uploader" to (item.uploaderName ?: "Online"),
                             "streamCount" to item.streamCount,
                             "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
                         ),
@@ -360,7 +366,7 @@ internal class OnlineAudioBridge(
                             "id" to extractVideoId(item.url),
                             "url" to item.url,
                             "title" to item.name,
-                            "artist" to (item.uploaderName ?: "YouTube Music"),
+                            "artist" to (item.uploaderName ?: "Online"),
                             "durationMs" to (item.duration.coerceAtLeast(0L)) * 1000L,
                             "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
                         ),
@@ -373,7 +379,7 @@ internal class OnlineAudioBridge(
                             "id" to extractPlaylistId(item.url),
                             "url" to item.url,
                             "title" to item.name,
-                            "uploader" to (item.uploaderName ?: "YouTube Music"),
+                            "uploader" to (item.uploaderName ?: "Online"),
                             "streamCount" to item.streamCount,
                             "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
                         ),
@@ -407,7 +413,7 @@ internal class OnlineAudioBridge(
                         "id" to extractVideoId(item.url),
                         "url" to item.url,
                         "title" to item.name,
-                        "artist" to (item.uploaderName ?: "YouTube Music"),
+                        "artist" to (item.uploaderName ?: "Online"),
                         "durationMs" to (item.duration.coerceAtLeast(0L)) * 1000L,
                         "thumbnailUrl" to pickBestThumb(item.thumbnails.map { it.url }),
                     ),
@@ -418,13 +424,15 @@ internal class OnlineAudioBridge(
             "id" to extractPlaylistId(url),
             "url" to url,
             "title" to info.name,
-            "uploader" to (info.uploaderName ?: "YouTube Music"),
+            "uploader" to (info.uploaderName ?: "Online"),
             "thumbnailUrl" to pickBestThumb(info.thumbnails.map { it.url }),
             "tracks" to tracks,
         )
     }
 
     private fun downloadThumbnail(url: String, cacheKey: String): String? {
+        val normalizedUrl = if (url.startsWith("//")) "https:$url" else url
+        if (!normalizedUrl.startsWith("http")) return null
         val dir = File(context.filesDir, "vynl_artwork")
         if (!dir.exists()) dir.mkdirs()
         val hash = sha256Short(cacheKey)
@@ -432,7 +440,11 @@ internal class OnlineAudioBridge(
         if (target.exists() && target.length() > 0L) {
             return target.absolutePath
         }
-        val req = okhttp3.Request.Builder().url(url).get().build()
+        val req = okhttp3.Request.Builder()
+            .url(normalizedUrl)
+            .header("User-Agent", DEFAULT_MEDIA_USER_AGENT)
+            .get()
+            .build()
         httpClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return null
             val bytes = resp.body?.bytes() ?: return null
@@ -455,7 +467,10 @@ internal class OnlineAudioBridge(
         destFile.parentFile?.mkdirs()
 
         val existingBytes = if (tempFile.exists()) tempFile.length() else 0L
-        val reqBuilder = okhttp3.Request.Builder().url(streamUrl).get()
+        val reqBuilder = okhttp3.Request.Builder()
+            .url(streamUrl)
+            .header("User-Agent", DEFAULT_MEDIA_USER_AGENT)
+            .get()
         if (existingBytes > 0L) {
             reqBuilder.header("Range", "bytes=$existingBytes-")
         }
@@ -521,7 +536,15 @@ internal class OnlineAudioBridge(
 
     private fun pickBestThumb(urls: List<String>): String? {
         if (urls.isEmpty()) return null
-        return urls.lastOrNull { it.startsWith("http") } ?: urls.firstOrNull()
+        val cleaned = urls.mapNotNull { raw ->
+            val trimmed = raw.trim()
+            when {
+                trimmed.startsWith("https://") || trimmed.startsWith("http://") -> trimmed
+                trimmed.startsWith("//") -> "https:$trimmed"
+                else -> null
+            }
+        }
+        return cleaned.lastOrNull()
     }
 
     private fun extractVideoId(url: String): String {
@@ -553,6 +576,7 @@ internal class OnlineAudioBridge(
         searchExecutor.shutdownNow()
         streamExecutor.shutdownNow()
         downloadExecutor.shutdownNow()
+        thumbExecutor.shutdownNow()
     }
 
     companion object {
@@ -561,6 +585,8 @@ internal class OnlineAudioBridge(
         private const val MIN_SEARCH_SPACING_MS = 800L
         private const val BACKOFF_DURATION_MS = 180_000L
         private const val DEFAULT_STREAM_TTL_MS = 4 * 60 * 60 * 1000L
+        private const val DEFAULT_MEDIA_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
     }
 }
 

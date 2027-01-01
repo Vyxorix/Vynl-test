@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,8 @@ import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
+import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/online/application/online_controller.dart';
 import 'package:vynl/features/online/domain/online_models.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
@@ -61,8 +64,18 @@ class _OnlinePlaylistScreenState extends ConsumerState<OnlinePlaylistScreen> {
     final textTheme = Theme.of(context).textTheme;
     final onlineState = ref.watch(onlineControllerProvider);
     final onlineCtrl = ref.read(onlineControllerProvider.notifier);
+    final allowNetwork = !ref.watch(
+      downloadsControllerProvider.select((d) => d.offlineMode),
+    );
     final playlist = _loaded ?? widget.playlist;
     final tracks = playlist.tracks;
+    final queue = tracks
+        .map(
+          (t) => t.toTrackSummary(
+            localFilePath: onlineCtrl.localFilePathForUrl(t.url),
+          ),
+        )
+        .toList(growable: false);
 
     return Scaffold(
       appBar: AppBar(
@@ -99,46 +112,137 @@ class _OnlinePlaylistScreenState extends ConsumerState<OnlinePlaylistScreen> {
                       if (index == 0) {
                         return Padding(
                           padding: const EdgeInsets.all(VynlSpacing.md),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              VynlArtwork(
-                                artworkPath: playlist.localThumbPath,
-                                size: 72,
-                                borderRadius: 14,
-                                fallbackSeed: playlist.title,
-                              ),
-                              const SizedBox(width: VynlSpacing.md),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Text(
-                                      playlist.title,
-                                      style: textTheme.titleMedium,
+                              Row(
+                                children: <Widget>[
+                                  VynlArtwork(
+                                    artworkPath: playlist.localThumbPath,
+                                    artworkUrl: playlist.thumbnailUrl,
+                                    allowNetwork: allowNetwork,
+                                    size: 80,
+                                    borderRadius: 16,
+                                    fallbackSeed: playlist.title,
+                                  ),
+                                  const SizedBox(width: VynlSpacing.md),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Text(
+                                          playlist.title,
+                                          style: textTheme.titleMedium,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${playlist.uploader} · '
+                                          '${tracks.length} songs',
+                                          style: VynlTypography.tabular(
+                                            textTheme.bodySmall,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    Text(
-                                      '${playlist.uploader} · '
-                                      '${tracks.length} songs',
-                                      style: VynlTypography.tabular(
-                                        textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: VynlSpacing.md),
+                              Row(
+                                children: <Widget>[
+                                  Expanded(
+                                    child: FilledButton.icon(
+                                      onPressed: () {
+                                        unawaited(
+                                          ref
+                                              .read(
+                                                playbackControllerProvider
+                                                    .notifier,
+                                              )
+                                              .playQueue(
+                                                queue,
+                                                initialIndex: 0,
+                                              ),
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.play_arrow_rounded,
                                       ),
+                                      label: const Text('Play'),
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                  const SizedBox(width: VynlSpacing.sm),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () {
+                                        final shuffled =
+                                            List<TrackSummary>.of(queue)
+                                              ..shuffle(math.Random());
+                                        unawaited(
+                                          ref
+                                              .read(
+                                                playbackControllerProvider
+                                                    .notifier,
+                                              )
+                                              .playQueue(
+                                                shuffled,
+                                                initialIndex: 0,
+                                              ),
+                                        );
+                                      },
+                                      icon: const Icon(Icons.shuffle_rounded),
+                                      label: const Text('Shuffle'),
+                                    ),
+                                  ),
+                                ],
                               ),
+                              if (onlineState.errorMessage != null) ...<Widget>[
+                                const SizedBox(height: VynlSpacing.sm),
+                                VynlSurfacePanel(
+                                  child: Row(
+                                    children: <Widget>[
+                                      Icon(
+                                        Icons.error_outline_rounded,
+                                        size: 18,
+                                        color: colors.error,
+                                      ),
+                                      const SizedBox(width: VynlSpacing.xs),
+                                      Expanded(
+                                        child: Text(
+                                          onlineState.errorMessage!,
+                                          style: textTheme.bodySmall?.copyWith(
+                                            color: colors.error,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Dismiss',
+                                        onPressed: onlineCtrl.clearErrorMessage,
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          size: 18,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         );
                       }
                       final trackIdx = index - 1;
                       final track = tracks[trackIdx];
-                      final isDownloaded = onlineState.completedDownloadsById
+                      final isSaved = onlineState.completedDownloadsById
                           .containsKey(track.id);
-                      final isDownloading =
+                      final isSaving =
                           onlineState.activeDownloadIds.contains(track.id);
                       return ListTile(
                         leading: VynlArtwork(
                           artworkPath: track.localThumbPath,
+                          artworkUrl: track.thumbnailUrl,
+                          allowNetwork: allowNetwork,
                           size: 46,
                           borderRadius: 10,
                           fallbackSeed: '${track.title}|${track.artist}',
@@ -165,44 +269,66 @@ class _OnlinePlaylistScreenState extends ConsumerState<OnlinePlaylistScreen> {
                                   textTheme.labelSmall,
                                 ),
                               ),
-                            IconButton(
-                              tooltip: isDownloaded
-                                  ? 'Downloaded offline'
-                                  : 'Download for offline',
-                              onPressed: isDownloaded || isDownloading
-                                  ? null
-                                  : () => unawaited(
-                                        onlineCtrl.downloadOnlineTrack(track),
+                            if (isSaving)
+                              const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              )
+                            else
+                              PopupMenuButton<String>(
+                                tooltip: 'More options',
+                                onSelected: (value) {
+                                  final summary = queue[trackIdx];
+                                  final playbackCtrl = ref.read(
+                                    playbackControllerProvider.notifier,
+                                  );
+                                  if (value == 'next') {
+                                    unawaited(
+                                      playbackCtrl.playNext(
+                                        <TrackSummary>[summary],
                                       ),
-                              icon: isDownloading
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                                    );
+                                  } else if (value == 'queue') {
+                                    unawaited(
+                                      playbackCtrl.addToQueue(
+                                        <TrackSummary>[summary],
                                       ),
-                                    )
-                                  : Icon(
-                                      isDownloaded
-                                          ? Icons.offline_pin_rounded
-                                          : Icons.download_outlined,
-                                      color: isDownloaded
-                                          ? colors.accent
-                                          : colors.inkSecondary,
-                                      size: 20,
+                                    );
+                                  } else if (value == 'offline') {
+                                    unawaited(
+                                      onlineCtrl.downloadOnlineTrack(track),
+                                    );
+                                  }
+                                },
+                                itemBuilder: (_) => <PopupMenuEntry<String>>[
+                                  const PopupMenuItem<String>(
+                                    value: 'next',
+                                    child: Text('Play next'),
+                                  ),
+                                  const PopupMenuItem<String>(
+                                    value: 'queue',
+                                    child: Text('Add to queue'),
+                                  ),
+                                  PopupMenuItem<String>(
+                                    value: 'offline',
+                                    enabled: !isSaved,
+                                    child: Text(
+                                      isSaved
+                                          ? 'Saved offline'
+                                          : 'Make available offline',
                                     ),
-                            ),
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
                         onTap: () {
-                          final queue = tracks
-                              .map(
-                                (t) => t.toTrackSummary(
-                                  localFilePath:
-                                      onlineCtrl.localFilePathForUrl(t.url),
-                                ),
-                              )
-                              .toList(growable: false);
                           unawaited(
                             ref
                                 .read(playbackControllerProvider.notifier)

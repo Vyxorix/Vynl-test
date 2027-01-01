@@ -177,6 +177,7 @@ final class VynlAudioHandler extends BaseAudioHandler
     final sources = _items.map(_toAudioSource).toList(growable: false);
 
     try {
+      await _player.pause();
       await _player.setLoopMode(_toLoopMode(_repeatMode));
       await _player.setSpeed(_speed);
       await _player.setSkipSilenceEnabled(_skipSilenceEnabled);
@@ -187,6 +188,10 @@ final class VynlAudioHandler extends BaseAudioHandler
         initialPosition: _lastKnownPosition,
         preload: true,
       );
+      if (_lastKnownPosition == Duration.zero &&
+          _player.position > Duration.zero) {
+        await _player.seek(Duration.zero, index: safeIndex);
+      }
       if (_isShuffleEnabled) {
         await _player.shuffle();
         await _player.setShuffleModeEnabled(true);

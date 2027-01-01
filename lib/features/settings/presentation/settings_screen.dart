@@ -7,6 +7,7 @@ import 'package:vynl/core/localization/vynl_localizations.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
+import 'package:vynl/core/widgets/vynl_filter_chip.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
 import 'package:vynl/features/backup/presentation/backup_screen.dart';
@@ -315,7 +316,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         for (final section in VynlHomeSection.values)
                           if (section != VynlHomeSection.recentlyAdded ||
                               downloads.offlineMode)
-                            FilterChip(
+                            VynlFilterChip(
                               label: Text(section.label),
                               selected:
                                   !hiddenHomeSections.contains(section.id),
@@ -660,8 +661,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Icons.manage_search_rounded,
                   color: colors.inkPrimary,
                 ),
-                title: const Text('Full metadata rescan'),
-                subtitle: const Text('Re-read audio tags and cover art'),
+                title: const Text('Rescan all songs'),
+                subtitle: const Text('Re-read song details and covers'),
                 onTap: library.scanProgress.isScanning
                     ? null
                     : () => unawaited(
@@ -699,7 +700,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onChanged: (enabled) =>
                     unawaited(downloadsController.setOfflineMode(enabled)),
                 title: const Text('Offline mode'),
-                subtitle: const Text('Block optional network features'),
+                subtitle: const Text('Only use songs saved on this device'),
                 contentPadding: const EdgeInsetsDirectional.symmetric(
                   horizontal: VynlSpacing.md,
                   vertical: VynlSpacing.xxs,
@@ -711,7 +712,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onChanged: (enabled) => unawaited(
                   downloadsController.setWifiOnlyDownloads(enabled),
                 ),
-                title: const Text('Wi-Fi only downloads'),
+                title: const Text('Save offline on Wi-Fi only'),
                 contentPadding: const EdgeInsetsDirectional.symmetric(
                   horizontal: VynlSpacing.md,
                   vertical: VynlSpacing.xxs,
@@ -725,9 +726,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       .read(lyricsControllerProvider.notifier)
                       .setOnlineLyricsEnabled(enabled),
                 ),
-                title: const Text('Online lyrics (LRCLIB)'),
+                title: const Text('Online lyrics'),
                 subtitle: const Text(
-                  'Search LRCLIB only when you tap search; cached offline',
+                  'Look up lyrics for local songs when you ask',
                 ),
                 contentPadding: const EdgeInsetsDirectional.symmetric(
                   horizontal: VynlSpacing.md,
@@ -764,7 +765,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Icons.download_for_offline_outlined,
                   color: colors.inkPrimary,
                 ),
-                title: const Text('Downloads & storage'),
+                title: const Text('Offline storage'),
                 subtitle: Text(downloadsSubtitle),
                 trailing: Icon(
                   Icons.chevron_right_rounded,
@@ -895,9 +896,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Icons.cookie_outlined,
                   color: colors.inkPrimary,
                 ),
-                title: const Text('Clear online session cookies'),
+                title: const Text('Clear online session'),
                 subtitle: const Text(
-                  'Reset YouTube session cookies stored on this device',
+                  'Reset online browsing session stored on this device',
                 ),
                 onTap: () => unawaited(
                   ref.read(onlineControllerProvider.notifier).clearCookies(),

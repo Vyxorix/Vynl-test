@@ -18,6 +18,8 @@ abstract interface class OnlineAudioBridge {
 
   Future<OnlinePlaylist?> getPlaylist(String url);
 
+  Future<String?> getInternalDownloadsDir();
+
   Future<String?> cacheThumbnail(String url, String cacheKey);
 
   Future<Map<String, Object?>> downloadAudioStream({
@@ -209,6 +211,15 @@ final class AndroidOnlineAudioBridge implements OnlineAudioBridge {
     } on PlatformException catch (error) {
       throw _wrapPlatformException(error);
     } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> getInternalDownloadsDir() async {
+    try {
+      return await _channel.invokeMethod<String>('getInternalDownloadsDir');
+    } on Object {
       return null;
     }
   }

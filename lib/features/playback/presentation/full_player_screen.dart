@@ -9,6 +9,7 @@ import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/effects/application/audio_effects_controller.dart';
 import 'package:vynl/features/effects/presentation/equalizer_screen.dart';
@@ -16,6 +17,8 @@ import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/lyrics/application/lyrics_controller.dart';
 import 'package:vynl/features/lyrics/domain/lyrics_models.dart';
 import 'package:vynl/features/lyrics/presentation/lyrics_screen.dart';
+import 'package:vynl/features/online/application/online_controller.dart';
+import 'package:vynl/features/online/domain/online_models.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/application/playback_enhancements.dart';
 import 'package:vynl/features/playback/domain/audio_info.dart';
@@ -336,6 +339,11 @@ class _ArtworkFrameState extends ConsumerState<_ArtworkFrame> {
                         tag: 'vynl_active_artwork',
                         child: VynlArtwork(
                           artworkPath: track.artworkPath,
+                          artworkUrl: track.artworkUri,
+                          allowNetwork: !ref.watch(
+                            downloadsControllerProvider
+                                .select((d) => d.offlineMode),
+                          ),
                           fallbackSeed: '${track.album}|${track.artist}',
                           size: size,
                           borderRadius: VynlSpacing.playerArtRadius,
@@ -407,6 +415,16 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
         (lib) => lib.tracks.any((t) => t.sourceKey == track.id && t.isLiked),
       ),
     );
+    final isOnlineTrack = OnlineSourceConstants.isOnlineTrackUrl(track.streamUri);
+    final onlineState = ref.watch(onlineControllerProvider);
+    final rawOnlineId =
+        track.id.startsWith('yt_') ? track.id.substring(3) : track.id;
+    final onlineStreamInfo =
+        isOnlineTrack ? onlineState.streamInfoByTrackId[rawOnlineId] : null;
+    final isSavedOffline =
+        isOnlineTrack && onlineState.completedDownloadsById.containsKey(rawOnlineId);
+    final isSavingOffline =
+        isOnlineTrack && onlineState.activeDownloadIds.contains(rawOnlineId);
     final audioInfoAsync = ref.watch(
       audioTechnicalInfoProvider(
         (
@@ -416,7 +434,18 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
         ),
       ),
     );
-    final audioInfo = audioInfoAsync.value;
+    final audioInfo = audioInfoAsync.value ??
+        (onlineStreamInfo != null
+            ? AudioTechnicalInfo(
+                codecLabel: (onlineStreamInfo.codec?.isNotEmpty == true
+                        ? onlineStreamInfo.codec!
+                        : onlineStreamInfo.extension)
+                    .toUpperCase(),
+                bitrateKbps: onlineStreamInfo.bitrateKbps > 0
+                    ? onlineStreamInfo.bitrateKbps
+                    : null,
+              )
+            : null);
     final qualityBadge = audioInfo?.compactBadge;
     final sleepTimer = ref.watch(sleepTimerProvider);
 
@@ -570,6 +599,47 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                 ],
               ),
             ),
+            if (isOnlineTrack)
+              IconButton(
+                tooltip: isSavedOffline
+                    ? 'Saved offline'
+                    : 'Make available offline',
+                onPressed: isSavedOffline || isSavingOffline
+                    ? null
+                    : () {
+                        final onlineTrack = OnlineTrack(
+                          id: rawOnlineId,
+                          url: track.streamUri!,
+                          title: track.title,
+                          artist: track.artist,
+                          durationMs: track.duration.inMilliseconds,
+                          thumbnailUrl: track.artworkUri,
+                          localThumbPath: track.artworkPath,
+                        );
+                        unawaited(
+                          ref
+                              .read(onlineControllerProvider.notifier)
+                              .downloadOnlineTrack(onlineTrack),
+                        );
+                      },
+                icon: isSavingOffline
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: colors.inkPrimary,
+                        ),
+                      )
+                    : Icon(
+                        isSavedOffline
+                            ? Icons.offline_pin_rounded
+                            : Icons.offline_pin_outlined,
+                        color: isSavedOffline
+                            ? palette.accent
+                            : colors.inkSecondary,
+                      ),
+              ),
             IconButton(
               tooltip: 'A–B loop & bookmarks',
               onPressed: () => unawaited(
@@ -615,6 +685,30 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
             ),
           ],
         ),
+        if (isOnlineTrack && onlineState.errorMessage != null) ...<Widget>[
+          const SizedBox(height: VynlSpacing.sm),
+          VynlSurfacePanel(
+            child: Row(
+              children: <Widget>[
+                Icon(Icons.error_outline_rounded, color: colors.error, size: 18),
+                const SizedBox(width: VynlSpacing.xs),
+                Expanded(
+                  child: Text(
+                    onlineState.errorMessage!,
+                    style: textTheme.bodySmall?.copyWith(color: colors.error),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Dismiss',
+                  onPressed: () => ref
+                      .read(onlineControllerProvider.notifier)
+                      .clearErrorMessage(),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (state.hasError && state.errorMessage != null) ...<Widget>[
           const SizedBox(height: VynlSpacing.md),
           VynlSurfacePanel(

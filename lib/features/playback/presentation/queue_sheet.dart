@@ -6,6 +6,8 @@ import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
+import 'package:vynl/core/widgets/vynl_filter_chip.dart';
+import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/application/playback_enhancements.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
@@ -81,6 +83,9 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
     final controller = ref.read(playbackControllerProvider.notifier);
     final savedQueues = ref.watch(savedQueuesProvider);
     final sleepTimer = ref.watch(sleepTimerProvider);
+    final allowNetwork = !ref.watch(
+      downloadsControllerProvider.select((d) => d.offlineMode),
+    );
     final queue = state.queue;
     final trimmedQuery = _query.trim().toLowerCase();
     final filteredEntries = <(int, TrackSummary)>[
@@ -173,7 +178,7 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: VynlSpacing.md),
                 children: <Widget>[
-                  FilterChip(
+                  VynlFilterChip(
                     label: const Text('Stop after track'),
                     selected: sleepTimer.stopAtEndOfTrack,
                     onSelected: (selected) {
@@ -265,6 +270,7 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
                             index: originalIdx,
                             isActive: isActive,
                             showDragHandle: false,
+                            allowNetwork: allowNetwork,
                             onTap: () {
                               unawaited(
                                 controller.skipToQueueIndex(originalIdx),
@@ -295,6 +301,7 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
                             index: index,
                             isActive: isActive,
                             showDragHandle: true,
+                            allowNetwork: allowNetwork,
                             onTap: () {
                               unawaited(controller.skipToQueueIndex(index));
                             },
@@ -317,6 +324,7 @@ class _QueueItemTile extends StatelessWidget {
     required this.index,
     required this.isActive,
     required this.showDragHandle,
+    required this.allowNetwork,
     required this.onTap,
     required this.onRemove,
     super.key,
@@ -326,6 +334,7 @@ class _QueueItemTile extends StatelessWidget {
   final int index;
   final bool isActive;
   final bool showDragHandle;
+  final bool allowNetwork;
   final VoidCallback onTap;
   final VoidCallback onRemove;
 
@@ -337,6 +346,8 @@ class _QueueItemTile extends StatelessWidget {
     return ListTile(
       leading: VynlArtwork(
         artworkPath: item.artworkPath,
+        artworkUrl: item.artworkUri,
+        allowNetwork: allowNetwork,
         fallbackSeed: '${item.album}|${item.artist}',
         size: 44,
         borderRadius: 10,

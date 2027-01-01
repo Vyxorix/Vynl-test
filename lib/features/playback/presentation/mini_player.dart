@@ -7,6 +7,7 @@ import 'package:vynl/core/theme/artwork_palette.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
+import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/presentation/full_player_screen.dart';
@@ -20,6 +21,9 @@ class MiniPlayerBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(playbackControllerProvider);
+    final allowNetwork = !ref.watch(
+      downloadsControllerProvider.select((d) => d.offlineMode),
+    );
     final track = state.track;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final visible = state.shouldShowMiniPlayer && track != null;
@@ -187,6 +191,8 @@ class MiniPlayerBar extends ConsumerWidget {
                         tag: 'vynl_active_artwork',
                         child: VynlArtwork(
                           artworkPath: track.artworkPath,
+                          artworkUrl: track.artworkUri,
+                          allowNetwork: allowNetwork,
                           fallbackSeed: '${track.album}|${track.artist}',
                           size: 40,
                           borderRadius: 10,

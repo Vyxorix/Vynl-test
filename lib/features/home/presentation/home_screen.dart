@@ -176,12 +176,22 @@ class HomeScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: VynlSpacing.md),
                       ],
+                      if (onlineState.errorMessage != null &&
+                          !onlineState.isBackedOff) ...<Widget>[
+                        _OnlineBackoffBanner(
+                          message: onlineState.errorMessage!,
+                          actionLabel: 'Dismiss',
+                          onRetry: onlineCtrl.clearErrorMessage,
+                        ),
+                        const SizedBox(height: VynlSpacing.md),
+                      ],
                       if (onlineState
                           .recommendations.playlists.isNotEmpty) ...<Widget>[
                         const VynlSectionHeader(title: 'Recommended playlists'),
                         const SizedBox(height: VynlSpacing.xs),
                         _RecommendedPlaylistsShelf(
                           playlists: onlineState.recommendations.playlists,
+                          allowNetwork: !offlineMode,
                         ),
                         const SizedBox(height: VynlSpacing.lg),
                       ],
@@ -205,6 +215,7 @@ class HomeScreen extends ConsumerWidget {
                           activeTrackId: playback.shouldShowMiniPlayer
                               ? activeTrack?.id
                               : null,
+                          allowNetwork: !offlineMode,
                         ),
                         const SizedBox(height: VynlSpacing.lg),
                       ],
@@ -580,10 +591,12 @@ class _OnlineBackoffBanner extends StatelessWidget {
   const _OnlineBackoffBanner({
     required this.message,
     required this.onRetry,
+    this.actionLabel = 'Retry',
   });
 
   final String message;
   final VoidCallback onRetry;
+  final String actionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -608,7 +621,7 @@ class _OnlineBackoffBanner extends StatelessWidget {
           ),
           TextButton(
             onPressed: onRetry,
-            child: const Text('Retry'),
+            child: Text(actionLabel),
           ),
         ],
       ),
@@ -617,9 +630,13 @@ class _OnlineBackoffBanner extends StatelessWidget {
 }
 
 class _RecommendedPlaylistsShelf extends StatelessWidget {
-  const _RecommendedPlaylistsShelf({required this.playlists});
+  const _RecommendedPlaylistsShelf({
+    required this.playlists,
+    required this.allowNetwork,
+  });
 
   final List<OnlinePlaylist> playlists;
+  final bool allowNetwork;
 
   @override
   Widget build(BuildContext context) {
@@ -649,6 +666,8 @@ class _RecommendedPlaylistsShelf extends StatelessWidget {
                 children: <Widget>[
                   VynlArtwork(
                     artworkPath: playlist.localThumbPath,
+                    artworkUrl: playlist.thumbnailUrl,
+                    allowNetwork: allowNetwork,
                     fallbackSeed: '${playlist.title}|${playlist.uploader}',
                     size: 116,
                     borderRadius: 14,
@@ -682,10 +701,12 @@ class _RecommendedSongsList extends ConsumerWidget {
   const _RecommendedSongsList({
     required this.songs,
     required this.activeTrackId,
+    required this.allowNetwork,
   });
 
   final List<OnlineTrack> songs;
   final String? activeTrackId;
+  final bool allowNetwork;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -709,9 +730,9 @@ class _RecommendedSongsList extends ConsumerWidget {
             builder: (_) {
               final track = visible[i];
               final isActive = 'yt_${track.id}' == activeTrackId;
-              final isDownloaded =
+              final isSaved =
                   onlineState.completedDownloadsById.containsKey(track.id);
-              final isDownloading =
+              final isSaving =
                   onlineState.activeDownloadIds.contains(track.id);
               return InkWell(
                 borderRadius: BorderRadius.circular(12),
@@ -730,6 +751,8 @@ class _RecommendedSongsList extends ConsumerWidget {
                     children: <Widget>[
                       VynlArtwork(
                         artworkPath: track.localThumbPath,
+                        artworkUrl: track.thumbnailUrl,
+                        allowNetwork: allowNetwork,
                         fallbackSeed: '${track.title}|${track.artist}',
                         size: 46,
                         borderRadius: 10,
@@ -764,7 +787,7 @@ class _RecommendedSongsList extends ConsumerWidget {
                       ),
                       if (track.durationMs > 0)
                         Padding(
-                          padding: const EdgeInsets.only(right: 4),
+                          padding: const EdgeInsets.only(right: 2),
                           child: Text(
                             formatPlaybackDuration(
                               Duration(milliseconds: track.durationMs),
@@ -772,33 +795,56 @@ class _RecommendedSongsList extends ConsumerWidget {
                             style: VynlTypography.tabular(textTheme.labelSmall),
                           ),
                         ),
-                      IconButton(
-                        tooltip: isDownloaded
-                            ? 'Available offline'
-                            : 'Download track',
-                        onPressed: isDownloaded || isDownloading
-                            ? null
-                            : () => unawaited(
-                                  onlineCtrl.downloadOnlineTrack(track),
+                      if (isSaving)
+                        const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      else
+                        PopupMenuButton<String>(
+                          tooltip: 'More options',
+                          onSelected: (value) {
+                            final summary = queue[i];
+                            final playbackCtrl =
+                                ref.read(playbackControllerProvider.notifier);
+                            if (value == 'next') {
+                              unawaited(
+                                playbackCtrl.playNext(<TrackSummary>[summary]),
+                              );
+                            } else if (value == 'queue') {
+                              unawaited(
+                                playbackCtrl.addToQueue(
+                                  <TrackSummary>[summary],
                                 ),
-                        icon: isDownloading
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Icon(
-                                isDownloaded
-                                    ? Icons.offline_pin_rounded
-                                    : Icons.download_outlined,
-                                size: 19,
-                                color: isDownloaded
-                                    ? colors.accent
-                                    : colors.inkSecondary,
+                              );
+                            } else if (value == 'offline') {
+                              unawaited(onlineCtrl.downloadOnlineTrack(track));
+                            }
+                          },
+                          itemBuilder: (_) => <PopupMenuEntry<String>>[
+                            const PopupMenuItem<String>(
+                              value: 'next',
+                              child: Text('Play next'),
+                            ),
+                            const PopupMenuItem<String>(
+                              value: 'queue',
+                              child: Text('Add to queue'),
+                            ),
+                            PopupMenuItem<String>(
+                              value: 'offline',
+                              enabled: !isSaved,
+                              child: Text(
+                                isSaved
+                                    ? 'Saved offline'
+                                    : 'Make available offline',
                               ),
-                      ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                 ),

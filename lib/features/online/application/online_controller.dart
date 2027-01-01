@@ -12,6 +12,8 @@ import 'package:vynl/features/online/data/online_audio_bridge.dart';
 import 'package:vynl/features/online/data/online_cache_repository.dart';
 import 'package:vynl/features/online/data/online_music_source_provider.dart';
 import 'package:vynl/features/online/domain/online_models.dart';
+import 'package:vynl/features/online/domain/recommendation_engine.dart';
+import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/sources/application/sources_providers.dart';
 
 final onlineAudioBridgeProvider = Provider<OnlineAudioBridge>((ref) {
@@ -44,6 +46,7 @@ class OnlineState {
     this.errorMessage,
     this.activeDownloadIds = const <String>{},
     this.completedDownloadsById = const <String, String>{},
+    this.streamInfoByTrackId = const <String, OnlineStreamResolution>{},
   });
 
   final OnlineRecommendations recommendations;
@@ -54,6 +57,7 @@ class OnlineState {
   final String? errorMessage;
   final Set<String> activeDownloadIds;
   final Map<String, String> completedDownloadsById;
+  final Map<String, OnlineStreamResolution> streamInfoByTrackId;
 
   bool get isBackedOff => backoffRemainingSec > 0;
 
@@ -68,6 +72,7 @@ class OnlineState {
     Object? errorMessage = _unset,
     Set<String>? activeDownloadIds,
     Map<String, String>? completedDownloadsById,
+    Map<String, OnlineStreamResolution>? streamInfoByTrackId,
   }) {
     return OnlineState(
       recommendations: recommendations ?? this.recommendations,
@@ -83,15 +88,21 @@ class OnlineState {
       activeDownloadIds: activeDownloadIds ?? this.activeDownloadIds,
       completedDownloadsById:
           completedDownloadsById ?? this.completedDownloadsById,
+      streamInfoByTrackId: streamInfoByTrackId ?? this.streamInfoByTrackId,
     );
   }
 }
 
-/// Coordinates lazy stream resolution, on-device recommendations, metadata
-/// caching, explicit offline downloads, and rate-limit backoff.
+/// Coordinates lazy stream resolution, quiet twice-daily recommendations,
+/// language-aware auto-play next, metadata caching, app-private offline
+/// saving, and rate-limit backoff.
 class OnlineController extends Notifier<OnlineState> {
   final Map<String, OnlineStreamResolution> _streamCache =
       <String, OnlineStreamResolution>{};
+  final Map<String, List<OnlineTrack>> _relatedByTrackUrl =
+      <String, List<OnlineTrack>>{};
+  final Set<String> _recentPlayedIds = <String>{};
+  final Set<String> _skippedTrackIds = <String>{};
   String? _lastPrefetchedUrl;
   bool _recsFetchInFlight = false;
 
@@ -134,8 +145,12 @@ class OnlineController extends Notifier<OnlineState> {
         backoffMessage: status.backoffReason,
         completedDownloadsById: completed,
       );
-      if (!cachedRecs.isFresh() && _canUseNetwork && !status.isBackedOff) {
+      if (!cachedRecs.isFresh(maxAge: const Duration(hours: 12)) &&
+          _canUseNetwork &&
+          !status.isBackedOff) {
         unawaited(loadRecommendations());
+      } else if (!cachedRecs.isEmpty && _canUseNetwork) {
+        unawaited(_cacheRecThumbnails(cachedRecs.songs, cachedRecs.playlists));
       }
     } on Object catch (error) {
       VynlLocalLog.record('online', 'Hydrate cache failed: $error');
@@ -179,16 +194,23 @@ class OnlineController extends Notifier<OnlineState> {
           await ref.read(onlineAudioBridgeProvider).resolveStream(watchUrl);
       _streamCache[watchUrl] = resolved;
       if (ref.mounted) {
+        final trackKey = _extractTrackId(watchUrl);
+        final nextStreamInfo = trackKey != null
+            ? <String, OnlineStreamResolution>{
+                ...state.streamInfoByTrackId,
+                trackKey: resolved,
+              }
+            : state.streamInfoByTrackId;
         state = state.copyWith(
           isResolvingStream: false,
           backoffRemainingSec: 0,
           backoffMessage: null,
+          streamInfoByTrackId: nextStreamInfo,
         );
-        // Fold related tracks/playlists straight into recommendations with
-        // ZERO additional network requests.
-        if (resolved.relatedTracks.isNotEmpty ||
-            resolved.relatedPlaylists.isNotEmpty) {
-          unawaited(_mergeRelatedIntoRecommendations(resolved));
+        // Keep related tracks silently for auto-play next without shuffling
+        // or mutating the visible Home/Search recommendation feed mid-session.
+        if (resolved.relatedTracks.isNotEmpty) {
+          _relatedByTrackUrl[watchUrl] = resolved.relatedTracks;
         }
       }
       return resolved;
@@ -223,11 +245,59 @@ class OnlineController extends Notifier<OnlineState> {
     }
   }
 
+  /// Records a track played or skipped in this session to keep auto-play next
+  /// fresh and language-aware without touching Home recommendations.
+  void recordSessionTrack(String trackId, {bool skipped = false}) {
+    final cleanId = trackId.startsWith('yt_') ? trackId.substring(3) : trackId;
+    if (cleanId.isEmpty) return;
+    _recentPlayedIds.add(cleanId);
+    if (_recentPlayedIds.length > 40) {
+      _recentPlayedIds.remove(_recentPlayedIds.first);
+    }
+    if (skipped) {
+      _skippedTrackIds.add(cleanId);
+    }
+  }
+
+  /// Picks the next song silently when the queue ends (respecting language,
+  /// artist affinity, and avoiding repeats/skips).
+  OnlineTrack? pickAutoPlayNext(TrackSummary current) {
+    if (!_canUseNetwork) {
+      return null;
+    }
+    final cleanId = current.id.startsWith('yt_')
+        ? current.id.substring(3)
+        : current.id;
+    final related = current.streamUri != null
+        ? (_relatedByTrackUrl[current.streamUri!] ?? const <OnlineTrack>[])
+        : const <OnlineTrack>[];
+    final likedArtists = ref
+        .read(libraryControllerProvider)
+        .tracks
+        .where((t) => t.isLiked)
+        .map((t) => t.artist)
+        .toSet();
+    final picked = RecommendationEngine.pickAutoPlayNext(
+      currentId: cleanId,
+      currentTitle: current.title,
+      currentArtist: current.artist,
+      relatedCandidates: related,
+      fallbackCandidates: state.recommendations.songs,
+      recentTrackIds: _recentPlayedIds,
+      likedArtists: likedArtists,
+      skippedTrackIds: _skippedTrackIds,
+    );
+    if (picked != null) {
+      recordSessionTrack(picked.id);
+    }
+    return picked;
+  }
+
   /// Lazily resolves at most ONE upcoming online track near end of playback.
   void prefetchNextIfNeeded(String? nextWatchUrl) {
     if (nextWatchUrl == null ||
         nextWatchUrl.isEmpty ||
-        !OnlineSourceConstants.isYouTubeTrackUrl(nextWatchUrl) ||
+        !OnlineSourceConstants.isOnlineTrackUrl(nextWatchUrl) ||
         nextWatchUrl == _lastPrefetchedUrl ||
         localFilePathForUrl(nextWatchUrl) != null) {
       return;
@@ -236,12 +306,14 @@ class OnlineController extends Notifier<OnlineState> {
     unawaited(resolveStreamUrl(nextWatchUrl, isPrefetch: true));
   }
 
-  /// On-device recommendation loader using local seeds + SQLite cache.
+  /// Quiet recommendation loader backed by a 12-hour cache (never reshuffles
+  /// after every track tap).
   Future<void> loadRecommendations({bool forceRefresh = false}) async {
     if (_recsFetchInFlight || !_canUseNetwork) {
       return;
     }
-    if (!forceRefresh && state.recommendations.isFresh()) {
+    if (!forceRefresh &&
+        state.recommendations.isFresh(maxAge: const Duration(hours: 12))) {
       return;
     }
     if (state.isBackedOff && !forceRefresh) {
@@ -306,28 +378,6 @@ class OnlineController extends Notifier<OnlineState> {
     }
   }
 
-  Future<void> _mergeRelatedIntoRecommendations(
-    OnlineStreamResolution resolved,
-  ) async {
-    final current = state.recommendations;
-    final mergedSongs = _dedupTracks(
-      <OnlineTrack>[...resolved.relatedTracks, ...current.songs],
-    ).take(14).toList(growable: false);
-    final mergedPlaylists = _dedupPlaylists(
-      <OnlinePlaylist>[...resolved.relatedPlaylists, ...current.playlists],
-    ).take(10).toList(growable: false);
-    final updated = OnlineRecommendations(
-      songs: mergedSongs,
-      playlists: mergedPlaylists,
-      seedLabel: current.seedLabel,
-      updatedAtMs: DateTime.now().millisecondsSinceEpoch,
-    );
-    await ref.read(onlineCacheRepositoryProvider).saveRecommendations(updated);
-    if (ref.mounted) {
-      state = state.copyWith(recommendations: updated);
-    }
-  }
-
   Future<void> _cacheRecThumbnails(
     List<OnlineTrack> songs,
     List<OnlinePlaylist> playlists,
@@ -336,9 +386,10 @@ class OnlineController extends Notifier<OnlineState> {
     final cache = ref.read(onlineCacheRepositoryProvider);
     final updatedSongs = <OnlineTrack>[];
     var changed = false;
-    for (var i = 0; i < songs.length; i++) {
-      final s = songs[i];
-      if (i < 6 && s.localThumbPath == null && s.thumbnailUrl != null) {
+    for (final s in songs) {
+      final hasLocal =
+          s.localThumbPath != null && File(s.localThumbPath!).existsSync();
+      if (!hasLocal && s.thumbnailUrl != null) {
         final local = await bridge.cacheThumbnail(s.thumbnailUrl!, s.url);
         if (local != null) {
           updatedSongs.add(s.copyWith(localThumbPath: local));
@@ -349,9 +400,10 @@ class OnlineController extends Notifier<OnlineState> {
       updatedSongs.add(s);
     }
     final updatedPlaylists = <OnlinePlaylist>[];
-    for (var i = 0; i < playlists.length; i++) {
-      final pl = playlists[i];
-      if (i < 6 && pl.localThumbPath == null && pl.thumbnailUrl != null) {
+    for (final pl in playlists) {
+      final hasLocal =
+          pl.localThumbPath != null && File(pl.localThumbPath!).existsSync();
+      if (!hasLocal && pl.thumbnailUrl != null) {
         final local = await bridge.cacheThumbnail(pl.thumbnailUrl!, pl.url);
         if (local != null) {
           updatedPlaylists.add(pl.copyWith(localThumbPath: local));
@@ -408,26 +460,27 @@ class OnlineController extends Notifier<OnlineState> {
     }
   }
 
-  /// Downloads one online track strictly on explicit user tap, honoring
-  /// Offline Mode, Wi-Fi-only policy, and app-managed storage paths.
+  /// Saves one online track into app-private storage (removed automatically
+  /// when Vynl is uninstalled), honoring Offline Mode and Wi-Fi-only policy.
   Future<bool> downloadOnlineTrack(OnlineTrack track) async {
     final downloadsState = ref.read(downloadsControllerProvider);
     if (downloadsState.offlineMode) {
       state = state.copyWith(
-        errorMessage: 'Disable Offline mode to download tracks.',
+        errorMessage: 'Turn off Offline mode to make songs available offline.',
       );
       return false;
     }
     if (downloadsState.wifiOnlyDownloads &&
-        downloadsState.networkType != NetworkConnectionType.wifi) {
+        downloadsState.networkType != NetworkConnectionType.wifi &&
+        downloadsState.networkType != NetworkConnectionType.other) {
       state = state.copyWith(
-        errorMessage: 'Wi-Fi required for downloads (Settings → Downloads).',
+        errorMessage: 'Connect to Wi-Fi or turn off Wi-Fi only in Settings.',
       );
       return false;
     }
     if (state.activeDownloadIds.contains(track.id) ||
         state.completedDownloadsById.containsKey(track.id)) {
-      return false;
+      return state.completedDownloadsById.containsKey(track.id);
     }
 
     state = state.copyWith(
@@ -439,11 +492,15 @@ class OnlineController extends Notifier<OnlineState> {
       if (resolved == null) {
         return false;
       }
-      final baseDir = downloadsState.activeLocation?.path ??
-          downloadsState.selectedLocationPath;
+      final internalDir =
+          await ref.read(onlineAudioBridgeProvider).getInternalDownloadsDir();
+      final baseDir = (internalDir != null && internalDir.isNotEmpty)
+          ? internalDir
+          : (downloadsState.activeLocation?.path ??
+              downloadsState.selectedLocationPath);
       if (baseDir == null || baseDir.isEmpty) {
         state = state.copyWith(
-          errorMessage: 'No app-managed download folder available.',
+          errorMessage: 'Unable to access private app storage.',
         );
         return false;
       }
@@ -505,7 +562,7 @@ class OnlineController extends Notifier<OnlineState> {
       }
       return true;
     } on OnlineExtractorException catch (error) {
-      VynlLocalLog.record('online', 'Download failed: ${error.message}');
+      VynlLocalLog.record('online', 'Offline save failed: ${error.message}');
       if (ref.mounted) {
         state = state.copyWith(
           errorMessage: error.message,
@@ -515,12 +572,36 @@ class OnlineController extends Notifier<OnlineState> {
         );
       }
       return false;
+    } on Object catch (error) {
+      VynlLocalLog.record('online', 'Offline save error: $error');
+      if (ref.mounted) {
+        state = state.copyWith(
+          errorMessage: 'Could not save this song offline right now.',
+        );
+      }
+      return false;
     } finally {
       if (ref.mounted) {
         final next = Set<String>.from(state.activeDownloadIds)
           ..remove(track.id);
         state = state.copyWith(activeDownloadIds: next);
       }
+    }
+  }
+
+  String? _extractTrackId(String url) {
+    final uri = Uri.tryParse(url);
+    final v = uri?.queryParameters['v'];
+    if (v != null && v.isNotEmpty) return v;
+    if (uri != null && uri.pathSegments.isNotEmpty) {
+      return uri.pathSegments.last;
+    }
+    return null;
+  }
+
+  void clearErrorMessage() {
+    if (state.errorMessage != null) {
+      state = state.copyWith(errorMessage: null);
     }
   }
 

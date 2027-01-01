@@ -2,12 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/sources/domain/music_source.dart';
 
-/// Shared constants identifying the built-in direct YouTube Music source.
+/// Shared constants identifying the built-in direct online streaming source.
 abstract final class OnlineSourceConstants {
   static const String sourceId = 'youtube_music';
-  static const String displayName = 'YouTube Music';
+  static const String displayName = 'Online';
 
-  static bool isYouTubeTrackUrl(String? raw) {
+  static bool isOnlineTrackUrl(String? raw) {
     if (raw == null || raw.isEmpty) {
       return false;
     }
@@ -73,7 +73,9 @@ class OnlineTrack {
       id: (id != null && id.isNotEmpty) ? id : url,
       url: url,
       title: title,
-      artist: (artist != null && artist.isNotEmpty) ? artist : 'YouTube Music',
+      artist: (artist != null && artist.isNotEmpty)
+          ? artist
+          : OnlineSourceConstants.displayName,
       durationMs: (raw['durationMs'] as num?)?.toInt() ?? 0,
       thumbnailUrl: raw['thumbnailUrl'] as String?,
       localThumbPath: raw['localThumbPath'] as String?,
@@ -102,6 +104,7 @@ class OnlineTrack {
       artist: artist,
       album: OnlineSourceConstants.displayName,
       duration: Duration(milliseconds: durationMs),
+      artworkUri: thumbnailUrl,
       artworkPath: localThumbPath,
       filePath: localFilePath,
       streamUri: url,
@@ -185,7 +188,7 @@ class OnlinePlaylist {
       title: title,
       uploader: (uploader != null && uploader.isNotEmpty)
           ? uploader
-          : 'YouTube Music',
+          : OnlineSourceConstants.displayName,
       streamCount: (raw['streamCount'] as num?)?.toInt() ?? 0,
       thumbnailUrl: raw['thumbnailUrl'] as String?,
       localThumbPath: raw['localThumbPath'] as String?,
@@ -285,7 +288,7 @@ class OnlineRecommendations {
 
   bool get isEmpty => songs.isEmpty && playlists.isEmpty;
 
-  bool isFresh({Duration maxAge = const Duration(hours: 4)}) {
+  bool isFresh({Duration maxAge = const Duration(hours: 12)}) {
     if (updatedAtMs <= 0) {
       return false;
     }

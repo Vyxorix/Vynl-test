@@ -8,6 +8,8 @@ import 'package:vynl/core/storage/local_key_value_store.dart';
 import 'package:vynl/core/storage/storage_keys.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_theme.dart';
+import 'package:vynl/core/widgets/vynl_artwork.dart';
+import 'package:vynl/core/widgets/vynl_filter_chip.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/data/library_database.dart';
@@ -15,6 +17,7 @@ import 'package:vynl/features/online/application/online_controller.dart';
 import 'package:vynl/features/online/data/online_audio_bridge.dart';
 import 'package:vynl/features/online/data/online_cache_repository.dart';
 import 'package:vynl/features/online/domain/online_models.dart';
+import 'package:vynl/features/online/domain/recommendation_engine.dart';
 
 final class _FakeOnlineBridge implements OnlineAudioBridge {
   int searchCalls = 0;
@@ -47,7 +50,7 @@ final class _FakeOnlineBridge implements OnlineAudioBridge {
     if (throwRateLimit) {
       throw const OnlineExtractorException(
         code: 'RATE_LIMITED',
-        message: 'Temporarily blocked by YouTube.',
+        message: 'Temporarily paused by the online service.',
         backoffRemainingSec: 180,
       );
     }
@@ -58,7 +61,7 @@ final class _FakeOnlineBridge implements OnlineAudioBridge {
             id: 'pl1',
             url: 'https://www.youtube.com/playlist?list=pl1',
             title: 'Chill Mix',
-            uploader: 'YouTube Music',
+            uploader: 'Online',
             streamCount: 20,
           ),
         ],
@@ -83,7 +86,7 @@ final class _FakeOnlineBridge implements OnlineAudioBridge {
     if (throwRateLimit) {
       throw const OnlineExtractorException(
         code: 'RATE_LIMITED',
-        message: 'Temporarily blocked by YouTube.',
+        message: 'Temporarily paused by the online service.',
         backoffRemainingSec: 180,
       );
     }
@@ -108,6 +111,9 @@ final class _FakeOnlineBridge implements OnlineAudioBridge {
   Future<OnlinePlaylist?> getPlaylist(String url) async => null;
 
   @override
+  Future<String?> getInternalDownloadsDir() async => null;
+
+  @override
   Future<String?> cacheThumbnail(String url, String cacheKey) async => null;
 
   @override
@@ -128,18 +134,46 @@ void main() {
     databaseFactory = databaseFactoryFfiNoIsolate;
   });
 
-  testWidgets('FilterChip selected label uses canvas ink across themes',
+  double contrastRatio(Color a, Color b) {
+    final l1 = a.computeLuminance();
+    final l2 = b.computeLuminance();
+    return ((l1 > l2 ? l1 : l2) + 0.05) / ((l1 > l2 ? l2 : l1) + 0.05);
+  }
+
+  testWidgets('VynlFilterChip rendered text has crisp contrast across themes',
       (tester) async {
-    for (final entry in <(ThemeData, Color)>[
-      (VynlTheme.amoled(), VynlColors.amoled.canvas),
-      (VynlTheme.dark(), VynlColors.dark.canvas),
-      (VynlTheme.light(), VynlColors.light.canvas),
+    for (final entry in <(ThemeData, Color, Color)>[
+      (
+        VynlTheme.amoled(),
+        VynlColors.amoled.canvas,
+        VynlColors.amoled.inkPrimary,
+      ),
+      (
+        VynlTheme.dark(),
+        VynlColors.dark.canvas,
+        VynlColors.dark.inkPrimary,
+      ),
+      (
+        VynlTheme.light(),
+        VynlColors.light.canvas,
+        VynlColors.light.inkPrimary,
+      ),
+      (
+        VynlTheme.dark(accentOverride: const Color(0xFFD99B66)),
+        VynlColors.dark.canvas,
+        VynlColors.dark.inkPrimary,
+      ),
+      (
+        VynlTheme.light(accentOverride: const Color(0xFF3E63DD)),
+        VynlColors.light.canvas,
+        VynlColors.light.inkPrimary,
+      ),
     ]) {
       await tester.pumpWidget(
         MaterialApp(
           theme: entry.$1,
           home: Scaffold(
-            body: FilterChip(
+            body: VynlFilterChip(
               label: const Text('Pinned'),
               selected: true,
               onSelected: (_) {},
@@ -147,15 +181,76 @@ void main() {
           ),
         ),
       );
-      final style =
-          tester.widget<FilterChip>(find.byType(FilterChip)).labelStyle;
-      final themeStyle = entry.$1.chipTheme.labelStyle;
-      final resolved = WidgetStateProperty.resolveAs<TextStyle?>(
-        style ?? themeStyle,
-        const <WidgetState>{WidgetState.selected},
+      final chip = tester.widget<FilterChip>(find.byType(FilterChip));
+      final renderedColor =
+          DefaultTextStyle.of(tester.element(find.text('Pinned'))).style.color;
+      expect(renderedColor, entry.$2);
+      expect(chip.selectedColor, entry.$3);
+      expect(
+        contrastRatio(renderedColor!, chip.selectedColor!),
+        greaterThan(4.5),
       );
-      expect(resolved?.color, entry.$2);
     }
+  });
+
+  test('VynlArtwork normalizes protocol-relative URLs', () {
+    expect(
+      VynlArtwork.normalizeHttpUrl('//i.ytimg.com/vi/abc/hqdefault.jpg'),
+      'https://i.ytimg.com/vi/abc/hqdefault.jpg',
+    );
+    expect(
+      VynlArtwork.normalizeHttpUrl('https://example.com/a.jpg'),
+      'https://example.com/a.jpg',
+    );
+    expect(VynlArtwork.normalizeHttpUrl('ftp://example.com/a.jpg'), isNull);
+  });
+
+  test('RecommendationEngine matches language and avoids repeats/skips', () {
+    expect(
+      RecommendationEngine.detectLanguage(
+        title: 'केसरिया',
+        artist: 'अरिजीत सिंह',
+      ),
+      TrackLanguageBucket.hindiIndic,
+    );
+    expect(
+      RecommendationEngine.detectLanguage(
+        title: 'Night Drive',
+        artist: 'Synth Wave',
+      ),
+      TrackLanguageBucket.english,
+    );
+    const englishCandidate = OnlineTrack(
+      id: 'en1',
+      url: 'https://www.youtube.com/watch?v=en1',
+      title: 'Stay With Me Tonight',
+      artist: 'Echo',
+      durationMs: 210000,
+    );
+    const hindiCandidate = OnlineTrack(
+      id: 'hi1',
+      url: 'https://www.youtube.com/watch?v=hi1',
+      title: 'तुम ही हो',
+      artist: 'अरिजीत सिंह',
+      durationMs: 240000,
+    );
+    final pickedEn = RecommendationEngine.pickAutoPlayNext(
+      currentId: 'cur',
+      currentTitle: 'Midnight City',
+      currentArtist: 'M83',
+      relatedCandidates: const <OnlineTrack>[hindiCandidate, englishCandidate],
+      fallbackCandidates: const <OnlineTrack>[],
+    );
+    expect(pickedEn?.id, 'en1');
+
+    final pickedHi = RecommendationEngine.pickAutoPlayNext(
+      currentId: 'cur2',
+      currentTitle: 'तेरे बिना',
+      currentArtist: 'एआर रहमान',
+      relatedCandidates: const <OnlineTrack>[englishCandidate, hindiCandidate],
+      fallbackCandidates: const <OnlineTrack>[],
+    );
+    expect(pickedHi?.id, 'hi1');
   });
 
   test('SQLite v9 online cache persists tracks, playlists, and recommendations',
@@ -179,7 +274,7 @@ void main() {
       id: 'p1',
       url: 'https://www.youtube.com/playlist?list=p1',
       title: 'Focus Mix',
-      uploader: 'YouTube Music',
+      uploader: 'Online',
       tracks: <OnlineTrack>[track],
     );
     await cache.savePlaylist(playlist);
@@ -222,13 +317,19 @@ void main() {
     });
 
     final ctrl = container.read(onlineControllerProvider.notifier);
-    // Cache stream resolution (2nd call hits memory cache, zero extra call).
+    final beforeRecs = container.read(onlineControllerProvider).recommendations;
+    // Cache stream resolution (2nd call hits memory cache, zero extra call)
+    // and never mutate Home recommendations mid-session.
     final first =
         await ctrl.resolveStreamUrl('https://www.youtube.com/watch?v=vid1');
     final second =
         await ctrl.resolveStreamUrl('https://www.youtube.com/watch?v=vid1');
     expect(first?.streamUrl, second?.streamUrl);
     expect(fake.resolveCalls, 1);
+    expect(
+      container.read(onlineControllerProvider).recommendations.songs,
+      beforeRecs.songs,
+    );
 
     // Rate-limit triggers immediate backoff without looping.
     fake.throwRateLimit = true;

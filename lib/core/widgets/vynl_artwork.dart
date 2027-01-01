@@ -27,11 +27,13 @@ const List<(Color, Color)> kFallbackArtworkPalettes = <(Color, Color)>[
   return kFallbackArtworkPalettes[hash % kFallbackArtworkPalettes.length];
 }
 
-/// Displays cached local artwork with DPR-aware decode sizing and deterministic
-/// varied fallback artwork when embedded cover art is missing.
+/// Displays cached local artwork or (when allowed) remote cover art with
+/// DPR-aware decode sizing and deterministic varied fallback artwork.
 class VynlArtwork extends StatelessWidget {
   const VynlArtwork({
     this.artworkPath,
+    this.artworkUrl,
+    this.allowNetwork = true,
     this.fallbackSeed,
     this.size = 48,
     this.borderRadius = VynlSpacing.artworkRadius,
@@ -42,6 +44,8 @@ class VynlArtwork extends StatelessWidget {
   });
 
   final String? artworkPath;
+  final String? artworkUrl;
+  final bool allowNetwork;
   final String? fallbackSeed;
   final double size;
   final double borderRadius;
@@ -49,13 +53,45 @@ class VynlArtwork extends StatelessWidget {
   final bool useEmblemFallback;
   final bool isActive;
 
+  static String? normalizeHttpUrl(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return null;
+    }
+    if (trimmed.startsWith('//')) {
+      return 'https:$trimmed';
+    }
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.vynlColors;
     final path = artworkPath;
     final hasFile = path != null && path.isNotEmpty;
+    final normalizedUrl = allowNetwork ? normalizeHttpUrl(artworkUrl) : null;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final decodePx = (size * dpr).round().clamp(48, 1024);
+
+    Widget buildNetworkOrFallback() {
+      if (normalizedUrl == null) {
+        return _buildFallback(colors);
+      }
+      return Image.network(
+        normalizedUrl,
+        width: size,
+        height: size,
+        cacheWidth: decodePx,
+        cacheHeight: decodePx,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.low,
+        errorBuilder: (context, error, stackTrace) => _buildFallback(colors),
+      );
+    }
 
     return RepaintBoundary(
       child: Container(
@@ -81,9 +117,9 @@ class VynlArtwork extends StatelessWidget {
                 gaplessPlayback: true,
                 filterQuality: FilterQuality.low,
                 errorBuilder: (context, error, stackTrace) =>
-                    _buildFallback(colors),
+                    buildNetworkOrFallback(),
               )
-            : _buildFallback(colors),
+            : buildNetworkOrFallback(),
       ),
     );
   }

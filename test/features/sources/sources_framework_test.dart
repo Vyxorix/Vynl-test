@@ -464,7 +464,7 @@ void main() {
 
     expect(find.text('Music sources'), findsOneWidget);
     expect(find.text('Local library'), findsOneWidget);
-    expect(find.text('YouTube Music'), findsOneWidget);
+    expect(find.text('Online'), findsOneWidget);
     expect(find.text('Personal Server'), findsOneWidget);
     expect(find.text('Streaming'), findsWidgets);
 

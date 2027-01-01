@@ -11,6 +11,7 @@ import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
+import 'package:vynl/core/widgets/vynl_filter_chip.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
@@ -376,7 +377,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 scrollDirection: Axis.horizontal,
                                 child: Row(
                                   children: <Widget>[
-                                    FilterChip(
+                                    VynlFilterChip(
                                       label: const Text('All'),
                                       selected: selectedFilterIds.isEmpty,
                                       onSelected: (_) {
@@ -395,7 +396,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     for (final source
                                         in enabledSources) ...<Widget>[
                                       const SizedBox(width: VynlSpacing.xs),
-                                      FilterChip(
+                                      VynlFilterChip(
                                         label: Text(
                                           source.descriptor.displayName,
                                         ),
@@ -616,6 +617,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                                 VynlArtwork(
                                                   artworkPath:
                                                       pl.localThumbPath,
+                                                  artworkUrl: pl.thumbnailUrl,
+                                                  allowNetwork: !downloadsState
+                                                      .offlineMode,
                                                   fallbackSeed: '${pl.title}|'
                                                       '${pl.uploader}',
                                                   size: 112,
@@ -662,50 +666,138 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                                   .length &&
                                           i < 6;
                                       i++)
-                                    ListTile(
-                                      contentPadding: EdgeInsets.zero,
-                                      leading: VynlArtwork(
-                                        artworkPath: onlineState.recommendations
-                                            .songs[i].localThumbPath,
-                                        fallbackSeed:
-                                            '${onlineState.recommendations.songs[i].title}|'
-                                            '${onlineState.recommendations.songs[i].artist}',
-                                        size: 44,
-                                        borderRadius: 10,
-                                      ),
-                                      title: Text(
-                                        onlineState
-                                            .recommendations.songs[i].title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      subtitle: Text(
-                                        onlineState
-                                            .recommendations.songs[i].artist,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      onTap: () {
-                                        final recs =
-                                            onlineState.recommendations.songs;
-                                        final queue = recs
-                                            .map(
-                                              (t) => t.toTrackSummary(
-                                                localFilePath: onlineCtrl
-                                                    .localFilePathForUrl(t.url),
-                                              ),
-                                            )
-                                            .toList(growable: false);
-                                        unawaited(
-                                          ref
-                                              .read(
-                                                playbackControllerProvider
-                                                    .notifier,
-                                              )
-                                              .playQueue(
-                                                queue,
-                                                initialIndex: i,
-                                              ),
+                                    Builder(
+                                      builder: (_) {
+                                        final rec = onlineState
+                                            .recommendations.songs[i];
+                                        final isSaved = onlineState
+                                            .completedDownloadsById
+                                            .containsKey(rec.id);
+                                        final isSaving = onlineState
+                                            .activeDownloadIds
+                                            .contains(rec.id);
+                                        return ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          leading: VynlArtwork(
+                                            artworkPath: rec.localThumbPath,
+                                            artworkUrl: rec.thumbnailUrl,
+                                            allowNetwork:
+                                                !downloadsState.offlineMode,
+                                            fallbackSeed:
+                                                '${rec.title}|${rec.artist}',
+                                            size: 44,
+                                            borderRadius: 10,
+                                          ),
+                                          title: Text(
+                                            rec.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          subtitle: Text(
+                                            rec.artist,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          trailing: isSaving
+                                              ? const Padding(
+                                                  padding: EdgeInsets.all(12),
+                                                  child: SizedBox(
+                                                    width: 16,
+                                                    height: 16,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                                  ),
+                                                )
+                                              : PopupMenuButton<String>(
+                                                  tooltip: 'More options',
+                                                  onSelected: (value) {
+                                                    final summary =
+                                                        rec.toTrackSummary(
+                                                      localFilePath: onlineCtrl
+                                                          .localFilePathForUrl(
+                                                        rec.url,
+                                                      ),
+                                                    );
+                                                    final playbackCtrl = ref.read(
+                                                      playbackControllerProvider
+                                                          .notifier,
+                                                    );
+                                                    if (value == 'next') {
+                                                      unawaited(
+                                                        playbackCtrl.playNext(
+                                                          <TrackSummary>[
+                                                            summary,
+                                                          ],
+                                                        ),
+                                                      );
+                                                    } else if (value ==
+                                                        'queue') {
+                                                      unawaited(
+                                                        playbackCtrl.addToQueue(
+                                                          <TrackSummary>[
+                                                            summary,
+                                                          ],
+                                                        ),
+                                                      );
+                                                    } else if (value ==
+                                                        'offline') {
+                                                      unawaited(
+                                                        onlineCtrl
+                                                            .downloadOnlineTrack(
+                                                          rec,
+                                                        ),
+                                                      );
+                                                    }
+                                                  },
+                                                  itemBuilder: (_) =>
+                                                      <PopupMenuEntry<String>>[
+                                                    const PopupMenuItem<String>(
+                                                      value: 'next',
+                                                      child: Text('Play next'),
+                                                    ),
+                                                    const PopupMenuItem<String>(
+                                                      value: 'queue',
+                                                      child:
+                                                          Text('Add to queue'),
+                                                    ),
+                                                    PopupMenuItem<String>(
+                                                      value: 'offline',
+                                                      enabled: !isSaved,
+                                                      child: Text(
+                                                        isSaved
+                                                            ? 'Saved offline'
+                                                            : 'Make available offline',
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                          onTap: () {
+                                            final recs = onlineState
+                                                .recommendations.songs;
+                                            final queue = recs
+                                                .map(
+                                                  (t) => t.toTrackSummary(
+                                                    localFilePath: onlineCtrl
+                                                        .localFilePathForUrl(
+                                                      t.url,
+                                                    ),
+                                                  ),
+                                                )
+                                                .toList(growable: false);
+                                            unawaited(
+                                              ref
+                                                  .read(
+                                                    playbackControllerProvider
+                                                        .notifier,
+                                                  )
+                                                  .playQueue(
+                                                    queue,
+                                                    initialIndex: i,
+                                                  ),
+                                            );
+                                          },
                                         );
                                       },
                                     ),
@@ -826,6 +918,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                   children: <Widget>[
                                     VynlArtwork(
                                       artworkPath: item.artworkPath,
+                                      artworkUrl: item.artworkUri,
+                                      allowNetwork: !downloadsState.offlineMode,
                                       fallbackSeed:
                                           '${item.album}|${item.artist}',
                                       size: 48,
@@ -1011,6 +1105,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             return ListTile(
                               leading: VynlArtwork(
                                 artworkPath: album.artworkPath,
+                                artworkUrl: album.artworkUri,
+                                allowNetwork: !downloadsState.offlineMode,
                                 fallbackSeed: '${album.title}|${album.artist}',
                                 size: 44,
                               ),
@@ -1050,6 +1146,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             return ListTile(
                               leading: VynlArtwork(
                                 artworkPath: artist.artworkPath,
+                                artworkUrl: artist.artworkUri,
+                                allowNetwork: !downloadsState.offlineMode,
                                 fallbackSeed: artist.name,
                                 size: 44,
                               ),
