@@ -450,8 +450,10 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
         ),
       ),
     );
-    final audioInfo = audioInfoAsync.value ??
-        (onlineStreamInfo != null
+    final localInfo = audioInfoAsync.value;
+    final audioInfo = (localInfo != null && localInfo.compactBadge != null)
+        ? localInfo
+        : (onlineStreamInfo != null
             ? AudioTechnicalInfo(
                 mimeType:
                     '${onlineStreamInfo.codec ?? ''} ${onlineStreamInfo.extension}'
@@ -460,7 +462,7 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
                     ? onlineStreamInfo.bitrateKbps * 1000
                     : null,
               )
-            : null);
+            : localInfo);
     final qualityBadge = audioInfo?.compactBadge;
     final sleepTimer = ref.watch(sleepTimerProvider);
 

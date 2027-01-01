@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:vynl/core/diagnostics/local_log.dart';
 import 'package:vynl/features/playback/domain/audio_engine.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/domain/playback_queue.dart';
@@ -12,7 +13,16 @@ import 'package:vynl/features/playback/domain/playback_queue.dart';
 /// `MediaSession` notifications/lock-screen/Bluetooth media controls.
 final class VynlAudioHandler extends BaseAudioHandler
     with QueueHandler, SeekHandler {
-  VynlAudioHandler() : _player = AudioPlayer(handleInterruptions: false);
+  static const String _defaultUserAgent =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) '
+      'Gecko/20100101 Firefox/128.0';
+
+  VynlAudioHandler()
+      : _player = AudioPlayer(
+          handleInterruptions: false,
+          userAgent: _defaultUserAgent,
+          useProxyForRequestHeaders: false,
+        );
 
   final AudioPlayer _player;
   final StreamController<AudioEngineEvent> _eventsController =
@@ -773,9 +783,21 @@ final class VynlAudioHandler extends BaseAudioHandler
   }
 
   AudioSource _toAudioSource(PlayableMediaItem item) {
+    // Avoid spinning up just_audio's localhost HTTP proxy when the only header
+    // is the matching User-Agent already configured natively on AudioPlayer.
+    final rawHeaders = item.headers;
+    Map<String, String>? useHeaders;
+    if (rawHeaders != null && rawHeaders.isNotEmpty) {
+      final hasExtra = rawHeaders.keys.any(
+        (key) => key.toLowerCase() != 'user-agent',
+      );
+      if (hasExtra) {
+        useHeaders = rawHeaders;
+      }
+    }
     return AudioSource.uri(
       item.uri,
-      headers: item.headers,
+      headers: useHeaders,
       tag: _toMediaItem(item.track),
     );
   }
@@ -806,15 +828,30 @@ final class VynlAudioHandler extends BaseAudioHandler
     };
   }
 
-  static String _friendlyPlaybackError(PlayerException error) {
-    final msg = error.message?.trim();
-    if (msg != null &&
-        msg.isNotEmpty &&
-        msg.toLowerCase().contains('source error')) {
+  String _friendlyPlaybackError(PlayerException error) {
+    final msg = error.message?.trim() ?? '';
+    final isRemote = _activeIndex >= 0 &&
+        _activeIndex < _items.length &&
+        (_items[_activeIndex].uri.scheme == 'http' ||
+            _items[_activeIndex].uri.scheme == 'https');
+    VynlLocalLog.record(
+      'playback',
+      'PlayerException(${error.code}) remote=$isRemote: $msg',
+    );
+    if (isRemote) {
+      if (msg.contains('403') || msg.contains('429')) {
+        return 'Online stream declined right now. Try again in a moment.';
+      }
+      if (msg.isNotEmpty && !msg.toLowerCase().contains('source error')) {
+        return msg;
+      }
+      return 'Couldn\'t stream this song right now. Tap retry to try again.';
+    }
+    if (msg.isNotEmpty && msg.toLowerCase().contains('source error')) {
       return 'This audio file couldn\'t be opened. '
           'It may have been moved, deleted, or use an unsupported format.';
     }
-    if (msg != null && msg.isNotEmpty) {
+    if (msg.isNotEmpty) {
       return msg;
     }
     return 'Unable to play this audio file.';
