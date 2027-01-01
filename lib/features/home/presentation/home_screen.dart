@@ -304,7 +304,8 @@ class HomeScreen extends ConsumerWidget {
                           ],
                         ),
                       ],
-                    ] else if (offlineMode)
+                    ] else if (offlineMode ||
+                        onlineState.recommendations.isEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: VynlSpacing.xl),
                         child: VynlEmptyState(

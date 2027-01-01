@@ -728,33 +728,36 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           ),
                         ),
                       )
-                    else if (_isSearching)
-                      const SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.all(VynlSpacing.xl),
-                          child: Center(child: CircularProgressIndicator()),
+                    else ...<Widget>[
+                      if (_isSearching)
+                        const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.only(bottom: VynlSpacing.xs),
+                            child: LinearProgressIndicator(minHeight: 2),
+                          ),
                         ),
-                      )
-                    else if (_result.isEmpty)
-                      SliverPadding(
-                        padding:
-                            EdgeInsets.symmetric(horizontal: horizontalPadding),
-                        sliver: SliverToBoxAdapter(
-                          child: VynlEmptyState(
-                            icon: Icons.search_off_rounded,
-                            title: 'No matches for "$trimmed"',
-                            message: failures.isNotEmpty
-                                ? 'Some sources could not be reached. Try again.'
-                                : 'No matching tracks, albums, or artists found.',
-                            action: OutlinedButton.icon(
-                              onPressed: _clearQuery,
-                              icon: const Icon(Icons.close_rounded),
-                              label: const Text('Clear search'),
+                      if (_result.isEmpty)
+                        SliverPadding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: horizontalPadding,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: VynlEmptyState(
+                              icon: Icons.search_off_rounded,
+                              title: 'No matches for "$trimmed"',
+                              message: failures.isNotEmpty
+                                  ? 'Some sources could not be reached. '
+                                      'Try again.'
+                                  : 'No matching tracks, albums, or artists '
+                                      'found.',
+                              action: OutlinedButton.icon(
+                                onPressed: _clearQuery,
+                                icon: const Icon(Icons.close_rounded),
+                                label: const Text('Clear search'),
+                              ),
                             ),
                           ),
                         ),
-                      )
-                    else ...<Widget>[
                       if (_result.tracks.isNotEmpty) ...<Widget>[
                         SliverPadding(
                           padding: EdgeInsets.fromLTRB(

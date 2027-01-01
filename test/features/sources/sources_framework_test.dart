@@ -464,10 +464,11 @@ void main() {
 
     expect(find.text('Music sources'), findsOneWidget);
     expect(find.text('Local library'), findsOneWidget);
+    expect(find.text('YouTube Music'), findsOneWidget);
     expect(find.text('Personal Server'), findsOneWidget);
-    expect(find.text('Streaming'), findsOneWidget);
+    expect(find.text('Streaming'), findsWidgets);
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(Switch).last);
     await tester.pumpAndSettle();
     expect(find.text('Disabled'), findsOneWidget);
   });
