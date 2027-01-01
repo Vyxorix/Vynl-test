@@ -441,7 +441,7 @@ internal class OnlineAudioBridge(
         val req = okhttp3.Request.Builder().url(url).get().build()
         httpClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return null
-            val bytes = resp.body.bytes()
+            val bytes = resp.body?.bytes() ?: return null
             if (bytes.isEmpty()) return null
             FileOutputStream(target).use { out ->
                 out.write(bytes)
@@ -478,13 +478,14 @@ internal class OnlineAudioBridge(
             }
 
             val append = resp.code == 206 && existingBytes > 0L
-            val contentLen = resp.body.contentLength().coerceAtLeast(0L)
+            val respBody = resp.body ?: throw IllegalStateException("Empty download body")
+            val contentLen = respBody.contentLength().coerceAtLeast(0L)
             val totalBytes = if (append && contentLen > 0L) existingBytes + contentLen else contentLen
             var written = if (append) existingBytes else 0L
             val digest = MessageDigest.getInstance("SHA-256")
 
             FileOutputStream(tempFile, append).use { out ->
-                resp.body.byteStream().use { input ->
+                respBody.byteStream().use { input ->
                     val buffer = ByteArray(16 * 1024)
                     while (true) {
                         if (cancelDownload.get()) {
@@ -614,7 +615,7 @@ private class OkHttpNewPipeDownloader(
             if (resp.code == 429) {
                 throw ReCaptchaException("reCaptcha Challenge requested", url)
             }
-            val bodyString = resp.body.string()
+            val bodyString = resp.body?.string().orEmpty()
             val responseHeaders = HashMap<String, List<String>>()
             for (name in resp.headers.names()) {
                 responseHeaders[name] = resp.headers.values(name)
