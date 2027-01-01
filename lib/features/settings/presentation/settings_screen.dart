@@ -25,6 +25,7 @@ import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/security/application/app_lock_controller.dart';
 import 'package:vynl/features/security/presentation/app_lock_screen.dart';
 import 'package:vynl/features/settings/application/theme_controller.dart';
+import 'package:vynl/features/settings/application/visual_preferences.dart';
 import 'package:vynl/features/settings/domain/theme_preferences.dart';
 import 'package:vynl/features/settings/presentation/licenses_screen.dart';
 import 'package:vynl/features/settings/presentation/privacy_screen.dart';
@@ -78,6 +79,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final l10n = VynlLocalizations.of(context);
     final prefs = ref.watch(themeControllerProvider);
     final themeController = ref.read(themeControllerProvider.notifier);
+    final visualPrefs = ref.watch(visualAndScanPrefsProvider);
+    final visualController = ref.read(visualAndScanPrefsProvider.notifier);
     final localePref = ref.watch(localeControllerProvider);
     final localeController = ref.read(localeControllerProvider.notifier);
     final playback = ref.watch(playbackControllerProvider);
@@ -229,6 +232,60 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 contentPadding: const EdgeInsetsDirectional.symmetric(
                   horizontal: VynlSpacing.md,
                   vertical: VynlSpacing.xxs,
+                ),
+              ),
+              const Divider(),
+              SwitchListTile(
+                value: visualPrefs.disableBlur,
+                onChanged: (enabled) =>
+                    unawaited(visualController.setDisableBlur(enabled)),
+                title: Text(
+                  'Reduce blur & glow',
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                subtitle: Text(
+                  'Disable frosted glass and ambient glow '
+                  'for smoother scrolling',
+                  style: textTheme.bodySmall,
+                ),
+                contentPadding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.xxs,
+                ),
+              ),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Accent color',
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: VynlSpacing.xs),
+                    Wrap(
+                      spacing: VynlSpacing.xs,
+                      runSpacing: VynlSpacing.xs,
+                      children: <Widget>[
+                        for (final preset in VynlAccentPreset.values)
+                          ChoiceChip(
+                            label: Text(preset.label),
+                            selected: visualPrefs.accentPreset == preset,
+                            onSelected: (_) => unawaited(
+                              visualController.setAccentPreset(preset),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -500,6 +557,43 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   );
                 },
+              ),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: VynlSpacing.md,
+                  vertical: VynlSpacing.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Minimum track duration',
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Hide shorter clips such as ringtones and alerts',
+                      style: textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: VynlSpacing.xs),
+                    Wrap(
+                      spacing: VynlSpacing.xs,
+                      children: <Widget>[
+                        for (final ms in VisualAndScanPrefs.durationPresetsMs)
+                          ChoiceChip(
+                            label: Text(ms == 0 ? 'All' : '${ms ~/ 1000}s'),
+                            selected: visualPrefs.minTrackDurationMs == ms,
+                            onSelected: (_) => unawaited(
+                              visualController.setMinTrackDurationMs(ms),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
               const Divider(),
               ListTile(

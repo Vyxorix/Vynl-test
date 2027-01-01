@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vynl/core/storage/local_key_value_store.dart';
 import 'package:vynl/core/storage/storage_keys.dart';
@@ -56,6 +58,125 @@ class ContinueListeningPrefController extends Notifier<bool> {
   }
 }
 
+/// Persisted snapshot of a user-saved named playback queue.
+@immutable
+class SavedQueueSnapshot {
+  const SavedQueueSnapshot({
+    required this.id,
+    required this.name,
+    required this.tracks,
+    required this.currentIndex,
+    required this.positionMs,
+  });
+
+  final String id;
+  final String name;
+  final List<TrackSummary> tracks;
+  final int currentIndex;
+  final int positionMs;
+
+  Map<String, Object?> toJson() {
+    return <String, Object?>{
+      'id': id,
+      'name': name,
+      'currentIndex': currentIndex,
+      'positionMs': positionMs,
+      'tracks': tracks.map((t) => t.toJson()).toList(growable: false),
+    };
+  }
+
+  static SavedQueueSnapshot? fromJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) return null;
+    final id = raw['id'];
+    final name = raw['name'];
+    final rawTracks = raw['tracks'];
+    if (id is! String || name is! String || rawTracks is! List<Object?>) {
+      return null;
+    }
+    final tracks = rawTracks
+        .map(TrackSummary.fromJson)
+        .whereType<TrackSummary>()
+        .toList(growable: false);
+    if (tracks.isEmpty) return null;
+    return SavedQueueSnapshot(
+      id: id,
+      name: name,
+      tracks: tracks,
+      currentIndex: ((raw['currentIndex'] as int?) ?? 0)
+          .clamp(0, tracks.length - 1),
+      positionMs: ((raw['positionMs'] as int?) ?? 0).clamp(0, 86400000),
+    );
+  }
+}
+
+final savedQueuesProvider =
+    NotifierProvider<SavedQueuesController, List<SavedQueueSnapshot>>(
+  SavedQueuesController.new,
+);
+
+/// Manages up to 5 named local queues persisted in [StorageKeys.savedQueues].
+class SavedQueuesController extends Notifier<List<SavedQueueSnapshot>> {
+  static const int maxSavedQueues = 5;
+
+  @override
+  List<SavedQueueSnapshot> build() {
+    final raw = ref.watch(localKeyValueStoreProvider).getString(
+          StorageKeys.savedQueues,
+        );
+    if (raw == null || raw.isEmpty) return const <SavedQueueSnapshot>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List<Object?>) return const <SavedQueueSnapshot>[];
+      return decoded
+          .map(SavedQueueSnapshot.fromJson)
+          .whereType<SavedQueueSnapshot>()
+          .take(maxSavedQueues)
+          .toList(growable: false);
+    } on FormatException {
+      return const <SavedQueueSnapshot>[];
+    }
+  }
+
+  Future<void> saveQueue({
+    required String name,
+    required List<TrackSummary> tracks,
+    required int currentIndex,
+    required Duration position,
+  }) async {
+    if (tracks.isEmpty) return;
+    final trimmed = name.trim();
+    final safeName = trimmed.isEmpty ? 'Saved queue' : trimmed;
+    final snap = SavedQueueSnapshot(
+      id: 'q_${DateTime.now().millisecondsSinceEpoch}',
+      name: safeName,
+      tracks: tracks,
+      currentIndex: currentIndex.clamp(0, tracks.length - 1),
+      positionMs: position.isNegative ? 0 : position.inMilliseconds,
+    );
+    final next = <SavedQueueSnapshot>[snap, ...state]
+        .take(maxSavedQueues)
+        .toList(growable: false);
+    await _persist(next);
+  }
+
+  Future<void> deleteQueue(String id) async {
+    final next = state.where((q) => q.id != id).toList(growable: false);
+    await _persist(next);
+  }
+
+  Future<void> _persist(List<SavedQueueSnapshot> next) async {
+    final encoded = jsonEncode(
+      next.map((q) => q.toJson()).toList(growable: false),
+    );
+    await ref
+        .read(localKeyValueStoreProvider)
+        .setString(StorageKeys.savedQueues, encoded);
+    if (ref.mounted) {
+      state = next;
+    }
+  }
+}
+
 final playbackControllerProvider =
     NotifierProvider<PlaybackController, PlaybackSessionState>(
   PlaybackController.new,
@@ -82,6 +203,12 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
   String? _lastWidgetSignature;
   bool _seekingAbLoop = false;
   bool _crossfadeInActive = false;
+  (List<TrackSummary>, int)? _undoQueueBackup;
+
+  bool get canUndoQueueEdit => _undoQueueBackup != null;
+
+  static const Duration _longAudioThreshold = Duration(minutes: 15);
+  static const int _maxLongAudioEntries = 40;
 
   @override
   PlaybackSessionState build() {
@@ -166,6 +293,16 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     final cleanQueue =
         playableItems.map((item) => item.track).toList(growable: false);
 
+    // Save current long-audio (>15m) progress before switching tracks.
+    _saveLongAudioPosition(state.track, state.position);
+    var resolvedInitialPos = initialPosition;
+    if (resolvedInitialPos == Duration.zero) {
+      final remembered = _loadLongAudioPosition(cleanQueue[startIdx]);
+      if (remembered != null) {
+        resolvedInitialPos = remembered;
+      }
+    }
+
     // Update UI synchronously on frame 1 before any platform call awaits.
     _engineHasLoadedQueue = true;
     _engineWasActive = false;
@@ -176,7 +313,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       track: cleanQueue[startIdx],
       queue: cleanQueue,
       currentIndex: startIdx,
-      position: initialPosition,
+      position: resolvedInitialPos,
       bufferedPosition: Duration.zero,
       hasStartedPlaybackInSession: true,
       continueListeningDismissed: false,
@@ -199,7 +336,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     await engine.loadQueue(
       playableItems,
       initialIndex: startIdx,
-      initialPosition: initialPosition,
+      initialPosition: resolvedInitialPos,
       autoPlay: true,
     );
   }
@@ -263,6 +400,7 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
       await clearTrack();
       return;
     }
+    _undoQueueBackup = (List<TrackSummary>.of(state.queue), state.currentIndex);
     final updatedQueue = List<TrackSummary>.of(state.queue)..removeAt(index);
     var nextIndex = state.currentIndex;
     if (index < state.currentIndex) {
@@ -565,12 +703,109 @@ class PlaybackController extends Notifier<PlaybackSessionState> {
     );
   }
 
+  /// Removes tracks earlier than [state.currentIndex] from the active queue.
+  Future<void> removePlayedFromQueue() async {
+    final activeIdx = state.currentIndex;
+    if (activeIdx <= 0 || state.queue.isEmpty) {
+      return;
+    }
+    _undoQueueBackup = (List<TrackSummary>.of(state.queue), activeIdx);
+    final remaining = state.queue.sublist(activeIdx);
+    _lastObservedIndex = 0;
+    state = state.copyWith(
+      queue: remaining,
+      currentIndex: 0,
+      track: remaining.first,
+    );
+    _persistState(saveQueue: true);
+    if (_engineHasLoadedQueue) {
+      final engine = ref.read(audioEngineProvider);
+      for (var i = 0; i < activeIdx; i++) {
+        await engine.removeItemAt(0);
+      }
+    }
+  }
+
+  /// Restores the queue from before the most recent remove/prune action.
+  Future<void> undoLastQueueEdit() async {
+    final backup = _undoQueueBackup;
+    if (backup == null) {
+      return;
+    }
+    _undoQueueBackup = null;
+    await playQueue(
+      backup.$1,
+      initialIndex: backup.$2.clamp(0, backup.$1.length - 1),
+      initialPosition: state.position,
+    );
+  }
+
   /// Flushes the latest playback position on background or task removal.
   void persistPositionNow() {
     if (state.hasTrack) {
+      _saveLongAudioPosition(state.track, state.position);
       _flushActiveStatEvent(completed: false, allowSkip: false);
       _persistState(saveQueue: true);
     }
+  }
+
+  Duration? _loadLongAudioPosition(TrackSummary track) {
+    if (track.duration < _longAudioThreshold) {
+      return null;
+    }
+    final raw = ref.read(localKeyValueStoreProvider).getString(
+          StorageKeys.longAudioPositions,
+        );
+    if (raw == null || raw.isEmpty) {
+      return null;
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<Object?, Object?>) return null;
+      final savedMs = decoded[track.id];
+      if (savedMs is! int || savedMs < 5000) return null;
+      final maxMs = (track.duration.inMilliseconds * 0.97).round();
+      if (savedMs >= maxMs) return null;
+      return Duration(milliseconds: savedMs);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  void _saveLongAudioPosition(TrackSummary? track, Duration position) {
+    if (track == null || track.duration < _longAudioThreshold) {
+      return;
+    }
+    final store = ref.read(localKeyValueStoreProvider);
+    Map<String, int> map = <String, int>{};
+    final raw = store.getString(StorageKeys.longAudioPositions);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<Object?, Object?>) {
+          for (final entry in decoded.entries) {
+            if (entry.key is String && entry.value is int) {
+              map[entry.key! as String] = entry.value! as int;
+            }
+          }
+        }
+      } on FormatException {
+        map = <String, int>{};
+      }
+    }
+    final maxMs = (track.duration.inMilliseconds * 0.97).round();
+    if (position.inMilliseconds < 5000 || position.inMilliseconds >= maxMs) {
+      map.remove(track.id);
+    } else {
+      map.remove(track.id);
+      map[track.id] = position.inMilliseconds;
+      while (map.length > _maxLongAudioEntries) {
+        map.remove(map.keys.first);
+      }
+    }
+    unawaited(
+      store.setString(StorageKeys.longAudioPositions, jsonEncode(map)),
+    );
   }
 
   void _onEngineEvent(AudioEngineEvent event) {

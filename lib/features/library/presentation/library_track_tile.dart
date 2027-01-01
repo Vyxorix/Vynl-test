@@ -167,11 +167,7 @@ class LibraryTrackTile extends StatelessWidget {
                       const SizedBox(width: VynlSpacing.xxs),
                     ],
                     if (isSelected && !isSelectionMode) ...<Widget>[
-                      Icon(
-                        Icons.equalizer_rounded,
-                        size: 17,
-                        color: colors.accent,
-                      ),
+                      _AnimatedEqualizerBars(color: colors.accent),
                       const SizedBox(width: VynlSpacing.xs),
                     ],
                     Text(
@@ -210,6 +206,79 @@ class LibraryTrackTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Subtle animated 3-bar equalizer indicator honoring reduced motion.
+class _AnimatedEqualizerBars extends StatefulWidget {
+  const _AnimatedEqualizerBars({required this.color});
+
+  final Color color;
+
+  @override
+  State<_AnimatedEqualizerBars> createState() => _AnimatedEqualizerBarsState();
+}
+
+class _AnimatedEqualizerBarsState extends State<_AnimatedEqualizerBars>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (reduce) {
+      _controller?.dispose();
+      _controller = null;
+    } else {
+      _controller ??= AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 900),
+      )..repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    _controller = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller == null) {
+      return Icon(Icons.equalizer_rounded, size: 17, color: widget.color);
+    }
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final t = controller.value;
+        final h1 = 6 + (t * 9);
+        final h2 = 15 - (t * 8);
+        final h3 = 8 + (((t + 0.4) % 1.0) * 7);
+        return SizedBox(
+          width: 16,
+          height: 16,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              for (final h in <double>[h1, h2, h3])
+                Container(
+                  width: 3,
+                  height: h,
+                  decoration: BoxDecoration(
+                    color: widget.color,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

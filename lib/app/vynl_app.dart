@@ -6,6 +6,7 @@ import 'package:vynl/core/localization/vynl_localizations.dart';
 import 'package:vynl/core/theme/vynl_theme.dart';
 import 'package:vynl/features/security/presentation/app_lock_gate.dart';
 import 'package:vynl/features/settings/application/theme_controller.dart';
+import 'package:vynl/features/settings/application/visual_preferences.dart';
 import 'package:vynl/features/settings/domain/theme_preferences.dart';
 import 'package:vynl/features/shell/presentation/vynl_shell.dart';
 
@@ -16,17 +17,23 @@ class VynlApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(themeControllerProvider);
+    final visualPrefs = ref.watch(visualAndScanPrefsProvider);
     final localePref = ref.watch(localeControllerProvider);
+    final accentOverride = visualPrefs.accentPreset.color;
 
-    final ThemeData lightTheme = VynlTheme.light();
+    final ThemeData lightTheme = VynlTheme.light(
+      accentOverride: accentOverride,
+    );
     final ThemeData darkTheme = switch (prefs.preference) {
-      VynlThemePreference.amoled => VynlTheme.amoled(),
+      VynlThemePreference.amoled => VynlTheme.amoled(
+          accentOverride: accentOverride,
+        ),
       VynlThemePreference.system when prefs.useAmoledForSystemDark =>
-        VynlTheme.amoled(),
+        VynlTheme.amoled(accentOverride: accentOverride),
       VynlThemePreference.system ||
       VynlThemePreference.light ||
       VynlThemePreference.dark =>
-        VynlTheme.dark(),
+        VynlTheme.dark(accentOverride: accentOverride),
     };
 
     return MaterialApp(

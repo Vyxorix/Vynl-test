@@ -8,6 +8,7 @@ import 'package:vynl/features/library/data/library_database.dart';
 import 'package:vynl/features/library/data/local_library_repository.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
+import 'package:vynl/features/settings/application/visual_preferences.dart';
 
 final libraryDatabaseProvider = Provider<LibraryDatabase>((ref) {
   throw UnimplementedError(
@@ -25,9 +26,13 @@ final localLibraryRepositoryProvider = Provider<LocalLibraryRepository>((ref) {
 });
 
 final librarySyncServiceProvider = Provider<LibrarySyncService>((ref) {
+  final minDurationMs = ref.watch(
+    visualAndScanPrefsProvider.select((p) => p.minTrackDurationMs),
+  );
   return LibrarySyncService(
     scanner: ref.watch(localAudioScannerProvider),
     repository: ref.watch(localLibraryRepositoryProvider),
+    minDurationMs: minDurationMs,
   );
 });
 

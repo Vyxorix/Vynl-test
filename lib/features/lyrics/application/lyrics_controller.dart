@@ -6,6 +6,7 @@ import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/lyrics/data/android_lrc_file_picker.dart';
+import 'package:vynl/features/lyrics/data/local_lyrics_reader.dart';
 import 'package:vynl/features/lyrics/data/lrclib_client.dart';
 import 'package:vynl/features/lyrics/data/lyrics_repository.dart';
 import 'package:vynl/features/lyrics/domain/lyrics_models.dart';
@@ -103,8 +104,11 @@ class LyricsController extends Notifier<LyricsState> {
     state = state.copyWith(showTranslation: show);
   }
 
-  /// Loads locally cached lyrics immediately (zero network activity).
-  Future<void> loadCachedForTrack(String trackSourceKey) async {
+  /// Loads locally cached, sidecar `.lrc`, or embedded lyrics (zero network).
+  Future<void> loadCachedForTrack(
+    String trackSourceKey, {
+    String? filePath,
+  }) async {
     state = state.copyWith(
       activeTrackKey: trackSourceKey,
       isLoading: true,
@@ -112,8 +116,14 @@ class LyricsController extends Notifier<LyricsState> {
       candidates: const <LyricsLookupCandidate>[],
       statusMessage: null,
     );
-    final doc =
+    var doc =
         await ref.read(lyricsRepositoryProvider).getByTrackKey(trackSourceKey);
+    if (doc == null || doc.isEmpty) {
+      doc = await readLocalLyricsForTrack(
+        trackSourceKey: trackSourceKey,
+        filePath: filePath,
+      );
+    }
     if (!ref.mounted || state.activeTrackKey != trackSourceKey) {
       return;
     }

@@ -404,6 +404,8 @@ internal class LocalAudioBridge(
                     val embeddedBytes = retriever.embeddedPicture
                     if (embeddedBytes != null && embeddedBytes.isNotEmpty()) {
                         artworkPath = cacheArtworkBytes(artworkDir, embeddedBytes)
+                    } else {
+                        artworkPath = findSidecarFolderArtwork(artworkDir, filePath)
                     }
                 }
             } catch (_: Exception) {
@@ -452,6 +454,34 @@ internal class LocalAudioBridge(
             }
         }
         return false
+    }
+
+    private fun findSidecarFolderArtwork(
+        artworkDir: File,
+        filePath: String?,
+    ): String? {
+        if (filePath.isNullOrBlank()) return null
+        val parent = File(filePath).parentFile ?: return null
+        if (!parent.exists() || !parent.isDirectory) return null
+        val candidates =
+            arrayOf(
+                "cover.jpg",
+                "folder.jpg",
+                "front.jpg",
+                "album.jpg",
+                "cover.png",
+                "folder.png",
+            )
+        for (name in candidates) {
+            val file = File(parent, name)
+            if (file.exists() && file.isFile && file.length() in 1L..(4L * 1024L * 1024L)) {
+                try {
+                    return cacheArtworkBytes(artworkDir, file.readBytes())
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return null
     }
 
     private fun cacheArtworkBytes(

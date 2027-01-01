@@ -6,6 +6,7 @@ import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
+import 'package:vynl/features/backup/application/backup_controller.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/library/presentation/library_track_tile.dart';
@@ -13,6 +14,7 @@ import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
+import 'package:vynl/features/playlists/data/m3u_codec.dart';
 import 'package:vynl/features/playlists/domain/playlist_models.dart';
 import 'package:vynl/features/playlists/presentation/playlist_artwork.dart';
 import 'package:vynl/features/playlists/presentation/playlist_editor_sheet.dart';
@@ -189,6 +191,15 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                       );
                     } else if (value == 'select' && _tracks.isNotEmpty) {
                       setState(() => _selectionMode = true);
+                    } else if (value == 'export_m3u' && _tracks.isNotEmpty) {
+                      final safeName = playlist.name
+                          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
+                          .toLowerCase();
+                      final base = safeName.isEmpty ? 'playlist' : safeName;
+                      await ref.read(backupFileBridgeProvider).saveBackupFile(
+                            fileName: '$base.m3u8',
+                            content: M3uCodec.encode(_tracks),
+                          );
                     } else if (value == 'delete') {
                       await _deletePlaylist(playlist);
                     }
@@ -202,6 +213,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                       const PopupMenuItem<String>(
                         value: 'select',
                         child: Text('Select tracks'),
+                      ),
+                    if (_tracks.isNotEmpty)
+                      const PopupMenuItem<String>(
+                        value: 'export_m3u',
+                        child: Text('Export .m3u8'),
                       ),
                     const PopupMenuItem<String>(
                       value: 'delete',

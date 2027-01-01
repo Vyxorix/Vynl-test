@@ -14,10 +14,12 @@ import 'package:vynl/features/home/presentation/home_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/presentation/library_screen.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
+import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/presentation/full_player_screen.dart';
 import 'package:vynl/features/playback/presentation/mini_player.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
 import 'package:vynl/features/search/presentation/search_screen.dart';
+import 'package:vynl/features/settings/application/visual_preferences.dart';
 import 'package:vynl/features/settings/presentation/settings_screen.dart';
 import 'package:vynl/features/shell/data/android_platform_actions_bridge.dart';
 import 'package:vynl/features/shell/domain/platform_action.dart';
@@ -69,6 +71,29 @@ class _VynlShellState extends ConsumerState<VynlShell>
   }
 
   void _handlePlatformUri(String rawUri) {
+    final parsed = Uri.tryParse(rawUri.trim());
+    if (parsed != null &&
+        (parsed.scheme == 'content' || parsed.scheme == 'file') &&
+        mounted) {
+      final title = parsed.pathSegments.isNotEmpty
+          ? parsed.pathSegments.last
+          : 'Audio file';
+      final summary = TrackSummary(
+        id: 'external_${rawUri.hashCode}',
+        title: title,
+        artist: 'External file',
+        duration: Duration.zero,
+        contentUri: parsed.scheme == 'content' ? rawUri : null,
+        filePath: parsed.scheme == 'file' ? parsed.toFilePath() : null,
+      );
+      unawaited(
+        ref
+            .read(playbackControllerProvider.notifier)
+            .playQueue(<TrackSummary>[summary], initialIndex: 0),
+      );
+      _pushRoute(const FullPlayerScreen());
+      return;
+    }
     final route = VynlPlatformRoute.parse(rawUri);
     if (route == null || !mounted) {
       return;
@@ -164,6 +189,9 @@ class _VynlShellState extends ConsumerState<VynlShell>
     final colors = context.vynlColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isWide = MediaQuery.sizeOf(context).width >= 600;
+    final disableBlur = ref.watch(
+      visualAndScanPrefsProvider.select((p) => p.disableBlur),
+    );
     final showMiniPlayer = ref.watch(
       playbackControllerProvider.select((s) => s.shouldShowMiniPlayer),
     );
@@ -258,9 +286,10 @@ class _VynlShellState extends ConsumerState<VynlShell>
                             onSelected: (index) {
                               _selectTab(VynlTab.values[index]);
                             },
-                            pillBg: pillBg,
+                            pillBg: disableBlur ? colors.surface : pillBg,
                             pillBorder: pillBorder,
                             isDark: isDark,
+                            disableBlur: disableBlur,
                           ),
                         ],
                       ),
@@ -282,6 +311,7 @@ class _FloatingPillNavBar extends StatelessWidget {
     required this.pillBg,
     required this.pillBorder,
     required this.isDark,
+    required this.disableBlur,
   });
 
   final int selectedIndex;
@@ -289,6 +319,7 @@ class _FloatingPillNavBar extends StatelessWidget {
   final Color pillBg;
   final Color pillBorder;
   final bool isDark;
+  final bool disableBlur;
 
   @override
   Widget build(BuildContext context) {
@@ -302,83 +333,87 @@ class _FloatingPillNavBar extends StatelessWidget {
         ? Colors.white.withValues(alpha: 0.12)
         : Colors.black.withValues(alpha: 0.08);
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: Container(
-          height: 60,
-          decoration: BoxDecoration(
-            color: pillBg,
-            borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
-            border: Border.all(color: pillBorder),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.08),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
+    final inner = Container(
+      height: 60,
+      decoration: BoxDecoration(
+        color: pillBg,
+        borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
+        border: Border.all(color: pillBorder),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.08),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
           ),
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: true,
-            removeBottom: true,
-            child: MediaQuery.removeViewPadding(
-              context: context,
-              removeTop: true,
-              removeBottom: true,
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 4,
-                    ),
-                    child: AnimatedAlign(
-                      duration: disableAnimations
-                          ? Duration.zero
-                          : const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment(alignmentX, 0),
-                      child: FractionallySizedBox(
-                        widthFactor: 1 / VynlTab.values.length,
-                        heightFactor: 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: activePillFill,
-                            borderRadius: BorderRadius.circular(
-                              VynlSpacing.pillRadius,
-                            ),
-                          ),
+        ],
+      ),
+      child: MediaQuery.removePadding(
+        context: context,
+        removeTop: true,
+        removeBottom: true,
+        child: MediaQuery.removeViewPadding(
+          context: context,
+          removeTop: true,
+          removeBottom: true,
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 4,
+                ),
+                child: AnimatedAlign(
+                  duration: disableAnimations
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment(alignmentX, 0),
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / VynlTab.values.length,
+                    heightFactor: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: activePillFill,
+                        borderRadius: BorderRadius.circular(
+                          VynlSpacing.pillRadius,
                         ),
                       ),
                     ),
                   ),
-                  SizedBox(
-                    height: 56,
-                    child: NavigationBar(
-                      height: 56,
-                      selectedIndex: selectedIndex,
-                      onDestinationSelected: onSelected,
-                      destinations: VynlTab.values
-                          .map(
-                            (tab) => NavigationDestination(
-                              icon: Icon(tab.icon),
-                              selectedIcon: Icon(tab.selectedIcon),
-                              label: tab.label,
-                            ),
-                          )
-                          .toList(growable: false),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+              SizedBox(
+                height: 56,
+                child: NavigationBar(
+                  height: 56,
+                  selectedIndex: selectedIndex,
+                  onDestinationSelected: onSelected,
+                  destinations: VynlTab.values
+                      .map(
+                        (tab) => NavigationDestination(
+                          icon: Icon(tab.icon),
+                          selectedIcon: Icon(tab.selectedIcon),
+                          label: tab.label,
+                        ),
+                      )
+                      .toList(growable: false),
+                ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
+      child: disableBlur
+          ? inner
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              child: inner,
+            ),
     );
   }
 }

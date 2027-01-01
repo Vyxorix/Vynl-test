@@ -77,10 +77,31 @@ internal class PlatformActionsBridge(
             return null
         }
         val data = intent.data ?: return null
-        if (data.scheme != "vynl") {
-            return null
+        val scheme = data.scheme?.lowercase() ?: return null
+        return when (scheme) {
+            "vynl" -> data.toString()
+            "content", "file" -> {
+                val mime = intent.type?.lowercase().orEmpty()
+                if (mime.startsWith("audio/") || isAudioPath(data.path)) {
+                    data.toString()
+                } else {
+                    null
+                }
+            }
+            else -> null
         }
-        return data.toString()
+    }
+
+    private fun isAudioPath(rawPath: String?): Boolean {
+        val lower = rawPath?.lowercase() ?: return false
+        return lower.endsWith(".mp3") ||
+            lower.endsWith(".flac") ||
+            lower.endsWith(".wav") ||
+            lower.endsWith(".m4a") ||
+            lower.endsWith(".aac") ||
+            lower.endsWith(".ogg") ||
+            lower.endsWith(".opus") ||
+            lower.endsWith(".alac")
     }
 
     companion object {

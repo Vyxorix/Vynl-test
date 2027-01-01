@@ -9,21 +9,25 @@ import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
+import 'package:vynl/features/backup/application/backup_controller.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
 import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/library/presentation/album_detail_screen.dart';
 import 'package:vynl/features/library/presentation/artist_detail_screen.dart';
+import 'package:vynl/features/library/presentation/duplicates_screen.dart';
 import 'package:vynl/features/library/presentation/excluded_folders_screen.dart';
 import 'package:vynl/features/library/presentation/library_track_tile.dart';
 import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playlists/application/playlists_controller.dart';
+import 'package:vynl/features/playlists/data/m3u_codec.dart';
 import 'package:vynl/features/playlists/domain/smart_playlists.dart';
 import 'package:vynl/features/playlists/presentation/playlist_artwork.dart';
 import 'package:vynl/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:vynl/features/playlists/presentation/playlist_editor_sheet.dart';
 import 'package:vynl/features/playlists/presentation/playlist_picker_sheet.dart';
 import 'package:vynl/features/playlists/presentation/smart_playlist_detail_screen.dart';
+import 'package:vynl/features/settings/application/visual_preferences.dart';
 import 'package:vynl/features/settings/presentation/profile_summary_sheet.dart';
 
 /// Virtualized personal library with Songs, Albums, Artists, Playlists,
@@ -97,6 +101,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final state = ref.watch(libraryControllerProvider);
     final controller = ref.read(libraryControllerProvider.notifier);
     final playlistsState = ref.watch(playlistsControllerProvider);
+    final disableBlur = ref.watch(
+      visualAndScanPrefsProvider.select((p) => p.disableBlur),
+    );
     final activeTrack = ref.watch(
       playbackControllerProvider.select((s) => s.track),
     );
@@ -179,6 +186,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       unawaited(controller.refresh(forceFullRescan: false));
                     } else if (value == 'full_rescan') {
                       unawaited(controller.refresh(forceFullRescan: true));
+                    } else if (value == 'duplicates') {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const DuplicatesScreen(),
+                        ),
+                      );
                     }
                   },
                   itemBuilder: (context) => const <PopupMenuEntry<String>>[
@@ -189,6 +202,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     PopupMenuItem<String>(
                       value: 'full_rescan',
                       child: Text('Full metadata rescan'),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'duplicates',
+                      child: Text('Find duplicates'),
                     ),
                   ],
                 ),
@@ -270,7 +287,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           : null,
       body: Stack(
         children: <Widget>[
-          if (activeTrack != null)
+          if (activeTrack != null && !disableBlur)
             Positioned(
               top: 0,
               left: 0,
@@ -955,12 +972,48 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Row(
+              Wrap(
+                spacing: VynlSpacing.xs,
+                runSpacing: VynlSpacing.xs,
                 children: <Widget>[
                   FilledButton.icon(
                     onPressed: () => showPlaylistEditorSheet(context),
                     icon: const Icon(Icons.add_rounded, size: 18),
                     label: const Text('New playlist'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await ref
+                          .read(backupFileBridgeProvider)
+                          .pickBackupFile();
+                      if (picked == null || picked.content.trim().isEmpty) {
+                        return;
+                      }
+                      final allTracks =
+                          ref.read(libraryControllerProvider).tracks;
+                      final matched = M3uCodec.decodeAndMatch(
+                        picked.content,
+                        allTracks,
+                      );
+                      if (matched.isEmpty) {
+                        return;
+                      }
+                      final baseName = picked.name
+                          .replaceAll(
+                            RegExp(r'\.(m3u8?|txt)$', caseSensitive: false),
+                            '',
+                          )
+                          .trim();
+                      final id = await controller.createPlaylist(
+                        name: baseName.isEmpty ? 'Imported playlist' : baseName,
+                      );
+                      await controller.addTracksToPlaylist(
+                        id,
+                        matched.map((t) => t.sourceKey),
+                      );
+                    },
+                    icon: const Icon(Icons.file_open_outlined, size: 18),
+                    label: const Text('Import .m3u8'),
                   ),
                 ],
               ),

@@ -11,6 +11,7 @@ import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
 import 'package:vynl/features/playback/presentation/full_player_screen.dart';
 import 'package:vynl/features/playback/presentation/smooth_progress.dart';
+import 'package:vynl/features/settings/application/visual_preferences.dart';
 
 /// Floating frosted-obsidian pill mini-player with smooth Ticker progress bar.
 class MiniPlayerBar extends ConsumerWidget {
@@ -28,6 +29,9 @@ class MiniPlayerBar extends ConsumerWidget {
     }
 
     final colors = context.vynlColors;
+    final disableBlur = ref.watch(
+      visualAndScanPrefsProvider.select((p) => p.disableBlur),
+    );
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
     final controller = ref.read(playbackControllerProvider.notifier);
@@ -84,9 +88,63 @@ class MiniPlayerBar extends ConsumerWidget {
               '${state.statusLabel}',
           child: ClipRRect(
             borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-              child: DecoratedBox(
+            child: disableBlur
+                ? _buildPillBody(
+                    context: context,
+                    state: state,
+                    track: track,
+                    colors: colors,
+                    isDark: isDark,
+                    glassColor: colors.surface,
+                    borderColor: borderColor,
+                    accent: accent,
+                    actionIcon: actionIcon,
+                    actionTooltip: actionTooltip,
+                    subtitleText: subtitleText,
+                    disableAnimations: disableAnimations,
+                    controller: controller,
+                  )
+                : BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    child: _buildPillBody(
+                      context: context,
+                      state: state,
+                      track: track,
+                      colors: colors,
+                      isDark: isDark,
+                      glassColor: glassColor,
+                      borderColor: borderColor,
+                      accent: accent,
+                      actionIcon: actionIcon,
+                      actionTooltip: actionTooltip,
+                      subtitleText: subtitleText,
+                      disableAnimations: disableAnimations,
+                      controller: controller,
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPillBody({
+    required BuildContext context,
+    required PlaybackSessionState state,
+    required TrackSummary track,
+    required VynlColors colors,
+    required bool isDark,
+    required Color glassColor,
+    required Color borderColor,
+    required Color accent,
+    required IconData actionIcon,
+    required String actionTooltip,
+    required String subtitleText,
+    required bool disableAnimations,
+    required PlaybackController controller,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+    return DecoratedBox(
                 decoration: BoxDecoration(
                   color: glassColor,
                   borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
@@ -129,16 +187,19 @@ class MiniPlayerBar extends ConsumerWidget {
                             ),
                             child: Row(
                               children: <Widget>[
-                                VynlArtwork(
-                                  artworkPath: track.artworkPath,
-                                  fallbackSeed:
-                                      '${track.album}|${track.artist}',
-                                  size: 40,
-                                  borderRadius: 10,
-                                  fallbackIcon: state.isPlaying
-                                      ? Icons.graphic_eq_rounded
-                                      : Icons.music_note_rounded,
-                                  isActive: state.isPlaying,
+                                Hero(
+                                  tag: 'vynl_active_artwork',
+                                  child: VynlArtwork(
+                                    artworkPath: track.artworkPath,
+                                    fallbackSeed:
+                                        '${track.album}|${track.artist}',
+                                    size: 40,
+                                    borderRadius: 10,
+                                    fallbackIcon: state.isPlaying
+                                        ? Icons.graphic_eq_rounded
+                                        : Icons.music_note_rounded,
+                                    isActive: state.isPlaying,
+                                  ),
                                 ),
                                 const SizedBox(width: VynlSpacing.sm),
                                 Expanded(
@@ -255,11 +316,6 @@ class MiniPlayerBar extends ConsumerWidget {
                     ],
                   ),
                 ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 

@@ -24,6 +24,11 @@ abstract final class StorageKeys {
   static const String skipSilenceEnabled = 'vynl.skip_silence_enabled';
   static const String crossfadeSeconds = 'vynl.crossfade_seconds';
   static const String replayGainMode = 'vynl.replay_gain_mode';
+  static const String minTrackDurationMs = 'vynl.min_track_duration_ms';
+  static const String disableBlur = 'vynl.disable_blur';
+  static const String customAccentId = 'vynl.custom_accent_id';
+  static const String longAudioPositions = 'vynl.long_audio_positions';
+  static const String savedQueues = 'vynl.saved_queues';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -49,5 +54,10 @@ abstract final class StorageKeys {
     skipSilenceEnabled,
     crossfadeSeconds,
     replayGainMode,
+    minTrackDurationMs,
+    disableBlur,
+    customAccentId,
+    longAudioPositions,
+    savedQueues,
   };
 }

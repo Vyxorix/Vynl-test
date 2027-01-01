@@ -42,7 +42,10 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
         unawaited(
           ref
               .read(lyricsControllerProvider.notifier)
-              .loadCachedForTrack(widget.track.id),
+              .loadCachedForTrack(
+                widget.track.id,
+                filePath: widget.track.filePath,
+              ),
         );
       }
     });
@@ -152,7 +155,10 @@ class _FullLyricsScreenState extends ConsumerState<FullLyricsScreen> {
           unawaited(
             ref
                 .read(lyricsControllerProvider.notifier)
-                .loadCachedForTrack(activeTrack.id),
+                .loadCachedForTrack(
+                  activeTrack.id,
+                  filePath: activeTrack.filePath,
+                ),
           );
         }
       });

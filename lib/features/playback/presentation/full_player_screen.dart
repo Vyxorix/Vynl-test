@@ -13,6 +13,8 @@ import 'package:vynl/features/downloads/domain/download_models.dart';
 import 'package:vynl/features/effects/application/audio_effects_controller.dart';
 import 'package:vynl/features/effects/presentation/equalizer_screen.dart';
 import 'package:vynl/features/library/application/library_controller.dart';
+import 'package:vynl/features/lyrics/application/lyrics_controller.dart';
+import 'package:vynl/features/lyrics/domain/lyrics_models.dart';
 import 'package:vynl/features/lyrics/presentation/lyrics_screen.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/application/playback_enhancements.dart';
@@ -22,6 +24,7 @@ import 'package:vynl/features/playback/presentation/playback_tools_sheets.dart';
 import 'package:vynl/features/playback/presentation/queue_sheet.dart';
 import 'package:vynl/features/playback/presentation/smooth_progress.dart';
 import 'package:vynl/features/playlists/presentation/playlist_picker_sheet.dart';
+import 'package:vynl/features/settings/application/visual_preferences.dart';
 
 /// Full-screen Soft Modern Obsidian Now Playing view with ambient artwork
 /// glow, smooth Ticker scrubber, and real Audio Info sheet.
@@ -33,6 +36,9 @@ class FullPlayerScreen extends ConsumerWidget {
     final colors = context.vynlColors;
     final textTheme = Theme.of(context).textTheme;
     final state = ref.watch(playbackControllerProvider);
+    final disableBlur = ref.watch(
+      visualAndScanPrefsProvider.select((p) => p.disableBlur),
+    );
     final controller = ref.read(playbackControllerProvider.notifier);
     final track = state.track;
     final paletteAsync = ref.watch(
@@ -56,7 +62,7 @@ class FullPlayerScreen extends ConsumerWidget {
       backgroundColor: colors.canvas,
       body: Stack(
         children: <Widget>[
-          if (track != null && !state.isIdle)
+          if (track != null && !state.isIdle && !disableBlur)
             Positioned(
               top: 0,
               left: 0,
@@ -225,7 +231,7 @@ class _ActivePlayerBody extends StatelessWidget {
   }
 }
 
-class _ArtworkFrame extends StatelessWidget {
+class _ArtworkFrame extends ConsumerStatefulWidget {
   const _ArtworkFrame({
     required this.track,
     required this.state,
@@ -237,8 +243,37 @@ class _ArtworkFrame extends StatelessWidget {
   final ArtworkPalette palette;
 
   @override
+  ConsumerState<_ArtworkFrame> createState() => _ArtworkFrameState();
+}
+
+class _ArtworkFrameState extends ConsumerState<_ArtworkFrame> {
+  String? _seekFlash;
+  Timer? _flashTimer;
+
+  @override
+  void dispose() {
+    _flashTimer?.cancel();
+    super.dispose();
+  }
+
+  void _showSeekFlash(String label) {
+    _flashTimer?.cancel();
+    setState(() => _seekFlash = label);
+    _flashTimer = Timer(const Duration(milliseconds: 650), () {
+      if (mounted) {
+        setState(() => _seekFlash = null);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final track = widget.track;
+    final state = widget.state;
+    final palette = widget.palette;
+    final controller = ref.read(playbackControllerProvider.notifier);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final hasArtwork =
         track.artworkPath != null && track.artworkPath!.isNotEmpty;
 
@@ -247,31 +282,90 @@ class _ArtworkFrame extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final size = constraints.maxWidth;
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(VynlSpacing.playerArtRadius),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: palette.glowPrimary.withValues(
-                    alpha: isDark ? 0.24 : 0.14,
+          return GestureDetector(
+            onHorizontalDragEnd: (details) {
+              final velocity = details.primaryVelocity ?? 0;
+              if (velocity < -260 && state.hasNext) {
+                unawaited(controller.skipToNext());
+              } else if (velocity > 260 && state.hasPrevious) {
+                unawaited(controller.skipToPrevious());
+              }
+            },
+            onVerticalDragEnd: (details) {
+              final velocity = details.primaryVelocity ?? 0;
+              if (velocity > 420) {
+                Navigator.of(context).maybePop();
+              }
+            },
+            onDoubleTapDown: (details) {
+              final isLeft = details.localPosition.dx < size / 2;
+              final delta = Duration(seconds: isLeft ? -10 : 10);
+              unawaited(controller.seekTo(state.position + delta));
+              _showSeekFlash(isLeft ? '-10s' : '+10s');
+            },
+            child: AnimatedScale(
+              scale: state.isPlaying || disableAnimations ? 1.0 : 0.94,
+              duration: disableAnimations
+                  ? Duration.zero
+                  : const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(
+                        VynlSpacing.playerArtRadius,
+                      ),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: palette.glowPrimary.withValues(
+                            alpha: isDark ? 0.24 : 0.14,
+                          ),
+                          blurRadius: 36,
+                          offset: const Offset(0, 14),
+                        ),
+                      ],
+                    ),
+                    child: Semantics(
+                      label: hasArtwork
+                          ? 'Track artwork for '
+                              '${track.album.isNotEmpty ? track.album : track.title}'
+                          : 'No embedded artwork',
+                      child: Hero(
+                        tag: 'vynl_active_artwork',
+                        child: VynlArtwork(
+                          artworkPath: track.artworkPath,
+                          fallbackSeed: '${track.album}|${track.artist}',
+                          size: size,
+                          borderRadius: VynlSpacing.playerArtRadius,
+                          useEmblemFallback: true,
+                          isActive: state.isPlaying,
+                        ),
+                      ),
+                    ),
                   ),
-                  blurRadius: 36,
-                  offset: const Offset(0, 14),
-                ),
-              ],
-            ),
-            child: Semantics(
-              label: hasArtwork
-                  ? 'Track artwork for '
-                      '${track.album.isNotEmpty ? track.album : track.title}'
-                  : 'No embedded artwork',
-              child: VynlArtwork(
-                artworkPath: track.artworkPath,
-                fallbackSeed: '${track.album}|${track.artist}',
-                size: size,
-                borderRadius: VynlSpacing.playerArtRadius,
-                useEmblemFallback: true,
-                isActive: state.isPlaying,
+                  if (_seekFlash != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        _seekFlash!,
+                        style: VynlTypography.tabular(
+                          Theme.of(context).textTheme.titleMedium?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           );
@@ -546,6 +640,7 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
           ),
         ],
         const SizedBox(height: VynlSpacing.md),
+        _MiniLyricPreview(track: track, position: state.position),
         SmoothPlaybackPosition(
           trackId: track.id,
           anchorPosition: state.position,
@@ -909,6 +1004,70 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
     if (selected != null) {
       await controller.setSpeed(selected);
     }
+  }
+}
+
+class _MiniLyricPreview extends ConsumerWidget {
+  const _MiniLyricPreview({
+    required this.track,
+    required this.position,
+  });
+
+  final TrackSummary track;
+  final Duration position;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lyrics = ref.watch(lyricsControllerProvider);
+    final doc = lyrics.document;
+    if (lyrics.activeTrackKey != track.id || doc == null || !doc.hasSynced) {
+      return const SizedBox.shrink();
+    }
+    final lines = doc.parsedLines;
+    if (lines.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final activeIdx = LrcParser.findActiveLineIndex(
+      lines,
+      position,
+      offsetMs: doc.offsetMs,
+    );
+    if (activeIdx < 0 || activeIdx >= lines.length) {
+      return const SizedBox.shrink();
+    }
+    final text = lines[activeIdx].text.trim();
+    if (text.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final colors = context.vynlColors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: VynlSpacing.xs),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          unawaited(
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => FullLyricsScreen(track: track),
+              ),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colors.inkPrimary.withValues(alpha: 0.88),
+                  fontWeight: FontWeight.w500,
+                ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

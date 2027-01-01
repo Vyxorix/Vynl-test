@@ -20,6 +20,7 @@ import 'package:vynl/features/playlists/application/playlists_controller.dart';
 import 'package:vynl/features/playlists/domain/playlist_models.dart';
 import 'package:vynl/features/playlists/presentation/playlist_artwork.dart';
 import 'package:vynl/features/playlists/presentation/playlist_detail_screen.dart';
+import 'package:vynl/features/settings/application/visual_preferences.dart';
 import 'package:vynl/features/settings/presentation/profile_summary_sheet.dart';
 import 'package:vynl/features/shell/domain/vynl_tab.dart';
 
@@ -40,6 +41,9 @@ class HomeScreen extends ConsumerWidget {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final playback = ref.watch(playbackControllerProvider);
     final showContinuePref = ref.watch(showContinueListeningProvider);
+    final disableBlur = ref.watch(
+      visualAndScanPrefsProvider.select((p) => p.disableBlur),
+    );
     final library = ref.watch(libraryControllerProvider);
     final libraryController = ref.read(libraryControllerProvider.notifier);
     final playlistsState = ref.watch(playlistsControllerProvider);
@@ -79,7 +83,7 @@ class HomeScreen extends ConsumerWidget {
       backgroundColor: colors.canvas,
       body: Stack(
         children: <Widget>[
-          if (activeTrack != null)
+          if (activeTrack != null && !disableBlur)
             Positioned(
               top: 0,
               left: 0,

@@ -20,6 +20,7 @@ import 'package:vynl/features/library/domain/library_models.dart';
 import 'package:vynl/features/library/presentation/track_actions_sheet.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
+import 'package:vynl/features/settings/application/visual_preferences.dart';
 import 'package:vynl/features/settings/presentation/profile_summary_sheet.dart';
 import 'package:vynl/features/sources/application/sources_providers.dart';
 import 'package:vynl/features/sources/application/unified_search_service.dart';
@@ -185,6 +186,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
     final downloadsState = ref.watch(downloadsControllerProvider);
     final recentSearches = ref.watch(recentSearchesControllerProvider);
+    final disableBlur = ref.watch(
+      visualAndScanPrefsProvider.select((p) => p.disableBlur),
+    );
     final playback = ref.watch(
       playbackControllerProvider.select(
         (s) => (
@@ -227,7 +231,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       backgroundColor: colors.canvas,
       body: Stack(
         children: <Widget>[
-          if (activeTrack != null)
+          if (activeTrack != null && !disableBlur)
             Positioned(
               top: 0,
               left: 0,

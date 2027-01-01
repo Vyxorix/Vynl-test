@@ -5,25 +5,43 @@ import 'package:vynl/core/theme/vynl_typography.dart';
 
 /// Builds Vynl [ThemeData] across Light, Dark, and AMOLED Obsidian variants.
 abstract final class VynlTheme {
-  static ThemeData light() {
+  static ThemeData light({Color? accentOverride}) {
     return _buildTheme(
       brightness: Brightness.light,
-      colors: VynlColors.light,
+      colors: _applyAccent(VynlColors.light, accentOverride, isDark: false),
     );
   }
 
-  static ThemeData dark() {
+  static ThemeData dark({Color? accentOverride}) {
     return _buildTheme(
       brightness: Brightness.dark,
-      colors: VynlColors.dark,
+      colors: _applyAccent(VynlColors.dark, accentOverride, isDark: true),
     );
   }
 
-  static ThemeData amoled() {
+  static ThemeData amoled({Color? accentOverride}) {
     return _buildTheme(
       brightness: Brightness.dark,
-      colors: VynlColors.amoled,
+      colors: _applyAccent(VynlColors.amoled, accentOverride, isDark: true),
     );
+  }
+
+  static VynlColors _applyAccent(
+    VynlColors base,
+    Color? accentOverride, {
+    required bool isDark,
+  }) {
+    if (accentOverride == null) {
+      return base;
+    }
+    final hsl = HSLColor.fromColor(accentOverride);
+    final safeAccent = isDark
+        ? hsl.withLightness(hsl.lightness.clamp(0.56, 0.88)).toColor()
+        : hsl.withLightness(hsl.lightness.clamp(0.24, 0.44)).toColor();
+    final onAccent = safeAccent.computeLuminance() > 0.45
+        ? const Color(0xFF111114)
+        : const Color(0xFFFFFFFF);
+    return base.copyWith(accent: safeAccent, onAccent: onAccent);
   }
 
   static ThemeData forVariant(VynlThemeVariant variant) {
