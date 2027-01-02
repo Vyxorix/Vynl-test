@@ -377,7 +377,11 @@ void main() {
       MaterialApp(theme: VynlTheme.light(), home: const LicensesScreen()),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('GPL-3.0-only'), findsOneWidget);
+    expect(
+      find.text('Licensed under GNU GPL v3.0 (GPL-3.0-only).'),
+      findsOneWidget,
+    );
+    expect(find.text('NewPipeExtractor'), findsOneWidget);
     expect(find.text('View compiled package licenses'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
