@@ -61,6 +61,21 @@ class LicensesScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
+                      Text('NewPipeExtractor', style: textTheme.bodyMedium),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Direct on-device stream extraction library '
+                        '(GPL-3.0-only, TeamNewPipe).',
+                        style: textTheme.bodySmall,
+                      ),
+                      const Divider(),
+                      Text('OkHttp', style: textTheme.bodyMedium),
+                      const SizedBox(height: 2),
+                      Text(
+                        'HTTP/2 networking client (Apache-2.0, Square).',
+                        style: textTheme.bodySmall,
+                      ),
+                      const Divider(),
                       Text('LRCLIB', style: textTheme.bodyMedium),
                       const SizedBox(height: 2),
                       Text(

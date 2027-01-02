@@ -12,6 +12,7 @@ class MainActivity : AudioServiceActivity() {
     private var appSecurityBridge: AppSecurityBridge? = null
     private var platformActionsBridge: PlatformActionsBridge? = null
     private var onlineAudioBridge: OnlineAudioBridge? = null
+    private var appUpdaterBridge: AppUpdaterBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -68,6 +69,15 @@ class MainActivity : AudioServiceActivity() {
         ).setMethodCallHandler { call, result ->
             onlineBridge.onMethodCall(call, result)
         }
+
+        val updaterBridge = AppUpdaterBridge(applicationContext)
+        appUpdaterBridge = updaterBridge
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            AppUpdaterBridge.CHANNEL_NAME,
+        ).setMethodCallHandler { call, result ->
+            updaterBridge.onMethodCall(call, result)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -123,6 +133,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        appUpdaterBridge?.dispose()
+        appUpdaterBridge = null
         onlineAudioBridge?.dispose()
         onlineAudioBridge = null
         platformActionsBridge?.dispose()

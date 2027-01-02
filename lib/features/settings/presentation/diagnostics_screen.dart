@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/diagnostics/local_log.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
+import 'package:vynl/core/widgets/vynl_motion.dart';
 
 /// Offline diagnostics viewer for manually copying local error events.
 class DiagnosticsScreen extends StatefulWidget {
@@ -15,6 +16,15 @@ class DiagnosticsScreen extends StatefulWidget {
 }
 
 class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
+  bool _copied = false;
+  Timer? _copiedTimer;
+
+  @override
+  void dispose() {
+    _copiedTimer?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final entries = VynlLocalLog.entries;
@@ -23,7 +33,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
         title: const Text('Diagnostics'),
         actions: <Widget>[
           IconButton(
-            tooltip: 'Copy log',
+            tooltip: _copied ? 'Copied' : 'Copy log',
             onPressed: entries.isEmpty
                 ? null
                 : () {
@@ -32,8 +42,17 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                         ClipboardData(text: VynlLocalLog.formatAll()),
                       ),
                     );
+                    setState(() => _copied = true);
+                    _copiedTimer?.cancel();
+                    _copiedTimer = Timer(const Duration(seconds: 2), () {
+                      if (mounted) {
+                        setState(() => _copied = false);
+                      }
+                    });
                   },
-            icon: const Icon(Icons.copy_rounded),
+            icon: VynlAnimatedIcon(
+              icon: _copied ? Icons.check_rounded : Icons.copy_rounded,
+            ),
           ),
           IconButton(
             tooltip: 'Clear log',

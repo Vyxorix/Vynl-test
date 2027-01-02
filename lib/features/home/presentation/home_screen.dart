@@ -8,6 +8,7 @@ import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
+import 'package:vynl/core/widgets/vynl_motion.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
 import 'package:vynl/core/widgets/vynl_wordmark.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
@@ -29,6 +30,7 @@ import 'package:vynl/features/playlists/presentation/playlist_detail_screen.dart
 import 'package:vynl/features/settings/application/visual_preferences.dart';
 import 'package:vynl/features/settings/presentation/profile_summary_sheet.dart';
 import 'package:vynl/features/shell/domain/vynl_tab.dart';
+import 'package:vynl/features/updates/presentation/update_sheets.dart';
 
 /// Soft Modern Obsidian personal listening hub with Option A Continue listening
 /// handoff (no Songs/Albums/Playlists/Liked grid — those live in Library).
@@ -138,6 +140,7 @@ class HomeScreen extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: VynlSpacing.sm),
+                    const AnnouncementAndUpdateBanner(),
                     // Option A handoff: collapses smoothly out the moment
                     // playback starts in this session and the mini-player slides in.
                     AnimatedSize(
@@ -562,19 +565,22 @@ class _ContinueListeningPanel extends ConsumerWidget {
                     SizedBox(
                       width: 44,
                       height: 44,
-                      child: Tooltip(
-                        message: 'Resume ${track.title}',
-                        child: FilledButton(
-                          onPressed: () {
-                            unawaited(controller.togglePlayPause());
-                          },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: colors.inkPrimary,
-                            foregroundColor: colors.canvas,
-                            padding: EdgeInsets.zero,
-                            shape: const CircleBorder(),
+                      child: VynlPressScale(
+                        child: Tooltip(
+                          message: 'Resume ${track.title}',
+                          child: FilledButton(
+                            onPressed: () {
+                              unawaited(controller.togglePlayPause());
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: colors.inkPrimary,
+                              foregroundColor: colors.canvas,
+                              padding: EdgeInsets.zero,
+                              shape: const CircleBorder(),
+                            ),
+                            child:
+                                const Icon(Icons.play_arrow_rounded, size: 24),
                           ),
-                          child: const Icon(Icons.play_arrow_rounded, size: 24),
                         ),
                       ),
                     ),

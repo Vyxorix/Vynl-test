@@ -36,9 +36,12 @@ abstract final class VynlTheme {
       return base;
     }
     final hsl = HSLColor.fromColor(accentOverride);
-    final safeAccent = isDark
-        ? hsl.withLightness(hsl.lightness.clamp(0.56, 0.88)).toColor()
-        : hsl.withLightness(hsl.lightness.clamp(0.24, 0.44)).toColor();
+    final isMono = hsl.saturation < 0.08;
+    final safeAccent = isMono
+        ? hsl.withLightness(isDark ? 0.91 : 0.11).toColor()
+        : (isDark
+            ? hsl.withLightness(hsl.lightness.clamp(0.56, 0.88)).toColor()
+            : hsl.withLightness(hsl.lightness.clamp(0.24, 0.44)).toColor());
     const darkInk = Color(0xFF111114);
     const lightInk = Color(0xFFFFFFFF);
     final onAccent = _contrastRatio(safeAccent, darkInk) >=

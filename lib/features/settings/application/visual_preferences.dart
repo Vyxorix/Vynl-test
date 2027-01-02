@@ -5,15 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vynl/core/storage/local_key_value_store.dart';
 import 'package:vynl/core/storage/storage_keys.dart';
 
-/// Optional curated accent color override (defaults to dynamic artwork tint).
+/// Optional curated accent color override (defaults to monochrome obsidian).
 enum VynlAccentPreset {
+  mono(id: 'mono', label: 'Mono', color: Color(0xFFEAEAEF)),
   dynamicArt(id: 'dynamic', label: 'Dynamic', color: null),
   copper(id: 'copper', label: 'Copper', color: Color(0xFFE4734A)),
   sage(id: 'sage', label: 'Sage', color: Color(0xFF6DA68A)),
   cobalt(id: 'cobalt', label: 'Cobalt', color: Color(0xFF5D8CE0)),
   slate(id: 'slate', label: 'Slate', color: Color(0xFF8C97A8)),
-  rose(id: 'rose', label: 'Rose', color: Color(0xFFD67A8E)),
-  mono(id: 'mono', label: 'Mono', color: Color(0xFFE6E6EA));
+  rose(id: 'rose', label: 'Rose', color: Color(0xFFD67A8E));
 
   const VynlAccentPreset({
     required this.id,
@@ -31,7 +31,7 @@ enum VynlAccentPreset {
         return preset;
       }
     }
-    return VynlAccentPreset.dynamicArt;
+    return VynlAccentPreset.mono;
   }
 }
 
@@ -40,7 +40,7 @@ enum VynlAccentPreset {
 class VisualAndScanPrefs {
   const VisualAndScanPrefs({
     this.disableBlur = false,
-    this.accentPreset = VynlAccentPreset.dynamicArt,
+    this.accentPreset = VynlAccentPreset.mono,
     this.minTrackDurationMs = 5000,
   });
 

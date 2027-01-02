@@ -35,6 +35,11 @@ abstract final class StorageKeys {
   static const String backupReminderDays = 'vynl.backup_reminder_days';
   static const String libraryShowOnline = 'vynl.library_show_online';
   static const String dataSaverEnabled = 'vynl.data_saver_enabled';
+  static const String autoUpdateEnabled = 'vynl.auto_update_enabled';
+  static const String lastUpdateCheckAtMs = 'vynl.last_update_check_at_ms';
+  static const String dismissedAnnouncementIds =
+      'vynl.dismissed_announcement_ids';
+  static const String skippedUpdateVersion = 'vynl.skipped_update_version';
 
   static const Set<String> allowList = <String>{
     themePreference,
@@ -71,5 +76,9 @@ abstract final class StorageKeys {
     backupReminderDays,
     libraryShowOnline,
     dataSaverEnabled,
+    autoUpdateEnabled,
+    lastUpdateCheckAtMs,
+    dismissedAnnouncementIds,
+    skippedUpdateVersion,
   };
 }

@@ -55,6 +55,14 @@ class PrivacyScreen extends StatelessWidget {
                       ),
                       Divider(),
                       _LedgerRow(
+                        title: 'App updates & notices',
+                        detail: 'Checks GitHub Releases and announcements at '
+                            'most twice a day when enabled and Offline mode '
+                            'is off. You can turn this off anytime in '
+                            'Settings.',
+                      ),
+                      Divider(),
+                      _LedgerRow(
                         title: 'Tracking & ads',
                         detail: 'None. No ads, analytics, or crash tracking.',
                       ),
@@ -99,6 +107,12 @@ class PrivacyScreen extends StatelessWidget {
                         title: 'Notifications',
                         detail: 'Show playback controls on your lock screen '
                             'and notification shade.',
+                      ),
+                      Divider(),
+                      _LedgerRow(
+                        title: 'Install app updates',
+                        detail: 'Only used if you choose to install a new '
+                            'verified release downloaded from GitHub.',
                       ),
                     ],
                   ),

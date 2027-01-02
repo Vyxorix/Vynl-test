@@ -7,6 +7,7 @@ import 'package:vynl/core/theme/artwork_palette.dart';
 import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
+import 'package:vynl/core/widgets/vynl_motion.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/playback/application/playback_controller.dart';
 import 'package:vynl/features/playback/domain/playback_models.dart';
@@ -234,27 +235,35 @@ class MiniPlayerBar extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: actionTooltip,
-                        onPressed: state.isLoading
-                            ? null
-                            : () {
-                                unawaited(
-                                  controller.togglePlayPause(),
-                                );
-                              },
-                        icon: Icon(actionIcon, size: 24),
+                      VynlPressScale(
+                        enabled: !state.isLoading,
+                        pressedScale: 0.90,
+                        child: IconButton(
+                          tooltip: actionTooltip,
+                          onPressed: state.isLoading
+                              ? null
+                              : () {
+                                  unawaited(
+                                    controller.togglePlayPause(),
+                                  );
+                                },
+                          icon: VynlAnimatedIcon(icon: actionIcon, size: 24),
+                        ),
                       ),
-                      IconButton(
-                        tooltip: 'Next track',
-                        onPressed: state.hasNext
-                            ? () {
-                                unawaited(controller.skipToNext());
-                              }
-                            : null,
-                        icon: const Icon(
-                          Icons.skip_next_rounded,
-                          size: 24,
+                      VynlPressScale(
+                        enabled: state.hasNext,
+                        pressedScale: 0.90,
+                        child: IconButton(
+                          tooltip: 'Next track',
+                          onPressed: state.hasNext
+                              ? () {
+                                  unawaited(controller.skipToNext());
+                                }
+                              : null,
+                          icon: const Icon(
+                            Icons.skip_next_rounded,
+                            size: 24,
+                          ),
                         ),
                       ),
                     ],

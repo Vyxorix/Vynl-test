@@ -8,6 +8,7 @@ import 'package:vynl/core/theme/vynl_colors.dart';
 import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
 import 'package:vynl/core/widgets/vynl_filter_chip.dart';
+import 'package:vynl/core/widgets/vynl_motion.dart';
 import 'package:vynl/core/widgets/vynl_section_header.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
 import 'package:vynl/features/backup/presentation/backup_screen.dart';
@@ -35,6 +36,9 @@ import 'package:vynl/features/settings/presentation/privacy_screen.dart';
 import 'package:vynl/features/sources/application/sources_providers.dart';
 import 'package:vynl/features/sources/presentation/sources_screen.dart';
 import 'package:vynl/features/stats/presentation/stats_screen.dart';
+import 'package:vynl/features/updates/application/update_controller.dart';
+import 'package:vynl/features/updates/domain/update_models.dart';
+import 'package:vynl/features/updates/presentation/update_sheets.dart';
 
 /// Searchable application settings screen for appearance, playback, network,
 /// storage, backup, security, privacy, and licensing.
@@ -48,6 +52,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
+  bool _sessionCleared = false;
+  Timer? _sessionClearedTimer;
 
   @override
   void initState() {
@@ -63,6 +69,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   void dispose() {
+    _sessionClearedTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -110,6 +117,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final appLockEnabled = ref.watch(
       appLockControllerProvider.select((s) => s.enabled),
     );
+    final updateState = ref.watch(updateControllerProvider);
+    final updateController = ref.read(updateControllerProvider.notifier);
 
     final networkStatusLabel = downloads.offlineMode
         ? 'Offline mode enabled'
@@ -219,7 +228,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     unawaited(themeController.setPreference(value)),
               ),
               const Divider(),
-              SwitchListTile(
+              VynlSwitchListTile(
                 value: prefs.useAmoledForSystemDark,
                 onChanged: (enabled) => unawaited(
                   themeController.setUseAmoledForSystemDark(enabled),
@@ -240,7 +249,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
               const Divider(),
-              SwitchListTile(
+              VynlSwitchListTile(
                 value: visualPrefs.disableBlur,
                 onChanged: (enabled) =>
                     unawaited(visualController.setDisableBlur(enabled)),
@@ -397,7 +406,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           padding: EdgeInsets.zero,
           child: Column(
             children: <Widget>[
-              SwitchListTile(
+              VynlSwitchListTile(
                 value: showContinueListening,
                 onChanged: (enabled) => unawaited(
                   ref
@@ -414,7 +423,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
               const Divider(),
-              SwitchListTile(
+              VynlSwitchListTile(
                 value: playback.isShuffleEnabled,
                 onChanged: (_) => unawaited(playbackController.toggleShuffle()),
                 title: const Text('Shuffle queue'),
@@ -453,7 +462,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 },
               ),
               const Divider(),
-              SwitchListTile(
+              VynlSwitchListTile(
                 value: enhancements.skipSilence,
                 onChanged: (enabled) =>
                     unawaited(enhancementsController.setSkipSilence(enabled)),
@@ -695,7 +704,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           padding: EdgeInsets.zero,
           child: Column(
             children: <Widget>[
-              SwitchListTile(
+              VynlSwitchListTile(
                 value: downloads.offlineMode,
                 onChanged: (enabled) =>
                     unawaited(downloadsController.setOfflineMode(enabled)),
@@ -707,7 +716,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
               const Divider(),
-              SwitchListTile(
+              VynlSwitchListTile(
                 value: downloads.wifiOnlyDownloads,
                 onChanged: (enabled) => unawaited(
                   downloadsController.setWifiOnlyDownloads(enabled),
@@ -719,7 +728,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
               const Divider(),
-              SwitchListTile(
+              VynlSwitchListTile(
                 value: ref.watch(dataSaverEnabledProvider),
                 onChanged: (enabled) => unawaited(
                   ref
@@ -736,7 +745,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
               const Divider(),
-              SwitchListTile(
+              VynlSwitchListTile(
                 value: onlineLyricsEnabled,
                 onChanged: (enabled) => unawaited(
                   ref
@@ -910,16 +919,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const Divider(),
               ListTile(
                 leading: Icon(
-                  Icons.cookie_outlined,
-                  color: colors.inkPrimary,
+                  _sessionCleared
+                      ? Icons.check_circle_outline_rounded
+                      : Icons.cookie_outlined,
+                  color: _sessionCleared ? colors.accent : colors.inkPrimary,
                 ),
                 title: const Text('Clear online session'),
-                subtitle: const Text(
-                  'Reset online browsing session stored on this device',
+                subtitle: Text(
+                  _sessionCleared
+                      ? 'Session cleared'
+                      : 'Reset online browsing session stored on this device',
                 ),
-                onTap: () => unawaited(
-                  ref.read(onlineControllerProvider.notifier).clearCookies(),
-                ),
+                onTap: () async {
+                  await ref
+                      .read(onlineControllerProvider.notifier)
+                      .clearCookies();
+                  if (!mounted) {
+                    return;
+                  }
+                  setState(() => _sessionCleared = true);
+                  _sessionClearedTimer?.cancel();
+                  _sessionClearedTimer = Timer(
+                    const Duration(seconds: 2),
+                    () {
+                      if (mounted) {
+                        setState(() => _sessionCleared = false);
+                      }
+                    },
+                  );
+                },
               ),
               const Divider(),
               ListTile(
@@ -950,15 +978,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ]);
     }
 
-    // About & licenses.
+    // About, updates & licenses.
     if (_matches(const <String>[
       'about',
+      'update',
+      'updates',
+      'release',
+      'notice',
+      'announcement',
       'version',
       'license',
       'licenses',
       'acknowledgements',
       'open source',
     ])) {
+      final updateSubtitle = switch (updateState.status) {
+        AppUpdateStatus.checking => 'Checking for updates…',
+        AppUpdateStatus.updateAvailable =>
+          'Update ${updateState.latestUpdate?.version ?? ''} available — '
+              'tap to view',
+        AppUpdateStatus.downloading =>
+          'Downloading ${(updateState.downloadProgress * 100).round()}%…',
+        AppUpdateStatus.readyToInstall => 'Ready to install — tap to continue',
+        AppUpdateStatus.upToDate => 'Up to date (v${AppInfo.version})',
+        AppUpdateStatus.error =>
+          updateState.errorMessage ?? 'Could not check right now',
+        AppUpdateStatus.idle => 'Check GitHub Releases for new versions',
+      };
       sections.addAll(<Widget>[
         VynlSectionHeader(title: l10n.text('about')),
         const SizedBox(height: VynlSpacing.sm),
@@ -978,6 +1024,50 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     _InfoRow(label: 'License', value: AppInfo.licenseId),
                   ],
                 ),
+              ),
+              const Divider(),
+              VynlSwitchListTile(
+                value: updateState.autoCheckEnabled,
+                onChanged: (enabled) => unawaited(
+                  updateController.setAutoCheckEnabled(enabled),
+                ),
+                title: const Text('Auto-check for updates & notices'),
+                subtitle: const Text(
+                  'Silently check GitHub Releases when online',
+                ),
+              ),
+              const Divider(),
+              ListTile(
+                leading: VynlAnimatedIcon(
+                  icon: updateState.status == AppUpdateStatus.updateAvailable ||
+                          updateState.status == AppUpdateStatus.readyToInstall
+                      ? Icons.system_update_rounded
+                      : Icons.update_rounded,
+                  color: updateState.status == AppUpdateStatus.updateAvailable
+                      ? colors.accent
+                      : colors.inkPrimary,
+                ),
+                title: const Text('Check for updates'),
+                subtitle: Text(updateSubtitle),
+                trailing: updateState.status == AppUpdateStatus.checking
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        Icons.chevron_right_rounded,
+                        color: colors.inkSecondary,
+                      ),
+                onTap: () {
+                  if (updateState.status == AppUpdateStatus.updateAvailable ||
+                      updateState.status == AppUpdateStatus.downloading ||
+                      updateState.status == AppUpdateStatus.readyToInstall) {
+                    unawaited(showUpdateSheet(context));
+                  } else {
+                    unawaited(updateController.checkNow(manual: true));
+                  }
+                },
               ),
               const Divider(),
               ListTile(
@@ -1131,8 +1221,8 @@ class _ThemeOptionTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: VynlSpacing.sm),
-                Icon(
-                  isSelected
+                VynlAnimatedIcon(
+                  icon: isSelected
                       ? Icons.radio_button_checked_rounded
                       : Icons.radio_button_unchecked_rounded,
                   color: isSelected ? colors.accent : colors.inkSecondary,

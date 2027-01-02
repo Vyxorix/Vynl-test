@@ -26,6 +26,7 @@ import 'package:vynl/features/shell/domain/platform_action.dart';
 import 'package:vynl/features/shell/domain/vynl_tab.dart';
 import 'package:vynl/features/sources/presentation/sources_screen.dart';
 import 'package:vynl/features/stats/presentation/stats_screen.dart';
+import 'package:vynl/features/updates/application/update_controller.dart';
 
 /// Adaptive three-destination obsidian shell with floating frosted pill dock.
 class VynlShell extends ConsumerStatefulWidget {
@@ -40,6 +41,7 @@ class _VynlShellState extends ConsumerState<VynlShell>
   VynlTab _selectedTab = VynlTab.home;
   final List<VynlTab> _tabHistory = <VynlTab>[];
   StreamSubscription<String>? _actionSub;
+  Timer? _startupUpdateTimer;
 
   @override
   void initState() {
@@ -59,6 +61,14 @@ class _VynlShellState extends ConsumerState<VynlShell>
         // Warm AudioService lazily after first frame for instant startup.
         unawaited(ref.read(audioEngineProvider).initialize());
         unawaited(_consumeInitialAction(actionsBridge));
+        // Defer optional update & announcement check so startup stays instant.
+        _startupUpdateTimer = Timer(const Duration(milliseconds: 1800), () {
+          if (mounted) {
+            unawaited(
+              ref.read(updateControllerProvider.notifier).checkOnStartupIfDue(),
+            );
+          }
+        });
       }
     });
   }
@@ -132,6 +142,8 @@ class _VynlShellState extends ConsumerState<VynlShell>
 
   @override
   void dispose() {
+    _startupUpdateTimer?.cancel();
+    _startupUpdateTimer = null;
     unawaited(_actionSub?.cancel());
     _actionSub = null;
     WidgetsBinding.instance.removeObserver(this);

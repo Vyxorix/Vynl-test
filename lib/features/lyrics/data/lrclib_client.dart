@@ -20,7 +20,7 @@ final class LrclibClient implements LyricsLookupService {
 
   static const String sourceDisplayName = 'LRCLIB';
   static const String clientUserAgent = '${AppInfo.appName}/${AppInfo.version} '
-      '(https://github.com/Vyxorix/Vynl-test)';
+      '(${AppInfo.repositoryUrl})';
 
   final String baseUrl;
   final Duration timeout;

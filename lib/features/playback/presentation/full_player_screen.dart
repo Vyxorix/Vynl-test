@@ -8,6 +8,7 @@ import 'package:vynl/core/theme/vynl_spacing.dart';
 import 'package:vynl/core/theme/vynl_typography.dart';
 import 'package:vynl/core/widgets/vynl_artwork.dart';
 import 'package:vynl/core/widgets/vynl_empty_state.dart';
+import 'package:vynl/core/widgets/vynl_motion.dart';
 import 'package:vynl/core/widgets/vynl_surface_panel.dart';
 import 'package:vynl/features/downloads/application/downloads_controller.dart';
 import 'package:vynl/features/downloads/domain/download_models.dart';
@@ -743,30 +744,49 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
             ),
           ),
         ],
-        if (state.hasError && state.errorMessage != null) ...<Widget>[
-          const SizedBox(height: VynlSpacing.md),
-          VynlSurfacePanel(
-            child: Row(
-              children: <Widget>[
-                Icon(Icons.error_outline_rounded, color: colors.error),
-                const SizedBox(width: VynlSpacing.sm),
-                Expanded(
-                  child: Text(
-                    state.errorMessage!,
-                    style: textTheme.bodySmall?.copyWith(color: colors.error),
+        AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: (state.hasError && state.errorMessage != null)
+              ? Padding(
+                  padding: const EdgeInsets.only(top: VynlSpacing.sm),
+                  child: VynlSurfacePanel(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: VynlSpacing.sm,
+                      vertical: VynlSpacing.xs,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.error_outline_rounded,
+                          color: colors.error,
+                          size: 18,
+                        ),
+                        const SizedBox(width: VynlSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            state.errorMessage!,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall
+                                ?.copyWith(color: colors.error),
+                          ),
+                        ),
+                        if (state.hasNext)
+                          TextButton(
+                            onPressed: () {
+                              unawaited(controller.skipToNext());
+                            },
+                            child: const Text('Skip'),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                if (state.hasNext)
-                  TextButton(
-                    onPressed: () {
-                      unawaited(controller.skipToNext());
-                    },
-                    child: const Text('Skip'),
-                  ),
-              ],
-            ),
-          ),
-        ],
+                )
+              : const SizedBox.shrink(),
+        ),
         const SizedBox(height: VynlSpacing.md),
         _MiniLyricPreview(track: track, position: state.position),
         SmoothPlaybackPosition(
@@ -844,79 +864,110 @@ class _ControlsColumnState extends ConsumerState<_ControlsColumn> {
           children: <Widget>[
             Semantics(
               selected: state.isShuffleEnabled,
-              child: IconButton(
-                tooltip: state.isShuffleEnabled ? 'Shuffle on' : 'Shuffle off',
-                onPressed: () {
-                  unawaited(controller.toggleShuffle());
-                },
-                icon: Icon(
-                  Icons.shuffle_rounded,
-                  color: state.isShuffleEnabled
-                      ? palette.accent
-                      : colors.inkSecondary,
+              child: VynlPressScale(
+                pressedScale: 0.88,
+                child: IconButton(
+                  tooltip:
+                      state.isShuffleEnabled ? 'Shuffle on' : 'Shuffle off',
+                  onPressed: () {
+                    unawaited(controller.toggleShuffle());
+                  },
+                  icon: AnimatedScale(
+                    scale: state.isShuffleEnabled ? 1.12 : 1.0,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    curve: Curves.easeOutBack,
+                    child: Icon(
+                      Icons.shuffle_rounded,
+                      color: state.isShuffleEnabled
+                          ? palette.accent
+                          : colors.inkSecondary,
+                    ),
+                  ),
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Previous track',
-              onPressed: state.hasPrevious
-                  ? () {
-                      unawaited(controller.skipToPrevious());
-                    }
-                  : null,
-              icon: const Icon(Icons.skip_previous_rounded, size: 34),
+            VynlPressScale(
+              enabled: state.hasPrevious,
+              pressedScale: 0.88,
+              child: IconButton(
+                tooltip: 'Previous track',
+                onPressed: state.hasPrevious
+                    ? () {
+                        unawaited(controller.skipToPrevious());
+                      }
+                    : null,
+                icon: const Icon(Icons.skip_previous_rounded, size: 34),
+              ),
             ),
             SizedBox(
               width: 68,
               height: 68,
-              child: Tooltip(
-                message: playLabel,
-                child: FilledButton(
-                  onPressed: state.isLoading
-                      ? null
-                      : () {
-                          unawaited(controller.togglePlayPause());
-                        },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.inkPrimary,
-                    foregroundColor: colors.canvas,
-                    padding: EdgeInsets.zero,
-                    shape: const CircleBorder(),
-                  ),
-                  child: state.isLoading
-                      ? SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
+              child: VynlPressScale(
+                enabled: !state.isLoading,
+                pressedScale: 0.92,
+                child: Tooltip(
+                  message: playLabel,
+                  child: FilledButton(
+                    onPressed: state.isLoading
+                        ? null
+                        : () {
+                            unawaited(controller.togglePlayPause());
+                          },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colors.inkPrimary,
+                      foregroundColor: colors.canvas,
+                      padding: EdgeInsets.zero,
+                      shape: const CircleBorder(),
+                    ),
+                    child: state.isLoading
+                        ? SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              color: colors.canvas,
+                            ),
+                          )
+                        : VynlAnimatedIcon(
+                            icon: playIcon,
+                            size: 36,
                             color: colors.canvas,
+                            semanticLabel: playLabel,
                           ),
-                        )
-                      : Icon(playIcon, size: 36, semanticLabel: playLabel),
+                  ),
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Next track',
-              onPressed: state.hasNext
-                  ? () {
-                      unawaited(controller.skipToNext());
-                    }
-                  : null,
-              icon: const Icon(Icons.skip_next_rounded, size: 34),
+            VynlPressScale(
+              enabled: state.hasNext,
+              pressedScale: 0.88,
+              child: IconButton(
+                tooltip: 'Next track',
+                onPressed: state.hasNext
+                    ? () {
+                        unawaited(controller.skipToNext());
+                      }
+                    : null,
+                icon: const Icon(Icons.skip_next_rounded, size: 34),
+              ),
             ),
             Semantics(
               selected: state.repeatMode != PlaybackRepeatMode.off,
-              child: IconButton(
-                tooltip: repeatLabel,
-                onPressed: () {
-                  unawaited(controller.cycleRepeatMode());
-                },
-                icon: Icon(
-                  repeatIcon,
-                  color: state.repeatMode != PlaybackRepeatMode.off
-                      ? palette.accent
-                      : colors.inkSecondary,
+              child: VynlPressScale(
+                pressedScale: 0.88,
+                child: IconButton(
+                  tooltip: repeatLabel,
+                  onPressed: () {
+                    unawaited(controller.cycleRepeatMode());
+                  },
+                  icon: VynlAnimatedIcon(
+                    icon: repeatIcon,
+                    color: state.repeatMode != PlaybackRepeatMode.off
+                        ? palette.accent
+                        : colors.inkSecondary,
+                  ),
                 ),
               ),
             ),
