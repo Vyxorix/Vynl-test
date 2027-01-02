@@ -93,11 +93,33 @@ class UpdateController extends Notifier<AppUpdateState> {
     try {
       final client = ref.read(updateClientProvider);
       final store = ref.read(localKeyValueStoreProvider);
-      final releaseFuture = client.fetchLatestRelease();
-      final announcementsFuture = client.fetchAnnouncements();
-      final release = await releaseFuture;
-      final announcements = await announcementsFuture;
       final now = DateTime.now();
+
+      AppUpdateInfo? release;
+      Object? releaseError;
+      final releaseTask = client
+          .fetchLatestRelease(bypassCache: manual)
+          .then<AppUpdateInfo?>((value) => value)
+          .catchError((Object err) {
+        releaseError = err;
+        VynlLocalLog.record('updates', 'Release check failed: $err');
+        return null;
+      });
+
+      var announcementsSucceeded = false;
+      var announcements = const <AppAnnouncement>[];
+      final announcementsTask = client
+          .fetchAnnouncements(bypassCache: manual)
+          .then<List<AppAnnouncement>>((value) {
+        announcementsSucceeded = true;
+        return value;
+      }).catchError((Object err) {
+        VynlLocalLog.record('updates', 'Notice check failed: $err');
+        return const <AppAnnouncement>[];
+      });
+
+      release = await releaseTask;
+      announcements = await announcementsTask;
       await store.setInt(
         StorageKeys.lastUpdateCheckAtMs,
         now.millisecondsSinceEpoch,
@@ -106,14 +128,35 @@ class UpdateController extends Notifier<AppUpdateState> {
       if (!ref.mounted) {
         return;
       }
-      final dismissed = _readDismissedIds();
-      AppAnnouncement? activeNotice;
-      for (final item in announcements) {
-        if (!dismissed.contains(item.id) &&
-            item.appliesToVersion(AppInfo.version, now)) {
-          activeNotice = item;
-          break;
+
+      AppAnnouncement? activeNotice = state.activeAnnouncement;
+      if (announcementsSucceeded) {
+        final dismissed = _readDismissedIds();
+        activeNotice = null;
+        for (final item in announcements) {
+          if (!dismissed.contains(item.id) &&
+              item.appliesToVersion(AppInfo.version, now)) {
+            activeNotice = item;
+            break;
+          }
         }
+      }
+
+      if (releaseError != null) {
+        if (manual) {
+          state = state.copyWith(
+            status: AppUpdateStatus.error,
+            activeAnnouncement: activeNotice,
+            lastCheckedAtMs: now.millisecondsSinceEpoch,
+            errorMessage: 'Could not reach GitHub right now. Try again later.',
+          );
+        } else {
+          state = state.copyWith(
+            activeAnnouncement: activeNotice,
+            lastCheckedAtMs: now.millisecondsSinceEpoch,
+          );
+        }
+        return;
       }
 
       final currentSemVer =
@@ -135,14 +178,6 @@ class UpdateController extends Notifier<AppUpdateState> {
         lastCheckedAtMs: now.millisecondsSinceEpoch,
         errorMessage: null,
       );
-    } on Object catch (error) {
-      VynlLocalLog.record('updates', 'Update check failed: $error');
-      if (manual && ref.mounted) {
-        state = state.copyWith(
-          status: AppUpdateStatus.error,
-          errorMessage: 'Could not reach GitHub right now. Try again later.',
-        );
-      }
     } finally {
       _checkInFlight = false;
     }

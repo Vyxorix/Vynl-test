@@ -16,10 +16,12 @@ class UpdateClient {
 
   Future<AppUpdateInfo?> fetchLatestRelease({
     String url = AppInfo.latestReleaseApiUrl,
+    bool bypassCache = false,
   }) async {
     final body = await _getText(
       url,
       accept: 'application/vnd.github+json',
+      bypassCache: bypassCache,
     );
     if (body == null) {
       return null;
@@ -33,8 +35,13 @@ class UpdateClient {
 
   Future<List<AppAnnouncement>> fetchAnnouncements({
     String url = AppInfo.announcementsUrl,
+    bool bypassCache = false,
   }) async {
-    final body = await _getText(url, accept: 'application/json');
+    final body = await _getText(
+      url,
+      accept: 'application/json',
+      bypassCache: bypassCache,
+    );
     if (body == null) {
       return const <AppAnnouncement>[];
     }
@@ -147,6 +154,7 @@ class UpdateClient {
   Future<String?> _getText(
     String rawUrl, {
     required String accept,
+    bool bypassCache = false,
   }) async {
     final uri = Uri.tryParse(rawUrl);
     if (uri == null || uri.scheme.toLowerCase() != 'https') {
@@ -161,6 +169,10 @@ class UpdateClient {
         HttpHeaders.userAgentHeader,
         '${AppInfo.appName}/${AppInfo.version}',
       );
+      if (bypassCache) {
+        request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
+        request.headers.set('Pragma', 'no-cache');
+      }
       request.followRedirects = true;
       final response = await request.close().timeout(
             const Duration(seconds: 10),

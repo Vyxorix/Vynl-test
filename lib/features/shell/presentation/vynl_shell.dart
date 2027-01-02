@@ -315,8 +315,8 @@ class _VynlShellState extends ConsumerState<VynlShell>
 }
 
 /// Sleek fixed-height floating capsule nav bar stripping Android system bar
-/// insets so 3-button and gesture bars never inflate the pill height.
-class _FloatingPillNavBar extends StatelessWidget {
+/// insets and duplicate Material 3 indicator ripples for one crisp feedback.
+class _FloatingPillNavBar extends StatefulWidget {
   const _FloatingPillNavBar({
     required this.selectedIndex,
     required this.onSelected,
@@ -334,26 +334,65 @@ class _FloatingPillNavBar extends StatelessWidget {
   final bool disableBlur;
 
   @override
+  State<_FloatingPillNavBar> createState() => _FloatingPillNavBarState();
+}
+
+class _FloatingPillNavBarState extends State<_FloatingPillNavBar> {
+  int? _pressedIndex;
+  int _lastPressedIndex = 0;
+
+  void _handlePointerDown(PointerDownEvent event, double totalWidth) {
+    if (totalWidth <= 0) {
+      return;
+    }
+    final count = VynlTab.values.length;
+    final idx = (event.localPosition.dx / (totalWidth / count))
+        .floor()
+        .clamp(0, count - 1);
+    if (_pressedIndex != idx || _lastPressedIndex != idx) {
+      setState(() {
+        _pressedIndex = idx;
+        _lastPressedIndex = idx;
+      });
+    }
+  }
+
+  void _clearPressed() {
+    if (_pressedIndex != null && mounted) {
+      setState(() => _pressedIndex = null);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final selectedIndex = widget.selectedIndex;
     final alignmentX = switch (selectedIndex) {
       0 => -1.0,
       1 => 0.0,
       _ => 1.0,
     };
-    final activePillFill = isDark
+    final activePillFill = widget.isDark
         ? Colors.white.withValues(alpha: 0.12)
         : Colors.black.withValues(alpha: 0.08);
+    final pressPillFill = widget.isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.05);
+    final pressedAlignmentX = switch (_lastPressedIndex) {
+      0 => -1.0,
+      1 => 0.0,
+      _ => 1.0,
+    };
 
     final inner = Container(
       height: 60,
       decoration: BoxDecoration(
-        color: pillBg,
+        color: widget.pillBg,
         borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
-        border: Border.all(color: pillBorder),
+        border: Border.all(color: widget.pillBorder),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.08),
+            color: Colors.black.withValues(alpha: widget.isDark ? 0.50 : 0.08),
             blurRadius: 24,
             offset: const Offset(0, 8),
           ),
@@ -367,52 +406,106 @@ class _FloatingPillNavBar extends StatelessWidget {
           context: context,
           removeTop: true,
           removeBottom: true,
-          child: Stack(
-            alignment: Alignment.center,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 4,
-                ),
-                child: AnimatedAlign(
-                  duration: disableAnimations
-                      ? Duration.zero
-                      : const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment(alignmentX, 0),
-                  child: FractionallySizedBox(
-                    widthFactor: 1 / VynlTab.values.length,
-                    heightFactor: 1,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: activePillFill,
-                        borderRadius: BorderRadius.circular(
-                          VynlSpacing.pillRadius,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (event) =>
+                    _handlePointerDown(event, constraints.maxWidth),
+                onPointerUp: (_) => _clearPressed(),
+                onPointerCancel: (_) => _clearPressed(),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    // Single capsule press highlight matching active pill.
+                    IgnorePointer(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
+                        ),
+                        child: Align(
+                          alignment: Alignment(pressedAlignmentX, 0),
+                          child: FractionallySizedBox(
+                            widthFactor: 1 / VynlTab.values.length,
+                            heightFactor: 1,
+                            child: AnimatedOpacity(
+                              opacity: _pressedIndex != null ? 1.0 : 0.0,
+                              duration: disableAnimations
+                                  ? Duration.zero
+                                  : Duration(
+                                      milliseconds:
+                                          _pressedIndex != null ? 80 : 180,
+                                    ),
+                              curve: Curves.easeOutCubic,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: pressPillFill,
+                                  borderRadius: BorderRadius.circular(
+                                    VynlSpacing.pillRadius,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              ),
-              SizedBox(
-                height: 56,
-                child: NavigationBar(
-                  height: 56,
-                  selectedIndex: selectedIndex,
-                  onDestinationSelected: onSelected,
-                  destinations: VynlTab.values
-                      .map(
-                        (tab) => NavigationDestination(
-                          icon: Icon(tab.icon),
-                          selectedIcon: Icon(tab.selectedIcon),
-                          label: tab.label,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
+                      child: AnimatedAlign(
+                        duration: disableAnimations
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment(alignmentX, 0),
+                        child: FractionallySizedBox(
+                          widthFactor: 1 / VynlTab.values.length,
+                          heightFactor: 1,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: activePillFill,
+                              borderRadius: BorderRadius.circular(
+                                VynlSpacing.pillRadius,
+                              ),
+                            ),
+                          ),
                         ),
-                      )
-                      .toList(growable: false),
+                      ),
+                    ),
+                    SizedBox(
+                      height: 56,
+                      child: Theme(
+                        data: Theme.of(context).copyWith(
+                          splashFactory: NoSplash.splashFactory,
+                          splashColor: Colors.transparent,
+                          highlightColor: Colors.transparent,
+                          hoverColor: Colors.transparent,
+                          focusColor: Colors.transparent,
+                        ),
+                        child: NavigationBar(
+                          height: 56,
+                          selectedIndex: selectedIndex,
+                          onDestinationSelected: widget.onSelected,
+                          destinations: VynlTab.values
+                              .map(
+                                (tab) => NavigationDestination(
+                                  icon: Icon(tab.icon),
+                                  selectedIcon: Icon(tab.selectedIcon),
+                                  label: tab.label,
+                                ),
+                              )
+                              .toList(growable: false),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),
@@ -420,7 +513,7 @@ class _FloatingPillNavBar extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(VynlSpacing.pillRadius),
-      child: disableBlur
+      child: widget.disableBlur
           ? inner
           : BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),

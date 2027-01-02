@@ -214,6 +214,7 @@ abstract final class VynlTheme {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         indicatorColor: Colors.transparent,
+        overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
         indicatorShape: const StadiumBorder(),
         elevation: 0,
         height: 56,
