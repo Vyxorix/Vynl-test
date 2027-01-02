@@ -197,9 +197,8 @@ class VynlSwitchListTile extends StatelessWidget {
                     DefaultTextStyle.merge(
                       style: textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w500,
-                        color: enabled
-                            ? colors.inkPrimary
-                            : colors.inkSecondary,
+                        color:
+                            enabled ? colors.inkPrimary : colors.inkSecondary,
                       ),
                       child: title,
                     ),
